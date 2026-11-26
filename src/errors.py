@@ -46,3 +46,38 @@ class InputValidationError(Exception):
 
 class _MigrationCancelled(Exception):
     pass
+
+class AuthenticationFailedError(Exception):
+    """A username and password that do not match. Deliberately the same for an unknown
+    username, so the answer does not tell which of the two was wrong."""
+
+    def __init__(self):
+        super().__init__("Invalid username or password")
+
+
+class NotAuthenticatedError(Exception):
+    """A request that needs a logged-in user and carries no live session."""
+
+    def __init__(self):
+        super().__init__("Not logged in")
+
+
+class PermissionDeniedError(Exception):
+    """A logged-in user asking for something their role does not allow."""
+
+    def __init__(self):
+        super().__init__("Permission denied")
+
+
+class AuthUnavailableError(Exception):
+    """The session store did not answer, so nobody can be authenticated. Never treated as
+    "logged out": that would send a working user to the login page over a Redis blip."""
+
+    def __init__(self):
+        super().__init__("Authentication is temporarily unavailable")
+
+
+class UserNotFoundError(Exception):
+    def __init__(self, username: str):
+        self.username = username
+        super().__init__(f"User '{username}' not found")

@@ -21,6 +21,7 @@ from src.platform.redis.redis_service import RedisService
 from src.features.catalog.series_model import SeriesModel
 from src.features.catalog.video_tag_model import VideoTagModel
 from src.features.catalog.video_model import VideoModel
+from src.features.accounts.user_model import UserModel
 
 # -----------------------------------------------------------------------
 # ---------------------- Infrastructure fixtures -------------------------
@@ -115,7 +116,7 @@ async def init_db(mock_get_settings, test_settings: Settings):
         mongo_uri += mongo_host_port
     print(f"Connecting to MongoDB at {mongo_uri}")
     client = AsyncMongoClient(mongo_uri)
-    await init_beanie(database=client.get_database(mongo_config.database), document_models=[VideoModel, VideoTagModel, DirMetadataModel, MigrationTaskModel, MigrationBatchModel, SeriesModel])
+    await init_beanie(database=client.get_database(mongo_config.database), document_models=[VideoModel, VideoTagModel, DirMetadataModel, MigrationTaskModel, MigrationBatchModel, SeriesModel, UserModel])
 
     yield
     await SeriesModel.delete_all()
@@ -124,6 +125,7 @@ async def init_db(mock_get_settings, test_settings: Settings):
     await DirMetadataModel.delete_all()
     await MigrationTaskModel.delete_all()
     await MigrationBatchModel.delete_all()
+    await UserModel.delete_all()
 
 
 # -----------------------------------------------------------------------

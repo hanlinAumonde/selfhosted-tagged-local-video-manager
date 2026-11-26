@@ -471,3 +471,42 @@ def make_batch_input(
         "author": author,
         "directoryDeletion": directory_deletion,
     }
+
+
+# -----------------------------------------------------------------------
+# ------------------------- Account documents ---------------------------
+# -----------------------------------------------------------------------
+
+ME = """
+query Me {
+  me { id username role }
+}
+"""
+
+
+LOGIN = """
+mutation Login($username: String!, $password: String!, $rememberMe: Boolean!) {
+  login(username: $username, password: $password, rememberMe: $rememberMe) { id username role }
+}
+"""
+
+
+LOGOUT = """
+mutation Logout {
+  logout
+}
+"""
+
+
+CHANGE_PASSWORD = """
+mutation ChangePassword($currentPassword: String!, $newPassword: String!) {
+  changePassword(currentPassword: $currentPassword, newPassword: $newPassword)
+}
+"""
+
+
+CHANGE_USERNAME = """
+mutation ChangeUsername($username: String!) {
+  changeUsername(username: $username) { id username role }
+}
+"""

@@ -50,11 +50,32 @@ services:
     networks:
       - video-app-network
 
+  # Also creates the ordinary user the journeys log in as; $$ leaves the variables for
+  # the container's shell, which reads them from e2e.env.
+  init-admin:
+    <<: *e2e-backend
+    command:
+      - sh
+      - -c
+      - >-
+        python -m src.scripts.accounts ensure-admin &&
+        python -m src.scripts.accounts create-user --role user
+        --username "$$TEST_USER_USERNAME" --password-env TEST_USER_PASSWORD
+
   backend:
     <<: *e2e-backend
+    depends_on: !override
+      seed:
+        condition: service_completed_successfully
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      init-admin:
+        condition: service_completed_successfully
     healthcheck:
       # No health route exists; a GraphQL round trip proves startup (Mongo, Redis,
-      # task infrastructure) finished.
+      # task infrastructure) finished. __typename needs no login: keep it that way.
       test:
         - CMD
         - python

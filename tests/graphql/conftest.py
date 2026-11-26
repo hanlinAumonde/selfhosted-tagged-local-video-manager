@@ -37,6 +37,12 @@ from src.features.catalog.catalog_service import CatalogService
 from src.features.catalog.series_service import SeriesService
 from src.features.catalog.tag_operation_service import TagOperationService
 from src.features.playback.thumbnail_service import ThumbnailService
+from src.features.accounts.account_service import AccountService
+from src.features.accounts.request_auth import RequestAuth
+from src.features.accounts.session_store import SessionStore
+from src.features.accounts.user_model import Role
+from src.platform.redis.redis_service import RedisService
+from starlette.responses import Response
 
 
 # -----------------------------------------------------------------------
@@ -254,6 +260,51 @@ def real_catalog_service(
 
 
 # -----------------------------------------------------------------------
+# ------------------------------ Identity -------------------------------
+# -----------------------------------------------------------------------
+
+#: The user id behind the default admin session; no user document backs it, because
+#: authorising a request reads only the session.
+DEFAULT_ADMIN_ID = "a0a0a0a0a0a0a0a0a0a0a0a0"
+
+
+@pytest.fixture
+def account_service(init_db, test_settings: Settings) -> AccountService:
+    return AccountService(validation=test_settings.validation)
+
+
+@pytest.fixture
+def session_store(redis_service: RedisService, test_settings: Settings) -> SessionStore:
+    return SessionStore(redis_service, test_settings.auth)
+
+
+@pytest.fixture
+def http_response() -> Response:
+    """The sub-response strawberry merges into the HTTP reply: where Set-Cookie lands."""
+    return Response()
+
+
+@pytest.fixture
+def request_auth_for(session_store: SessionStore, test_settings: Settings, http_response: Response) -> Callable:
+    """Build the RequestAuth of a request: anonymous, or carrying a session's token.
+
+    Usage::
+
+        graphql_context[ContextEnum.REQUEST_AUTH] = request_auth_for(None)
+        graphql_context[ContextEnum.REQUEST_AUTH] = request_auth_for(token)
+    """
+    def _for(token: str | None) -> RequestAuth:
+        return RequestAuth(session_store, test_settings.auth, token, http_response, reuse_answer=True)
+    return _for
+
+
+@pytest_asyncio.fixture
+async def admin_auth(session_store: SessionStore, request_auth_for: Callable) -> RequestAuth:
+    token = await session_store.create(DEFAULT_ADMIN_ID, Role.ADMIN, remember=False)
+    return request_auth_for(token)
+
+
+# -----------------------------------------------------------------------
 # --------------------------- Context fixture ---------------------------
 # -----------------------------------------------------------------------
 
@@ -274,9 +325,14 @@ def graphql_context(
     mock_migration_dispatcher: MagicMock,
     mock_progress_bus: MagicMock,
     mock_progress_publisher: MagicMock,
+    account_service: AccountService,
+    session_store: SessionStore,
+    admin_auth: RequestAuth,
+    http_response: Response,
 ) -> dict[ContextEnum, Any]:
-    """Context dict matching ``src.context.get_context``'s return shape."""
-    return {
+    """Context dict matching ``src.context.get_context``'s return shape. Requests are an
+    admin's unless a test swaps ``ContextEnum.REQUEST_AUTH``."""
+    context = {
         ContextEnum.SETTINGS: test_settings,
         ContextEnum.RESOURCE_HANDLER_SERVICE: mock_resource_handler_service,
         ContextEnum.FFMPEG_SERVICE: mock_ffmpeg_service,
@@ -292,7 +348,14 @@ def graphql_context(
         ContextEnum.MIGRATION_DISPATCHER: mock_migration_dispatcher,
         ContextEnum.PROGRESS_BUS: mock_progress_bus,
         ContextEnum.PROGRESS_PUBLISHER: mock_progress_publisher,
+        ContextEnum.ACCOUNT_SERVICE: account_service,
+        ContextEnum.SESSION_STORE: session_store,
+        ContextEnum.REQUEST_AUTH: admin_auth,
+        "response": http_response,
     }
+    missing = set(ContextEnum) - context.keys()
+    assert not missing, f"graphql_context is missing {sorted(k.name for k in missing)}"
+    return context
 
 
 # -----------------------------------------------------------------------

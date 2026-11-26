@@ -1,8 +1,8 @@
 import type { CodegenConfig } from '@graphql-codegen/cli';
-import { environment } from './src/environments/environment.development'
-
 const config: CodegenConfig = {
-  schema: environment.backend_api + "/graphql",
+  // The backend itself, not the app's (same-origin) environment: codegen runs in Node,
+  // outside any page. Introspection needs no login.
+  schema: "http://localhost:12000/graphql",
 
   documents: ['src/**/*.graphql.ts'],
 

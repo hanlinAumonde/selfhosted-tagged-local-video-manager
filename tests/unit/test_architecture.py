@@ -31,6 +31,7 @@ PRESENTATION_MODULES = {
     "src.schema.types.search_type",
     "src.schema.types.migration_type",
     "src.schema.types.scalars",
+    "src.schema.types.account_type",
 }
 
 
@@ -210,6 +211,21 @@ class TestRedisHasOneOwner:
         offenders = _modules_importing("taskiq_redis", allowed_under=SRC / "workers")
 
         assert offenders == [], f"modules importing taskiq_redis outside src/workers: {offenders}"
+
+
+class TestScriptsAreLeaves:
+    """Operator scripts (``python -m src.scripts.<name>``) call into the application; the
+    application never calls them. "Make sure there is an admin" is a deployment step, and a
+    startup path that quietly runs it again is exactly what this guard exists to catch."""
+
+    # Scenario: no application module imports a script
+    #   Given every module under src/
+    #   When their imports are scanned
+    #   Then the only modules importing src.scripts are under src/scripts
+    def test_no_application_module_imports_a_script(self):
+        offenders = _modules_importing("src.scripts", allowed_under=SRC / "scripts")
+
+        assert offenders == [], f"modules importing src.scripts outside src/scripts: {offenders}"
 
 
 def _modules_importing(package: str, allowed_under: Path) -> list[str]:

@@ -4,12 +4,12 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, Request, status
 from fastapi.concurrency import asynccontextmanager
 from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
 from strawberry.fastapi import GraphQLRouter
 from strawberry.subscriptions import GRAPHQL_TRANSPORT_WS_PROTOCOL, GRAPHQL_WS_PROTOCOL
-from src.config import init_settings
+from src.config import get_settings, init_settings
 from src.constants.http import ERROR_STATUS_CODES, INTERNAL_ERROR_DETAIL
-from src.errors import InvalidRangeError
+from src.errors import InvalidRangeError, NotAuthenticatedError
+from src.features.accounts.request_auth import delete_session_cookie
 from src.schema.strawberry_schema import schema
 from src.context import get_context, get_redis_service, init_task_infrastructure
 from src.db.setup_mongo import setup_mongo
@@ -35,12 +35,17 @@ async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:
         {"Content-Range": f"bytes */{exc.file_size}"}
         if isinstance(exc, InvalidRangeError) else None
     )
-    return JSONResponse(
+    response = JSONResponse(
         # isinstance rather than a lookup by type(exc): starlette also routes subclasses here.
         status_code=next(code for t, code in ERROR_STATUS_CODES.items() if isinstance(exc, t)),
         content={"detail": str(exc)},
         headers=headers,
     )
+    auth_config = get_settings().auth
+    if isinstance(exc, NotAuthenticatedError) and auth_config.cookie_name in request.cookies:
+        # The cookie points at no session; keeping it would only repeat this 401.
+        delete_session_cookie(response, auth_config)
+    return response
 
 
 async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -98,14 +103,6 @@ def create_app():
     app = FastAPI(lifespan=lifespan)
 
     register_exception_handlers(app)
-
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
 
     graphql_app = GraphQLRouter(
         schema,

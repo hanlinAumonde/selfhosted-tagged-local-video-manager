@@ -1,8 +1,11 @@
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from enum import Enum
 import strawberry
 from typing import Annotated
-from fastapi import Depends
+from fastapi import Depends, WebSocketException, status
+from starlette.requests import HTTPConnection
+from starlette.responses import Response
 from src.config import Settings, get_settings
 
 from src.config import Settings
@@ -25,6 +28,9 @@ from src.features.catalog.series_service import SeriesService
 from src.features.catalog.tag_operation_service import TagOperationService
 from src.features.playback.thumbnail_service import ThumbnailService
 from src.features.playback.video_stream_service import VideoStreamService
+from src.features.accounts.account_service import AccountService
+from src.features.accounts.request_auth import RequestAuth
+from src.features.accounts.session_store import SessionStore
 
 class ContextEnum(Enum):
     SETTINGS = Settings
@@ -42,6 +48,9 @@ class ContextEnum(Enum):
     MIGRATION_DISPATCHER = TaskDispatcher
     PROGRESS_BUS = ProgressBus
     PROGRESS_PUBLISHER = ProgressPublisher
+    ACCOUNT_SERVICE = AccountService
+    SESSION_STORE = SessionStore
+    REQUEST_AUTH = RequestAuth
 
 _redis_service: RedisService | None = None
 _redis_cache: RedisCache | None = None
@@ -53,6 +62,8 @@ _migration_service: MigrationService | None = None
 _task_infrastructure: "TaskInfrastructure | None" = None
 _path_lock_registry: PathLockRegistry | None = None
 _thumbnail_service: ThumbnailService | None = None
+_account_service: AccountService | None = None
+_session_store: SessionStore | None = None
 
 def get_redis_service(settings: Settings = Depends(get_settings)) -> RedisService:
     """
@@ -80,6 +91,84 @@ def get_redis_cache(redis: RedisService = Depends(get_redis_service)) -> RedisCa
     if _redis_cache is None:
         _redis_cache = RedisCache(redis)
     return _redis_cache
+
+def get_account_service(settings: Settings = Depends(get_settings)) -> AccountService:
+    """
+    The process's account service. One per process: it keeps a dummy hash computed once,
+    so an unknown username costs a verification and not a hash plus a verification.
+
+    :param settings: The settings to build it from on first use.
+    :type settings: Settings
+    :rtype: AccountService
+    """
+    global _account_service
+    if _account_service is None:
+        _account_service = AccountService(validation=settings.validation)
+    return _account_service
+
+
+def get_session_store(
+    settings: Settings = Depends(get_settings),
+    redis: RedisService = Depends(get_redis_service),
+) -> SessionStore:
+    """
+    The process's session store, on the process's Redis connection.
+
+    :param settings: Its ``auth`` section configures cookie and expiry.
+    :type settings: Settings
+    :param redis: The connection sessions are kept on.
+    :type redis: RedisService
+    :rtype: SessionStore
+    """
+    global _session_store
+    if _session_store is None:
+        _session_store = SessionStore(redis, settings.auth)
+    return _session_store
+
+
+def get_request_auth(
+    connection: HTTPConnection,
+    response: Response = None,  # type: ignore[assignment]  # absent on a WebSocket
+    sessions: SessionStore = Depends(get_session_store),
+    settings: Settings = Depends(get_settings),
+) -> RequestAuth:
+    """
+    Who an HTTP request or WebSocket connection is from, read from its session cookie.
+
+    :param connection: The request or WebSocket.
+    :type connection: HTTPConnection
+    :param response: The response its Set-Cookie headers are added to.
+    :type response: Response
+    :param sessions: Where sessions live.
+    :type sessions: SessionStore
+    :param settings: Its ``auth`` section names the cookie.
+    :type settings: Settings
+    :rtype: RequestAuth
+    """
+    return RequestAuth.from_connection(connection, response, sessions, settings.auth)
+RequestAuthDep = Annotated[RequestAuth, Depends(get_request_auth)]
+
+
+def websocket_origin_allowed(origin: str | None, host: str) -> bool:
+    """
+    Whether a WebSocket handshake comes from a page of this site.
+
+    WebSocket handshakes are exempt from CORS, so without this any site could open a
+    subscription with the user's cookie. Only host names are compared: nginx forwards
+    ``$host`` without the port, while the browser's Origin keeps it.
+
+    :param origin: The handshake's Origin header; absent from non-browser clients, which
+        carry no ambient cookie to hijack.
+    :type origin: str | None
+    :param host: The handshake's Host header.
+    :type host: str
+    :rtype: bool
+    """
+    if origin is None:
+        return True
+    origin_host = urlsplit(origin).hostname
+    return origin_host is not None and origin_host == urlsplit(f"//{host}").hostname
+
 
 def get_resource_handler_service(settings: Settings = Depends(get_settings)) -> ResourceHandlerService | None:
     global _resource_handler_service
@@ -302,6 +391,7 @@ def get_video_stream_service(
 VideoStreamServiceDep = Annotated[VideoStreamService, Depends(get_video_stream_service)]
 
 async def get_context(
+    connection: HTTPConnection,
     settings: Settings = Depends(get_settings),
     resource_handler_service: ResourceHandlerService = Depends(get_resource_handler_service),
     ffmpeg_service: FFmpegService = Depends(get_ffmpeg_service),
@@ -317,16 +407,25 @@ async def get_context(
     migration_dispatcher: TaskDispatcher = Depends(get_migration_dispatcher),
     progress_bus: ProgressBus = Depends(get_progress_bus),
     progress_publisher: ProgressPublisher = Depends(get_progress_publisher),
+    account_service: AccountService = Depends(get_account_service),
+    session_store: SessionStore = Depends(get_session_store),
+    request_auth: RequestAuth = Depends(get_request_auth),
 ):
     """
     Build the GraphQL context of one request: every service, keyed by ContextEnum.
 
-    Each parameter is one service, injected by FastAPI through its ``get_*`` provider;
-    the providers decide which services are per process and which per request.
+    Each parameter but ``connection`` is one service, injected by FastAPI through its
+    ``get_*`` provider; the providers decide which services are per process and which per
+    request. ``connection`` is the HTTP request or WebSocket itself, whose Origin is checked.
 
     :return: ContextEnum key to service.
     :rtype: dict[ContextEnum, Any]
+    :raises WebSocketException: A WebSocket handshake from a page of another site.
     """
+    if connection.scope["type"] == "websocket" and not websocket_origin_allowed(
+        connection.headers.get("origin"), connection.headers.get("host", "")
+    ):
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION)
     return {
         ContextEnum.SETTINGS: settings,
         ContextEnum.RESOURCE_HANDLER_SERVICE: resource_handler_service,
@@ -343,6 +442,9 @@ async def get_context(
         ContextEnum.MIGRATION_DISPATCHER: migration_dispatcher,
         ContextEnum.PROGRESS_BUS: progress_bus,
         ContextEnum.PROGRESS_PUBLISHER: progress_publisher,
+        ContextEnum.ACCOUNT_SERVICE: account_service,
+        ContextEnum.SESSION_STORE: session_store,
+        ContextEnum.REQUEST_AUTH: request_auth,
     }
 
 def get_context_value(info: strawberry.Info, key: ContextEnum):

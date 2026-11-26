@@ -19,6 +19,22 @@ class RedisConfig(BaseModel):
     key_prefix: str = "video-app"
 
 
+class AuthConfig(BaseModel):
+    """Sessions: where the cookie points and how long an idle one lives."""
+
+    cookie_name: str = "video_app_session"
+    # Browsers drop Secure cookies over plain HTTP, so this is only for HTTPS deployments.
+    cookie_secure: bool = False
+    # Seconds an idle session lives, without and with remember-me.
+    session_ttl: int = 43200
+    remember_me_ttl: int = 1296000
+    # How stale a session's expiry may get before a request pushes it back: an EXPIRE at
+    # most once per interval, at the cost of expiring up to this much early.
+    renew_interval: int = 3600
+    # A remember-me cookie outlives its session and is never re-sent; the session decides.
+    remember_cookie_max_age: int = 31536000
+
+
 class CacheConfig(BaseModel):
     ttl: CacheTTLConfig = CacheTTLConfig()
 
@@ -55,6 +71,10 @@ class ValidationConfig(BaseModel):
     # a single batch request takes.
     migration_batch_max_size: int = 500
     migration_page_size_max: int = 100
+    username_min_length: int = 3
+    username_max_length: int = 32
+    password_min_length: int = 8
+    password_max_length: int = 128
 
 
 class LoggingConfig(BaseModel):
@@ -139,6 +159,7 @@ class Settings(BaseSettings):
     thumbnail_config: ThumbnailConfig = ThumbnailConfig()
     ROOT_PATH: Optional[str] = None
     redis: RedisConfig = RedisConfig()
+    auth: AuthConfig = AuthConfig()
     cache_config: CacheConfig = CacheConfig()
     ffmpeg_semaphore_limit: int = 4
     io_thread_pool_size: int = 32

@@ -1,7 +1,9 @@
 export const environment = {
     production: false,
-    backend_api: "http://localhost:12000",
-    backend_ws_api: `ws://localhost:12000`,
+    // Same origin as in production: ng serve proxies these paths to the backend
+    // (proxy.conf.json), so the session cookie behaves exactly as behind nginx.
+    backend_api: "",
+    backend_ws_api: `ws://${window.location.host}`,
     video_stream_api: "/video/stream/",
     homepage_api: "/home",
     searchpage_api: "/search",
