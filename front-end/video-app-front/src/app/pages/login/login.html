@@ -1,0 +1,49 @@
+<div class="flex h-screen w-screen items-center justify-center bg-gray-50 dark:bg-neutral-900">
+  <form
+    [formRoot]="loginForm"
+    class="w-full max-w-sm rounded-xl bg-white dark:bg-neutral-800 shadow-md px-8 py-10 flex flex-col gap-2"
+  >
+    <div class="flex items-center gap-3 mb-6">
+      <mat-icon color="primary">movie</mat-icon>
+      <h1 class="text-2xl font-mono text-blue-900 dark:text-blue-300 italic">Log in</h1>
+    </div>
+
+    <mat-form-field class="w-full">
+      <mat-label>Username</mat-label>
+      <input matInput id="login-username" [formField]="loginForm.username" autocomplete="username" cdkFocusInitial />
+      @if (loginForm.username().invalid() && loginForm.username().touched()) {
+        <mat-error>{{ loginForm.username().errors()[0].message }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field class="w-full">
+      <mat-label>Password</mat-label>
+      <input matInput id="login-password" type="password" [formField]="loginForm.password" autocomplete="current-password" />
+      @if (loginForm.password().invalid() && loginForm.password().touched()) {
+        <mat-error>{{ loginForm.password().errors()[0].message }}</mat-error>
+      }
+    </mat-form-field>
+
+    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer select-none">
+      <input type="checkbox" id="login-rememberMe" [formField]="loginForm.rememberMe" class="size-4 accent-blue-700" />
+      Remember me
+    </label>
+
+    @if (refusal()) {
+      <p role="alert" class="text-sm text-red-600 dark:text-red-400 mt-2">{{ refusal() }}</p>
+    }
+
+    @if (loginForm().submitting()) {
+      <mat-progress-bar mode="indeterminate" class="mt-4"></mat-progress-bar>
+    }
+    <button
+      matButton="filled"
+      type="button"
+      class="mt-4"
+      [disabled]="loginForm().invalid() || loginForm().submitting()"
+      (click)="submitForm()"
+    >
+      Log in
+    </button>
+  </form>
+</div>

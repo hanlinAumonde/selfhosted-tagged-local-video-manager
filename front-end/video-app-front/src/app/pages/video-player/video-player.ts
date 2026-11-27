@@ -35,6 +35,7 @@ import { VideoUpdateEventService } from '../../services/video-update-event-servi
 import { VideoUpdateType } from '../../shared/models/events.model';
 import { switchMap, EMPTY } from 'rxjs';
 import { ToastType } from '../../shared/models/toast.model';
+import { AuthService } from '../../services/auth-service/auth.service';
 
 @Component({
   selector: 'app-video-player',
@@ -60,6 +61,7 @@ export class VideoPlayer {
   private videoUpdateEventService = inject(VideoUpdateEventService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
+  protected auth = inject(AuthService);
   private hasRecordedView = signal<boolean>(false);
   private videoDataLoaded = toSignal(this.route.data)
 

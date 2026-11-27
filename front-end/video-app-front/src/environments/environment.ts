@@ -4,6 +4,7 @@ export const environment = {
     backend_ws_api: `ws://${window.location.host}`,
     video_stream_api: "/video/stream/",
     homepage_api: "/home",
+    loginpage_api: "/login",
     searchpage_api: "/search",
     management_api: "/management",
     videopage_api: "/video",
@@ -12,6 +13,7 @@ export const environment = {
     refreshKey: "_refresh_key",
     scrollKey: "_scroll_position",
     videoUpdateChannel: "video-updates",
+    authChannel: "video-app-auth",
     VIEW_MODE_STORAGE_KEY: "file-browser-view-mode",
     containerIds: {
         rootMainContainerId: "root-main-container"

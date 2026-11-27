@@ -82,6 +82,7 @@ import { Apollo } from 'apollo-angular';
 import { ValidationService } from '../validation-service/validation.service';
 import { ToastService } from '../toast-service/toast.service';
 import { ToastType } from '../../shared/models/toast.model';
+import { authErrorCode } from '../../core/graphql/auth-error-link';
 
 @Injectable({
   providedIn: 'root',
@@ -135,25 +136,25 @@ export class GqlService {
     isWatchQuery: boolean = true,
   ): Observable<ResultState<TResult>> {
     return gqlObservable.pipe(
+        tap(result => {
+          // The auth error link has already dealt with these: a redirect or its own toast.
+          if (result.error && !authErrorCode(result.error)) this.reportError(result.error.message);
+        }),
         map(result => ({
           loading: isWatchQuery? (result.loading ?? true) : false,
           error: result.error?.message ?? null,
           data: result.data ? dataExtractor(result.data) : null
         })),
         catchError((error) => {
-          return of<ResultState<TResult>>({
-            loading: false,
-            error: error.message ?? 'An unknown error occurred',
-            data: null
-          });
+          const message = error.message ?? 'An unknown error occurred';
+          this.reportError(message);
+          return of<ResultState<TResult>>({ loading: false, error: message, data: null });
         }),
-        tap(result => {
-          if(result.error){
-            this.toastService.emitNewToast(`Failed GraphQL request: ${result.error}`, ToastType.Error);
-          }
-        })
-        
       )
+  }
+
+  private reportError(message: string) {
+    this.toastService.emitNewToast(`Failed GraphQL request: ${message}`, ToastType.Error);
   }
 
   // ----------------------------Query----------------------------

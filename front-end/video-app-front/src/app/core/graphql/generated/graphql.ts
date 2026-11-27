@@ -19,6 +19,13 @@ export type Scalars = {
   BigInt: { input: string; output: string; }
 };
 
+export type AuthUser = {
+  __typename?: 'AuthUser';
+  id: Scalars['ID']['output'];
+  role: Role;
+  username: Scalars['String']['output'];
+};
+
 export type BatchOperationStatus = {
   __typename?: 'BatchOperationStatus';
   result?: Maybe<VideosBatchOperationResult>;
@@ -209,10 +216,14 @@ export type Mutation = {
   __typename?: 'Mutation';
   cancelMigrationBatch: MigrationBatchSummary;
   cancelMigrationTask: MigrationTaskMutationResult;
+  changePassword: Scalars['Boolean']['output'];
+  changeUsername: AuthUser;
   createDirectory: DirectoryMutationResult;
   createMigrationBatch: CreateMigrationBatchResult;
   createMigrationTask: MigrationTaskMutationResult;
   deleteVideo: VideoMutationResult;
+  login: AuthUser;
+  logout: Scalars['Boolean']['output'];
   migrationBatchPreflight: MigrationBatchPreflightResult;
   migrationPreflight: MigrationPreflightResult;
   recordVideoView: VideoMutationResult;
@@ -228,6 +239,17 @@ export type MutationCancelMigrationBatchArgs = {
 
 export type MutationCancelMigrationTaskArgs = {
   input: MigrationTaskActionInput;
+};
+
+
+export type MutationChangePasswordArgs = {
+  currentPassword: Scalars['String']['input'];
+  newPassword: Scalars['String']['input'];
+};
+
+
+export type MutationChangeUsernameArgs = {
+  username: Scalars['String']['input'];
 };
 
 
@@ -248,6 +270,13 @@ export type MutationCreateMigrationTaskArgs = {
 
 export type MutationDeleteVideoArgs = {
   videoId: Scalars['ID']['input'];
+};
+
+
+export type MutationLoginArgs = {
+  password: Scalars['String']['input'];
+  rememberMe: Scalars['Boolean']['input'];
+  username: Scalars['String']['input'];
 };
 
 
@@ -292,6 +321,7 @@ export type Query = {
   getSuggestions: Array<Scalars['String']['output']>;
   getTopTags: Array<VideoTag>;
   getVideoById: Video;
+  me?: Maybe<AuthUser>;
   searchInDirectory: Array<FileBrowseNode>;
   searchSeriesByPrefix: Array<Scalars['String']['output']>;
 };
@@ -348,6 +378,11 @@ export type RelativePathInput = {
   relativePath?: InputMaybe<Scalars['String']['input']>;
   skipCache?: Scalars['Boolean']['input'];
 };
+
+export enum Role {
+  Admin = 'ADMIN',
+  User = 'USER'
+}
 
 export enum SearchField {
   Author = 'Author',
@@ -518,6 +553,25 @@ export type VideosBatchOperationResult = {
   message?: Maybe<Scalars['String']['output']>;
   resultType: BatchResultType;
 };
+
+export type MeQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type MeQuery = { __typename?: 'Query', me?: { __typename?: 'AuthUser', id: string, username: string, role: Role } | null };
+
+export type LoginMutationVariables = Exact<{
+  username: Scalars['String']['input'];
+  password: Scalars['String']['input'];
+  rememberMe: Scalars['Boolean']['input'];
+}>;
+
+
+export type LoginMutation = { __typename?: 'Mutation', login: { __typename?: 'AuthUser', id: string, username: string, role: Role } };
+
+export type LogoutMutationVariables = Exact<{ [key: string]: never; }>;
+
+
+export type LogoutMutation = { __typename?: 'Mutation', logout: boolean };
 
 export type MigrationPreflightMutationVariables = Exact<{
   input: MigrationPreflightInput;
@@ -705,6 +759,42 @@ export type BatchDeleteSubscriptionSubscriptionVariables = Exact<{
 
 export type BatchDeleteSubscriptionSubscription = { __typename?: 'Subscription', batchDeleteSubscription: { __typename?: 'BatchOperationStatus', status?: string | null, result?: { __typename?: 'VideosBatchOperationResult', resultType: BatchResultType, message?: string | null } | null } };
 
+export const MeDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"Me"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"me"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"username"}},{"kind":"Field","name":{"kind":"Name","value":"role"}}]}}]}}]} as unknown as DocumentNode;
+
+  @Injectable({
+    providedIn: 'root'
+  })
+  export class MeGQL extends Apollo.Query<MeQuery, MeQueryVariables> {
+    override document = MeDocument;
+    
+    constructor(apollo: Apollo.Apollo) {
+      super(apollo);
+    }
+  }
+export const LoginDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"Login"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"username"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"password"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"rememberMe"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Boolean"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"login"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"username"},"value":{"kind":"Variable","name":{"kind":"Name","value":"username"}}},{"kind":"Argument","name":{"kind":"Name","value":"password"},"value":{"kind":"Variable","name":{"kind":"Name","value":"password"}}},{"kind":"Argument","name":{"kind":"Name","value":"rememberMe"},"value":{"kind":"Variable","name":{"kind":"Name","value":"rememberMe"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"username"}},{"kind":"Field","name":{"kind":"Name","value":"role"}}]}}]}}]} as unknown as DocumentNode;
+
+  @Injectable({
+    providedIn: 'root'
+  })
+  export class LoginGQL extends Apollo.Mutation<LoginMutation, LoginMutationVariables> {
+    override document = LoginDocument;
+    
+    constructor(apollo: Apollo.Apollo) {
+      super(apollo);
+    }
+  }
+export const LogoutDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"Logout"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"logout"}}]}}]} as unknown as DocumentNode;
+
+  @Injectable({
+    providedIn: 'root'
+  })
+  export class LogoutGQL extends Apollo.Mutation<LogoutMutation, LogoutMutationVariables> {
+    override document = LogoutDocument;
+    
+    constructor(apollo: Apollo.Apollo) {
+      super(apollo);
+    }
+  }
 export const MigrationPreflightDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"MigrationPreflight"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"MigrationPreflightInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"migrationPreflight"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"valid"}},{"kind":"Field","name":{"kind":"Name","value":"sourceFileSize"}},{"kind":"Field","name":{"kind":"Name","value":"conflictExists"}},{"kind":"Field","name":{"kind":"Name","value":"spaceAvailable"}},{"kind":"Field","name":{"kind":"Name","value":"spaceSufficient"}},{"kind":"Field","name":{"kind":"Name","value":"alreadyMigrating"}},{"kind":"Field","name":{"kind":"Name","value":"sameLocation"}},{"kind":"Field","name":{"kind":"Name","value":"errorMessage"}}]}}]}}]} as unknown as DocumentNode;
 
   @Injectable({

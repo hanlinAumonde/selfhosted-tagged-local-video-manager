@@ -23,4 +23,7 @@ export class VideoPlayerHost {
   src = input<string>('');
 
   played = output<void>();
+
+  /** The element could not load the stream; it does not say why (a 401 looks like any other). */
+  failed = output<void>();
 }

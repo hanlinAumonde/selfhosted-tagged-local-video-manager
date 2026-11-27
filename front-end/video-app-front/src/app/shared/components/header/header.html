@@ -3,7 +3,20 @@
     <mat-icon color="primary">movie</mat-icon>
     <h1 class="text-2xl font-mono text-blue-900 dark:text-blue-300 italic">{{ title() }}</h1>
   </div>
-  <button mat-icon-button (click)="themeService.toggle()" matTooltip="Toggle theme">
-    <mat-icon>{{ themeService.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
-  </button>
+  <div class="flex items-center gap-2">
+    @if (auth.currentUser(); as user) {
+      <span class="flex items-center gap-1 text-gray-700 dark:text-gray-200">
+        <mat-icon>account_circle</mat-icon>
+        <span class="font-medium">{{ user.username }}</span>
+      </span>
+    }
+    <button mat-icon-button (click)="themeService.toggle()" matTooltip="Toggle theme">
+      <mat-icon>{{ themeService.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
+    </button>
+    @if (auth.currentUser()) {
+      <button mat-icon-button (click)="auth.logout()" matTooltip="Log out" aria-label="Log out">
+        <mat-icon>logout</mat-icon>
+      </button>
+    }
+  </div>
 </header>

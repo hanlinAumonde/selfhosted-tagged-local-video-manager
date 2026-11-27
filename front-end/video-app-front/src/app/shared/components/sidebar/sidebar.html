@@ -11,7 +11,7 @@
 
   <!-- Navigation Items -->
   <nav class="flex flex-col space-y-2">
-    @for (item of navItems; track item.path) {
+    @for (item of navItems(); track item.path) {
       <a
         [routerLink]="item.path"
         routerLinkActive="bg-gray-400 dark:bg-neutral-500"

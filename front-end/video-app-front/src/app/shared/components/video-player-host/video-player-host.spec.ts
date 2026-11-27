@@ -42,4 +42,20 @@ describe('VideoPlayerHost', () => {
 
     expect(played).toHaveBeenCalledTimes(1);
   });
+
+  it('reports when the video fails to load', async () => {
+    /*
+      Given the player has a stream
+      When the video element fails to load it
+      Then the host reports the failure
+    */
+    const failed = vi.fn();
+    fixture.componentInstance.failed.subscribe(failed);
+    fixture.componentRef.setInput('src', '/video/stream/v1');
+    await fixture.whenStable();
+
+    video().dispatchEvent(new Event('error'));
+
+    expect(failed).toHaveBeenCalledTimes(1);
+  });
 });

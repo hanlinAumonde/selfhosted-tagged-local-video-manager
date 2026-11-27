@@ -130,4 +130,31 @@ describe('ToastService', () => {
 
     expect(shown()).toEqual([]);
   });
+
+  it('drops error toasts while the app is leaving for the login page', () => {
+    /*
+      Given the session is gone and the app is redirecting to the login page
+      When a component shows an error toast, and another shows a success toast
+      Then only the success toast is listed
+    */
+    toasts.muteErrorsUntil(new Promise(() => {}));
+
+    toasts.emitNewToast('Batch delete failed', ToastType.Error);
+    toasts.emitNewToast('Saved', ToastType.Success);
+
+    expect(shown()).toEqual(['Saved']);
+  });
+
+  it('shows error toasts again once the redirect is over', async () => {
+    /*
+      Given the app was redirecting to the login page and has reached it
+      When an error toast is shown
+      Then it is listed
+    */
+    await toasts.muteErrorsUntil(Promise.resolve());
+
+    emit('Request failed');
+
+    expect(shown()).toEqual(['Request failed']);
+  });
 });

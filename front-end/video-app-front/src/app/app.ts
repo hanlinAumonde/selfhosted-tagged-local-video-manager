@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Sidebar } from './shared/components/sidebar/sidebar';
 import { Header } from './shared/components/header/header';
@@ -20,7 +20,8 @@ export class App {
 
   rootMainContainerId = environment.containerIds.rootMainContainerId;
 
-  headerTitle = toSignal(
+  /** The data of the page the router is on, its innermost route. */
+  private pageData = toSignal(
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd),
       map(() => {
@@ -28,12 +29,17 @@ export class App {
         while (route.firstChild) {
           route = route.firstChild;
         }
-        if(route.snapshot.data['video']){
-          return "Video Player";
-        }
-        return route.snapshot.data['headerTitle'] ?? 'Loading...';
+        return route.snapshot.data;
       })
     ),
-    { initialValue: 'Loading...' }
   );
+
+  /** A page drawn on its own, without the sidebar and the header (the login page). */
+  bare = computed(() => !!this.pageData()?.['bare']);
+
+  headerTitle = computed(() => {
+    const data = this.pageData();
+    if (!data) return 'Loading...';
+    return data['video'] ? 'Video Player' : (data['headerTitle'] ?? 'Loading...');
+  });
 }

@@ -10,6 +10,7 @@ import { MockInstance } from 'vitest';
 import { VideoPlayer } from './video-player';
 import {
   GetVideoByIdDocument,
+  MeDocument,
   RecordVideoViewDocument,
   UpdateVideoMetadataDocument,
 } from '../../core/graphql/generated/graphql';
@@ -23,6 +24,8 @@ import { VideoEditPanel } from '../../shared/components/video-edit-panel/video-e
 import { apolloAsInTheApp } from '../../../testing/apollo-testing';
 import { FakeThumbnails, fakeBlobUrls } from '../../../testing/thumbnail-fixtures';
 import { aVideoDetail } from '../../../testing/video-fixtures';
+import { anAdmin, aUser, logInAs } from '../../../testing/auth-testing';
+import { AuthUser } from '../../core/graphql/generated/graphql';
 
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));
 const loaded = (video: VideoDetail): ResultState<VideoDetail | null> => ({ loading: false, error: null, data: video });
@@ -36,7 +39,7 @@ describe('VideoPlayer', () => {
   let closed: Subject<unknown>;
   let resolved: ResultState<VideoDetail | null>;
 
-  async function openPage(state: ResultState<VideoDetail | null>) {
+  async function openPage(state: ResultState<VideoDetail | null>, user: AuthUser = anAdmin()) {
     resolved = state;
     fakeBlobUrls();
     closed = new Subject();
@@ -55,12 +58,14 @@ describe('VideoPlayer', () => {
     });
     apollo = apolloAsInTheApp();
     toast = vi.spyOn(TestBed.inject(ToastService), 'emitNewToast').mockImplementation(() => {});
+    await logInAs(user);
     harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(`/video/${state.data?.id ?? 'v1'}`);
     await settle();
   }
 
-  const openVideo = (overrides: Partial<VideoDetail> = {}) => openPage(loaded(aVideoDetail({ id: 'v1', ...overrides })));
+  const openVideo = (overrides: Partial<VideoDetail> = {}, user?: AuthUser) =>
+    openPage(loaded(aVideoDetail({ id: 'v1', ...overrides })), user);
 
   afterEach(() => {
     sessionStorage.clear();
@@ -326,5 +331,41 @@ describe('VideoPlayer', () => {
 
     expect(toast).toHaveBeenCalledWith('The video you are watching has been deleted.', ToastType.Warning);
     expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  it('lets an ordinary user see but not change whether the video is loved, nor edit it', async () => {
+    /*
+      Given "bob" (user) is logged in and the video is loved
+      Then the loved mark is shown filled
+      And the loved button is disabled
+      And there is no edit button
+    */
+    await openVideo({ loved: true }, aUser());
+
+    expect(heart().textContent!.trim()).toBe('favorite');
+    expect(heart().disabled).toBe(true);
+    expect(page().querySelector('mat-icon[fonticon="build"]')).toBeNull();
+  });
+
+  it('checks the session when the video fails to load, and leaves for the login page if it is gone', async () => {
+    /*
+      Given "alice" is on the page of video "v1"
+      When the stream fails to load
+      Then the session is checked
+      When the backend says nobody is logged in
+      Then the app is on "/login?returnUrl=/video/v1"
+    */
+    await openVideo();
+    await showPlayer();
+
+    page().querySelector('video')!.dispatchEvent(new Event('error'));
+    await settle();
+    apollo.expectOne(MeDocument).flush({ data: { me: null } });
+    await settle();
+    await settle();
+
+    const url = TestBed.inject(Router).parseUrl(TestBed.inject(Router).url);
+    expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['login']);
+    expect(url.queryParams['returnUrl']).toBe('/video/v1');
   });
 });

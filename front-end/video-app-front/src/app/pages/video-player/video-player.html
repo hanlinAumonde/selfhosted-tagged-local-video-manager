@@ -15,7 +15,8 @@
         @defer(on viewport){
           <app-video-player-host
             [src]="videoStreamUrl()"
-            (played)="recordView()" />
+            (played)="recordView()"
+            (failed)="auth.verifySession()" />
         }@placeholder {
           <div class="flex justify-center items-center h-96">
             <mat-progress-spinner mode="indeterminate" diameter="48"></mat-progress-spinner>
@@ -30,12 +31,15 @@
             <div class="flex justify-between items-start flex-wrap gap-4">
               <h1 class="flex-1 text-2xl font-bold dark:text-gray-100">{{ video().data?.name }}</h1>
               <div class="flex gap-4 flex-wrap">
-                <button id="love-icon" mat-icon-button (click)="onLovedClick()" [class.text-pink-500]="video().data?.loved">
+                <!-- Loved is still a global flag only an admin may change; ordinary users see it read-only. -->
+                <button id="love-icon" mat-icon-button (click)="onLovedClick()" [disabled]="!auth.isAdmin()" [class.text-pink-500]="video().data?.loved">
                   <mat-icon>{{ video().data?.loved ? 'favorite' : 'favorite_border' }}</mat-icon>
                 </button>
-                <button mat-icon-button (click)="onEditClick()">
-                  <mat-icon color="primary" fontIcon="build"></mat-icon>
-                </button>
+                @if (auth.isAdmin()) {
+                  <button mat-icon-button (click)="onEditClick()">
+                    <mat-icon color="primary" fontIcon="build"></mat-icon>
+                  </button>
+                }
               </div>
             </div>
 
