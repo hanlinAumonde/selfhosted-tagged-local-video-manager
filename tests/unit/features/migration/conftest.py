@@ -7,6 +7,7 @@ import pytest
 from src.config import Settings
 from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.features.catalog.series_service import SeriesService
+from src.features.library.library_service import LibraryService
 from src.features.migration.device_slots import DeviceSlots
 from src.features.migration.migration_batch import MigrationBatchService
 from src.features.migration.migration_service import MigrationService
@@ -59,6 +60,7 @@ def migration_svc(
         resource_handler_service=local_resource_handler_service,
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
+        library_service=LibraryService(view_history_limit=1000),
     )
 
 
@@ -77,6 +79,7 @@ def slotted_migration_svc(
         resource_handler_service=two_cat_handler_service,
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
+        library_service=LibraryService(view_history_limit=1000),
         copy_slots=DeviceSlots.from_settings(two_category_settings),
     )
 
@@ -96,6 +99,7 @@ def two_cat_migration_svc(
         resource_handler_service=two_cat_handler_service,
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
+        library_service=LibraryService(view_history_limit=1000),
     )
 
 

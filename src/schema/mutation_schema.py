@@ -11,12 +11,15 @@ from src.schema.types.migration_type import (
 )
 from src.resolvers import account_resolver, mutation_resolver, migration_resolver
 from src.schema.types.account_type import AuthUser
+from src.schema.types.video_type import VideoLovedResult
 
 @strawberry.type
 class Mutation:
     updateVideoMetadata: VideoMutationResult = strawberry.mutation(resolver=mutation_resolver.resolve_update_video_metadata, permission_classes=[IsAdmin])
 
     recordVideoView: VideoMutationResult = strawberry.mutation(resolver=mutation_resolver.resolve_record_video_view, permission_classes=[IsAuthenticated])
+
+    setVideoLoved: VideoLovedResult = strawberry.mutation(resolver=mutation_resolver.resolve_set_video_loved, permission_classes=[IsAuthenticated])
 
     deleteVideo: VideoMutationResult = strawberry.mutation(resolver=mutation_resolver.resolve_delete_video, permission_classes=[IsAdmin])
 

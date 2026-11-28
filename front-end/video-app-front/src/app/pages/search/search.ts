@@ -56,7 +56,7 @@ export class Search {
 
   private updateSearchParamsAndForm(params: SearchPageParam) {
     this.searchParams.set({
-        sortBy: params.sortBy ?? this.searchParams().sortBy,
+        sortBy: this.knownSort(params.sortBy ?? this.searchParams().sortBy),
         tags: params.tags ?? this.searchParams().tags,
         title: params.title ?? this.searchParams().title,
         author: params.author ?? this.searchParams().author
@@ -67,26 +67,28 @@ export class Search {
     });
   }
 
+  // A restored search (this tab's, a link's, another tab's) may predate the removal of the
+  // "Latest" and "Loved" sorts, which the backend now refuses.
+  private knownSort(sortBy: VideoSortOption | undefined): VideoSortOption {
+    return this.sortOptions.some(o => o.value === sortBy) ? sortBy! : this.DEFAULT_SEARCH_PARAMS.sortBy!;
+  }
+
   private readonly INITIAL_SEARCH_RESULT: SearchVideosDetail = {
     videos: [],
     pagination: { size: 0, currentPageNumber: 0, totalCount: 0 }
   };
 
   private readonly DEFAULT_SEARCH_PARAMS: SearchPageParam = {
-    sortBy: VideoSortOption.Latest,
+    sortBy: VideoSortOption.LastUpdate,
     tags: [],
     title: '',
     author: ''
   };
 
   readonly sortOptions = [
-    // "Latest" orders by lastViewTime, so it is spelled out: the option next to it
-    // orders by the file's own mtime, and "Latest" alone reads as either.
-    { value: VideoSortOption.Latest, label: 'Latest Viewed' },
     { value: VideoSortOption.LastUpdate, label: 'Last Updated' },
     { value: VideoSortOption.MostViewed, label: 'Most Viewed' },
     { value: VideoSortOption.Longest, label: 'Longest' },
-    { value: VideoSortOption.Loved, label: 'Loved' },
   ];
 
   skeletonArray = [...Array(15).keys()];
@@ -274,8 +276,8 @@ export class Search {
 
   onSortChange(sortBy: VideoSortOption) {
     const textChanged = this.commitParams(this.withDraft({ ...this.searchParams(), sortBy }));
-    //when sort by loved or the text changed, the total count may change
-    if(sortBy === VideoSortOption.Loved || textChanged) {
+    // A sort alone never changes how many match; changed text does.
+    if(textChanged) {
       this.navigateToPage(1);
     }
   }

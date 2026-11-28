@@ -40,6 +40,7 @@ LAYOUT: dict[str, list[str]] = {
         "batch-delete/buoy.mp4",
         "sync/letter.mp4",
         "permissions/viewing.mp4",
+        "per-user-loved/keepsake.mp4",
     ],
     "Local-resource/Resource-2": [
         "migration/resident.mp4",

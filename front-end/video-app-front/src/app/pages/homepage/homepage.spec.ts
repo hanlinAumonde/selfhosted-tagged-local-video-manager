@@ -16,8 +16,9 @@ import { FakeThumbnails, fakeBlobUrls } from '../../../testing/thumbnail-fixture
 import { aSearchedVideo } from '../../../testing/video-fixtures';
 
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));
-const RAILS = ['Loved Videos', 'Latest Viewed', 'Last Updated', 'Most Viewed'];
-const SORT_OF_RAIL = [VideoSortOption.Loved, VideoSortOption.Latest, VideoSortOption.LastUpdate, VideoSortOption.MostViewed];
+// Only the global rails: what a user loved or watched lately is on their own pages.
+const RAILS = ['Last Updated', 'Most Viewed'];
+const SORT_OF_RAIL = [VideoSortOption.LastUpdate, VideoSortOption.MostViewed];
 
 describe('Homepage', () => {
   let fixture: ComponentFixture<Homepage>;
@@ -78,28 +79,29 @@ describe('Homepage', () => {
     [...rail(title).querySelectorAll('app-video-card')].map(card => card.querySelector('p.font-semibold')?.textContent!.trim() ?? '(placeholder)');
   const tagLinks = () => [...rail('Top Tags').querySelectorAll<HTMLAnchorElement>('a')];
 
-  it('shows the four rails and the top tags', async () => {
+  it('shows the two rails and the top tags', async () => {
     /*
       Given the home page is opened
-      Then each rail shows placeholder cards while loading
-      When "Loved" returns "a", "Latest" returns "b", "LastUpdate" returns "c", "MostViewed" returns "d"
+      Then it asks only for the "LastUpdate" and "MostViewed" rails
+      And each rail shows placeholder cards while loading
+      When "LastUpdate" returns "c" and "MostViewed" returns "d"
       And the top tags are "cats" (3) and "dogs" (1)
-      Then the four rails show "a", "b", "c" and "d" with a "More" button each
+      Then the rails "Last Updated" and "Most Viewed" show "c" and "d" with a "More" button each
       And the tags read "cats (3)" and "dogs (1)"
     */
+    expect([...element().querySelectorAll('section h2')].map(h => h.textContent!.trim())).toEqual([...RAILS, 'Top Tags']);
     for (const title of RAILS) expect(cardsIn(title).every(card => card === '(placeholder)')).toBe(true);
 
-    await answerRails({
-      [VideoSortOption.Loved]: [aSearchedVideo({ id: 'a' })],
-      [VideoSortOption.Latest]: [aSearchedVideo({ id: 'b' })],
+    const asked = await answerRails({
       [VideoSortOption.LastUpdate]: [aSearchedVideo({ id: 'c' })],
       [VideoSortOption.MostViewed]: [aSearchedVideo({ id: 'd' })],
     });
     await answerTags(['cats', 3], ['dogs', 1]);
 
-    expect(RAILS.map(cardsIn)).toEqual([['a'], ['b'], ['c'], ['d']]);
+    expect(asked.sort()).toEqual([...SORT_OF_RAIL].sort());
+    expect(RAILS.map(cardsIn)).toEqual([['c'], ['d']]);
     const more = await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonHarness.with({ text: 'More' }));
-    expect(more).toHaveLength(4);
+    expect(more).toHaveLength(2);
     expect(tagLinks().map(a => a.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['cats (3)', 'dogs (1)']);
   });
 
@@ -111,8 +113,6 @@ describe('Homepage', () => {
     await answerRails();
 
     expect(RAILS.map(title => rail(title).querySelector('p.italic')?.textContent!.trim())).toEqual([
-      'No loved videos yet. Show some love to your favorite videos!',
-      'No viewed videos yet. Start watching some videos!',
       'No videos available. Check back later!',
       'No videos available. Check back later!',
     ]);
@@ -122,8 +122,8 @@ describe('Homepage', () => {
   it('opens the search page sorted like the rail, on its first page', async () => {
     /*
       Given the home page is shown
-      When the user clicks "More" on "Latest Viewed"
-      Then the search page opens on page 1, sorted by Latest
+      When the user clicks "More" on "Most Viewed"
+      Then the search page opens on page 1, sorted by MostViewed
       And the search state this tab kept is forgotten
     */
     await answerRails(Object.fromEntries(SORT_OF_RAIL.map(sort => [sort, [aSearchedVideo()]])));
@@ -135,7 +135,7 @@ describe('Homepage', () => {
     await settle();
 
     expect(TestBed.inject(Router).url).toBe('/search?currentPageNumber=1');
-    expect(TestBed.inject(Location).getState()).toMatchObject({ sortBy: VideoSortOption.Latest });
+    expect(TestBed.inject(Location).getState()).toMatchObject({ sortBy: VideoSortOption.MostViewed });
     expect(states.getState('/search_refresh_key', false)).toBeUndefined();
   });
 
@@ -159,7 +159,7 @@ describe('Homepage', () => {
   it('refreshes every rail and the tags when a video changes anywhere', async () => {
     /*
       Given the home page shows its rails, none holding video "x"
-      When "x" is updated, for example loved in another tab
+      When "x" is updated, for example edited in another tab
       Then every rail and the tags are asked for again, so "x" can join the rails it now belongs in
       When a whole directory is deleted
       Then every rail and the tags are asked for again

@@ -14,7 +14,7 @@ pytestmark = pytest.mark.query
 
 
 async def test_get_video_by_id_returns_video(execute_gql, video_factory):
-    video = await video_factory(name="hello-video", author="alice", loved=True)
+    video = await video_factory(name="hello-video", author="alice", lovedCount=3)
     result = await execute_gql(GET_VIDEO_BY_ID, {"videoId": str(video.id)})
 
     assert_no_errors(result)
@@ -22,7 +22,8 @@ async def test_get_video_by_id_returns_video(execute_gql, video_factory):
     assert payload["id"] == str(video.id)
     assert payload["name"] == "hello-video"
     assert payload["author"] == "alice"
-    assert payload["loved"] is True
+    assert payload["loved"] is False
+    assert payload["lovedCount"] == 3
     assert payload["duration"] == 120.0
     assert payload["tags"] == []
 

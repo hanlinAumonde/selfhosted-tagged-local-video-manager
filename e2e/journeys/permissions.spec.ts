@@ -39,12 +39,12 @@ test('an ordinary user who types an admin page address lands on the home page', 
   await expect(page).toHaveURL(/\/home$/);
 });
 
-test('an ordinary user can play a video but not edit it', async ({ page, context, browser }) => {
+test('an ordinary user can play and love a video but not edit it', async ({ page, context, browser }) => {
   /*
     Given test_user is logged in
     When they open the player of a seeded video
     Then the video is shown
-    And there is no edit button and the loved button is disabled
+    And there is no edit button, and the loved button can be clicked
   */
   // Videos enter the library when an admin first browses their directory.
   const admin = await browser.newContext({ storageState: ADMIN_STORAGE_STATE });
@@ -61,6 +61,6 @@ test('an ordinary user can play a video but not edit it', async ({ page, context
 
   const [player] = await Promise.all([context.waitForEvent('page'), results.first().click()]);
   await expect(player.getByRole('heading', { name: 'viewing', exact: true })).toBeVisible();
-  await expect(player.locator('#love-icon')).toBeDisabled();
+  await expect(player.locator('#love-icon')).toBeEnabled();
   await expect(player.locator('mat-icon[fonticon="build"]')).toHaveCount(0);
 });

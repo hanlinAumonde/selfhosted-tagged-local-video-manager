@@ -52,6 +52,10 @@ auth:
   # A remember-me cookie is never re-sent, so it outlives its session; the session decides.
   remember_cookie_max_age: 31536000
 
+library:
+  # Rows of view history kept per user; the oldest are dropped beyond this.
+  view_history_limit: 1000
+
 cache_config:
   # Seconds an entry lives, per purpose; each caller passes its own value on write.
   ttl:

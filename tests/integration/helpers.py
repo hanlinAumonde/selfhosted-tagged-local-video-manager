@@ -1,6 +1,8 @@
 from uuid import uuid4
 
 from src import config
+from src.features.library.user_loved_model import UserLovedModel
+from src.features.library.view_history_model import ViewHistoryModel
 from src.config import Settings
 from tests.integration.graphql_documents import (
     BROWSE_DIRECTORY,
@@ -33,7 +35,7 @@ def make_search_input(**overrides):
         "titleKeyword": {"keyWord": None},
         "author": {"keyWord": None},
         "tags": [],
-        "sortBy": "Latest",
+        "sortBy": "LastUpdate",
         "fromPage": "SearchPage",
         "currentPageNumber": 1,
     }
@@ -114,3 +116,14 @@ def build_integration_settings(
     settings = Settings.model_validate(payload)
     monkeypatch.setattr(config, "_settings", settings)
     return settings
+
+
+async def loved_rows() -> set[tuple[str, str]]:
+    """(user id, video id) of every stored loved mark. Read from the collection: no query
+    lists another user's marks, and these journeys are about whose rows survive."""
+    return {(str(r.user_id), str(r.video_id)) for r in await UserLovedModel.find_all().to_list()}
+
+
+async def history_rows() -> set[tuple[str, str]]:
+    """(user id, video id) of every stored history row."""
+    return {(str(r.user_id), str(r.video_id)) for r in await ViewHistoryModel.find_all().to_list()}

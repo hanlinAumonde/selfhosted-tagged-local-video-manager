@@ -35,6 +35,13 @@ class AuthConfig(BaseModel):
     remember_cookie_max_age: int = 31536000
 
 
+class LibraryConfig(BaseModel):
+    """Each user's loved list and view history."""
+
+    # Rows of history kept per user; the oldest are dropped beyond this.
+    view_history_limit: int = 1000
+
+
 class CacheConfig(BaseModel):
     ttl: CacheTTLConfig = CacheTTLConfig()
 
@@ -160,6 +167,7 @@ class Settings(BaseSettings):
     ROOT_PATH: Optional[str] = None
     redis: RedisConfig = RedisConfig()
     auth: AuthConfig = AuthConfig()
+    library: LibraryConfig = LibraryConfig()
     cache_config: CacheConfig = CacheConfig()
     ffmpeg_semaphore_limit: int = 4
     io_thread_pool_size: int = 32

@@ -44,7 +44,7 @@ class VideoSearchInput:
     titleKeyword: SerachKeyword
     author: SerachKeyword
     tags: strawberry.auto
-    sortBy: VideoSortOptionEnum = VideoSortOptionEnum.Latest
+    sortBy: VideoSortOptionEnum = VideoSortOptionEnum.LastUpdate
     fromPage: SearchFrom
     currentPageNumber: strawberry.auto
 

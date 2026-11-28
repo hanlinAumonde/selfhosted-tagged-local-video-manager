@@ -15,6 +15,7 @@ from src import config
 from src.config import Settings
 from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.features.catalog.series_service import SeriesService
+from src.features.library.library_service import LibraryService
 from src.features.catalog.video_model import VideoModel
 from src.features.migration.device_slots import DeviceSlots, device_of
 from src.features.migration.migration_service import MigrationService
@@ -196,6 +197,7 @@ def _service(
             cache=cache,
         ),
         series_service=SeriesService(),
+        library_service=LibraryService(view_history_limit=1000),
         copy_slots=DeviceSlots.from_settings(settings),
     )
 

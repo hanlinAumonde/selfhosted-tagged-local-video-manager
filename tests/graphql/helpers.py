@@ -55,11 +55,11 @@ query GetVideoById($videoId: ID!) {
     name
     isDir
     viewCount
-    lastViewTime
     lastModifyTime
     introduction
     author
     loved
+    lovedCount
     size
     duration
     seriesName
@@ -81,6 +81,7 @@ query SearchVideos($input: VideoSearchInput!) {
       name
       author
       loved
+      lovedCount
       duration
       tags { name count }
     }
@@ -106,7 +107,7 @@ query GetSuggestions($input: SuggestionInput!) {
 BROWSE_DIRECTORY = """
 query BrowseDirectory($input: RelativePathInput!) {
   browseDirectory(input: $input) {
-    node { id name isDir size lastModifyTime }
+    node { id name isDir size lastModifyTime loved }
   }
 }
 """
@@ -143,6 +144,7 @@ query GetSeriesVideos($name: String!) {
   getSeriesVideos(name: $name) {
     id
     name
+    loved
     seriesName
     seriesOrder
   }
@@ -177,8 +179,15 @@ RECORD_VIDEO_VIEW = """
 mutation RecordVideoView($videoId: ID!) {
   recordVideoView(videoId: $videoId) {
     success
-    video { id viewCount lastViewTime }
+    video { id viewCount }
   }
+}
+"""
+
+
+SET_VIDEO_LOVED = """
+mutation SetVideoLoved($videoId: ID!, $loved: Boolean!) {
+  setVideoLoved(videoId: $videoId, loved: $loved) { id loved lovedCount }
 }
 """
 
@@ -237,7 +246,7 @@ def make_search_input(**overrides: Any) -> dict:
         "titleKeyword": {"keyWord": None},
         "author": {"keyWord": None},
         "tags": [],
-        "sortBy": "Latest",
+        "sortBy": "LastUpdate",
         "fromPage": "SearchPage",
         "currentPageNumber": 1,
     }

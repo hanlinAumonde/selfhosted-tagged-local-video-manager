@@ -91,7 +91,6 @@ describe('VideoEditPanel', () => {
   }
 
   const chips = () => [...element().querySelectorAll('mat-chip')].map(chip => chip.textContent!.replace('cancel', '').trim());
-  const lovedIcon = () => element().querySelector('#edit-loved mat-icon')!;
 
   const button = (label: RegExp) => loader.getHarness(MatButtonHarness.with({ text: label }));
   const SAVE = /^(Save|Saving\.\.\.|Apply Filter)$/;
@@ -153,7 +152,7 @@ describe('VideoEditPanel', () => {
 
   async function answerUpdate(op: Awaited<ReturnType<typeof save>>, success: boolean) {
     const video = success
-      ? { __typename: 'Video', id: 'v1', name: 'Trip 2', author: 'Unknown', loved: true, introduction: '', seriesName: null, seriesOrder: null, tags: [] }
+      ? { __typename: 'Video', id: 'v1', name: 'Trip 2', author: 'Unknown', introduction: '', seriesName: null, seriesOrder: null, tags: [] }
       : null;
     op.flushData({ updateVideoMetadata: { __typename: 'VideoMutationResult', success, video } });
     await settle();
@@ -165,9 +164,10 @@ describe('VideoEditPanel', () => {
   describe('editing a video', () => {
     it('shows the video as it is now', async () => {
       /*
-        Given video "v1" titled "Trip" by "bob", loved, introduced as "Holiday", tagged "travel", 2nd in series "Saga"
+        Given video "v1" titled "Trip" by "bob", loved by this user, introduced as "Holiday", tagged "travel", 2nd in series "Saga"
         When the panel is opened to edit it
         Then those details are filled in and it says the video is currently in "Saga" (order 2)
+        And there is no loved toggle: a loved mark is the user's own, set from the player
       */
       await editVideo(aVideo({ loved: true, introduction: 'Holiday', tags: withTags('travel'), seriesName: 'Saga', seriesOrder: 2 }));
 
@@ -175,28 +175,27 @@ describe('VideoEditPanel', () => {
       expect(field('Title-video')!.value).toBe('Trip');
       expect(creatorField().value).toBe('bob');
       expect(field('Enter introduction')!.value).toBe('Holiday');
-      expect(lovedIcon().textContent!.trim()).toBe('favorite');
+      expect(element().querySelector('#edit-loved')).toBeNull();
       expect(chips()).toEqual(['travel']);
       expect(text()).toContain('Currently in: Saga (order 2)');
     });
 
     it('saves the edited details and announces the video', async () => {
       /*
-        Given the panel is editing video "v1" titled "Trip" by "bob", not loved, tagged "travel"
-        When the user retitles it "Trip 2", erases the creator, marks it loved, adds tag "beach" and saves
-        Then the update for "v1" carries title "Trip 2", creator "Unknown", loved, tags "travel" and "beach" and no series
+        Given the panel is editing video "v1" titled "Trip" by "bob", tagged "travel"
+        When the user retitles it "Trip 2", erases the creator, adds tag "beach" and saves
+        Then the update for "v1" carries title "Trip 2", creator "Unknown", tags "travel" and "beach", no series and no loved flag
         And "v1" is announced as updated, a success toast is shown and the panel closes with the saved video
       */
       await editVideo(aVideo({ tags: withTags('travel') }));
 
       await typeInto(field('Title-video')!, 'Trip 2');
       await typeInto(creatorField(), '');
-      (lovedIcon() as HTMLElement).click();
       await addTag('beach');
       const op = await save();
 
       expect(op.operation.variables['input']).toEqual({
-        videoId: 'v1', name: 'Trip 2', introduction: '', tags: ['travel', 'beach'], author: 'Unknown', loved: true,
+        videoId: 'v1', name: 'Trip 2', introduction: '', tags: ['travel', 'beach'], author: 'Unknown',
       });
       const saved = await answerUpdate(op, true);
       expect(announced).toHaveBeenCalledExactlyOnceWith(['v1']);

@@ -9,6 +9,7 @@ from src.features.catalog.video_model import VideoModel
 from src.errors import DatabaseOperationError, FileBrowseError, InputValidationError
 from src.logger import get_logger
 from src.features.catalog.series_service import SeriesChange, SeriesService
+from src.features.library.library_service import LibraryService
 from src.schema.types.pydantic_types.batch_operation_type import (
     SeriesOperationInputModel,
     TagsOperationMappingInputModel,
@@ -56,9 +57,11 @@ class BatchOperationService:
         resource_handler_service: ResourceHandlerService,
         ffmpeg_service: FFmpegService,
         series_service: SeriesService,
+        library_service: LibraryService,
     ):
         self.dirMetadataService = dir_metadata_service
         self.seriesService = series_service
+        self.libraryService = library_service
         self.tagOperationService = tag_operation_service
         self.thumbnailService = thumbnail_service
         self.resourceHandlerService = resource_handler_service
@@ -547,7 +550,7 @@ class BatchOperationService:
 
     async def _remove_videos_and_update_tags(self, actually_deleted: list[VideoModel], category: str) -> None:
         """
-        Helper function to remove video files, series memberships and tag counts after videos have been deleted.
+        Helper function to remove video files, series memberships, users' loved marks and history, and tag counts after videos have been deleted.
 
         :param actually_deleted: List of video models that were actually deleted from the database.
         :type actually_deleted: list[VideoModel]
@@ -557,6 +560,7 @@ class BatchOperationService:
         paths_to_delete = [v.path for v in actually_deleted]
         await self._remove_videos_by_paths(paths_to_delete, category)
         await self.seriesService.detach([str(v.id) for v in actually_deleted])
+        await self.libraryService.forget([str(v.id) for v in actually_deleted])
 
         update_tags: dict[str, tuple[int, bool]] = {}
         for video in actually_deleted:

@@ -23,14 +23,13 @@ export interface BatchPanelData {
 export interface EditFormState {
   name: string;
   author: string;
-  loved: boolean;
   introduction: string;
   tags: string[];
 }
 
 export type SaveEventData = UpdateVideoMetadataInput | string[];
 
-// VideoEditPanel requires: id, name, author, loved, introduction, tags
+// VideoEditPanel requires: id, name, author, introduction, tags
 export type EditableVideo = VideoDetail | BrowsedVideo;
 
 export interface VideoEditPanelData {

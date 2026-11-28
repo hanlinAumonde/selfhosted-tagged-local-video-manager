@@ -21,23 +21,32 @@ pytestmark = pytest.mark.mutation
 
 # ------------------------- Field-level updates -----------------------------
 
-async def test_update_video_name_and_loved(execute_gql, video_factory):
-    video = await video_factory(name="old", loved=False)
+async def test_update_video_name(execute_gql, video_factory):
+    video = await video_factory(name="old")
 
-    payload = make_update_input(
-        str(video.id), name="new-name", loved=True, tags=[]
-    )
+    payload = make_update_input(str(video.id), name="new-name", tags=[])
     result = await execute_gql(UPDATE_VIDEO_METADATA, {"input": payload})
 
     assert_no_errors(result)
     body = result.data["updateVideoMetadata"]
     assert body["success"] is True
     assert body["video"]["name"] == "new-name"
-    assert body["video"]["loved"] is True
 
     refreshed = await VideoModel.get(video.id)
     assert refreshed.name == "new-name"
-    assert refreshed.loved is True
+
+
+async def test_update_video_no_longer_takes_a_loved_flag(execute_gql, video_factory):
+    """
+    Given a video
+    When updateVideoMetadata is sent a loved field
+    Then the schema refuses it: loving is setVideoLoved, per user
+    """
+    video = await video_factory(name="v")
+
+    result = await execute_gql(UPDATE_VIDEO_METADATA, {"input": make_update_input(str(video.id), loved=True)})
+
+    assert_error_contains(result, "loved")
 
 
 async def test_update_video_introduction_and_author(execute_gql, video_factory):

@@ -8,9 +8,11 @@ from src.schema.types.fileBrowse_type import (
     VideoMutationResult
 )
 from src.resolvers.utils import to_video, validate_input
-from src.schema.types.video_type import UpdateVideoMetadataInput
+from src.schema.permissions import require_user
+from src.schema.types.video_type import UpdateVideoMetadataInput, VideoLovedResult
 from src.features.browsing.browse_file_service import BrowseFileService
 from src.features.catalog.catalog_service import CatalogService
+from src.features.library.library_service import LibraryService
 from src.platform.storage.absolute_path import AbsolutePath
 
 logger = get_logger("mutation_resolver")
@@ -36,7 +38,8 @@ async def resolve_update_video_metadata(input: UpdateVideoMetadataInput, info: s
 
 async def resolve_record_video_view(videoId: strawberry.ID, info: strawberry.Info) -> VideoMutationResult:
     """
-    Resolve function to record a view for a video.
+    Resolve function to record a view for a video: the global view count goes up, and the
+    video goes to the top of the requesting user's history.
 
     :param videoId: The ID of the video to record a view for.
     :type videoId: strawberry.ID
@@ -46,8 +49,30 @@ async def resolve_record_video_view(videoId: strawberry.ID, info: strawberry.Inf
     :rtype: VideoMutationResult
     """
     catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+    library: LibraryService = get_context_value(info, ContextEnum.LIBRARY_SERVICE)
+    user = await require_user(info)
     video_model = await catalogService.record_view(str(videoId))
+    await library.record_view(user.id, str(videoId))
     return VideoMutationResult(success=True, video=await to_video(video_model, info))
+
+
+async def resolve_set_video_loved(videoId: strawberry.ID, loved: bool, info: strawberry.Info) -> VideoLovedResult:
+    """
+    Resolve function to love or unlove a video for the requesting user.
+
+    :param videoId: The video to mark.
+    :type videoId: strawberry.ID
+    :param loved: True to love, False to unlove.
+    :type loved: bool
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: The user's mark and the video's count of users who loved it.
+    :rtype: VideoLovedResult
+    """
+    library: LibraryService = get_context_value(info, ContextEnum.LIBRARY_SERVICE)
+    user = await require_user(info)
+    loved_count = await library.set_loved(user.id, str(videoId), loved)
+    return VideoLovedResult(id=videoId, loved=loved, lovedCount=loved_count)
 
 
 async def resolve_delete_video(videoId: strawberry.ID, info: strawberry.Info) -> VideoMutationResult:

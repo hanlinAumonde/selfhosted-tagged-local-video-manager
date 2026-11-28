@@ -31,6 +31,7 @@ from src.features.playback.video_stream_service import VideoStreamService
 from src.features.accounts.account_service import AccountService
 from src.features.accounts.request_auth import RequestAuth
 from src.features.accounts.session_store import SessionStore
+from src.features.library.library_service import LibraryService
 
 class ContextEnum(Enum):
     SETTINGS = Settings
@@ -42,6 +43,7 @@ class ContextEnum(Enum):
     DIR_METADATA_SERVICE = DirMetadataService
     BROWSE_FILE_SERVICE = BrowseFileService
     CATALOG_SERVICE = CatalogService
+    LIBRARY_SERVICE = LibraryService
     BATCH_OPERATION_SERVICE = BatchOperationService
     MIGRATION_SERVICE = MigrationService
     MIGRATION_BATCH_SERVICE = MigrationBatchService
@@ -58,6 +60,7 @@ _resource_handler_service: ResourceHandlerService | None = None
 _ffmpeg_service: FFmpegService | None = None
 _tag_operation_service: TagOperationService | None = None
 _series_service: SeriesService | None = None
+_library_service: LibraryService | None = None
 _migration_service: MigrationService | None = None
 _task_infrastructure: "TaskInfrastructure | None" = None
 _path_lock_registry: PathLockRegistry | None = None
@@ -196,6 +199,12 @@ def get_series_service() -> SeriesService | None:
         _series_service = SeriesService()
     return _series_service
 
+def get_library_service(settings: Settings = Depends(get_settings)) -> LibraryService:
+    global _library_service
+    if _library_service is None:
+        _library_service = LibraryService(view_history_limit=settings.library.view_history_limit)
+    return _library_service
+
 def get_dir_metadata_service(
     settings: Settings = Depends(get_settings),
     resource_handler_service = Depends(get_resource_handler_service),
@@ -242,7 +251,8 @@ def get_path_lock_registry(
         registry.register(
             MIGRATION_EXECUTOR_KEY,
             get_migration_service(
-                resource_handler_service, dir_metadata_service, settings
+                resource_handler_service, dir_metadata_service, settings,
+                get_series_service(), get_library_service(settings),
             ),
         )
         _path_lock_registry = registry
@@ -271,6 +281,7 @@ def get_batch_operation_service(
     resource_handler_service = Depends(get_resource_handler_service),
     ffmpeg_service = Depends(get_ffmpeg_service),
     series_service = Depends(get_series_service),
+    library_service = Depends(get_library_service),
 ) -> BatchOperationService | None:
     return BatchOperationService(
         dir_metadata_service=dir_metadata_service,
@@ -279,6 +290,7 @@ def get_batch_operation_service(
         resource_handler_service=resource_handler_service,
         ffmpeg_service=ffmpeg_service,
         series_service=series_service,
+        library_service=library_service,
     )
 
 def get_catalog_service(
@@ -289,6 +301,7 @@ def get_catalog_service(
     ffmpeg_service = Depends(get_ffmpeg_service),
     path_locks = Depends(get_path_lock_registry),
     series_service = Depends(get_series_service),
+    library_service = Depends(get_library_service),
 ) -> CatalogService | None:
     return CatalogService(
         settings=settings,
@@ -298,6 +311,7 @@ def get_catalog_service(
         ffmpeg_service=ffmpeg_service,
         path_locks=path_locks,
         series_service=series_service,
+        library_service=library_service,
     )
 
 def get_migration_service(
@@ -305,6 +319,7 @@ def get_migration_service(
     dir_metadata_service=Depends(get_dir_metadata_service),
     settings: Settings = Depends(get_settings),
     series_service=Depends(get_series_service),
+    library_service=Depends(get_library_service),
 ) -> MigrationService | None:
     global _migration_service
     if _migration_service is None:
@@ -312,6 +327,7 @@ def get_migration_service(
             resource_handler_service=resource_handler_service,
             dir_metadata_service=dir_metadata_service,
             series_service=series_service,
+            library_service=library_service,
             progress_flush_interval=settings.tasks.progress_flush_interval,
         )
     return _migration_service
@@ -402,6 +418,7 @@ async def get_context(
     browse_file_service: BrowseFileService = Depends(get_browse_file_service),
     batch_operation_service: BatchOperationService = Depends(get_batch_operation_service),
     catalog_service: CatalogService = Depends(get_catalog_service),
+    library_service: LibraryService = Depends(get_library_service),
     migration_service: MigrationService = Depends(get_migration_service),
     migration_batch_service: MigrationBatchService = Depends(get_migration_batch_service),
     migration_dispatcher: TaskDispatcher = Depends(get_migration_dispatcher),
@@ -437,6 +454,7 @@ async def get_context(
         ContextEnum.BROWSE_FILE_SERVICE: browse_file_service,
         ContextEnum.BATCH_OPERATION_SERVICE: batch_operation_service,
         ContextEnum.CATALOG_SERVICE: catalog_service,
+        ContextEnum.LIBRARY_SERVICE: library_service,
         ContextEnum.MIGRATION_SERVICE: migration_service,
         ContextEnum.MIGRATION_BATCH_SERVICE: migration_batch_service,
         ContextEnum.MIGRATION_DISPATCHER: migration_dispatcher,

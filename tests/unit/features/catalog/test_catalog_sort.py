@@ -1,10 +1,10 @@
 """
-Behaviour specification — the ``LastUpdate`` sort option.
+Behaviour specification — the global sort options.
 
-The catalogue already ordered by ``lastModifyTime`` as its unnamed fallback for any
-unrecognised sort value. Making it a first-class option means a caller can ask for
-"newest on disk" explicitly, and ``Latest`` is free to mean only "most recently
-viewed" — the two orders differ whenever a file was added long after it was watched.
+The catalogue orders by ``lastModifyTime`` as its fallback for any unrecognised sort
+value, and ``LastUpdate`` asks for that order explicitly. What a user loved or watched
+recently is personal and lives on the profile pages, so the global sorts are only
+newest on disk, most viewed and longest.
 """
 
 import pytest
@@ -35,9 +35,9 @@ def _criteria(**kwargs) -> VideoSearchCriteria:
 async def test_last_update_sort_orders_by_last_modify_time_descending(
     catalog_svc_factory, init_db, video_factory,
 ):
-    await video_factory(name="oldest_on_disk", lastModifyTime=100.0, lastViewTime=300.0)
-    await video_factory(name="newest_on_disk", lastModifyTime=300.0, lastViewTime=100.0)
-    await video_factory(name="middle_on_disk", lastModifyTime=200.0, lastViewTime=200.0)
+    await video_factory(name="oldest_on_disk", lastModifyTime=100.0)
+    await video_factory(name="newest_on_disk", lastModifyTime=300.0)
+    await video_factory(name="middle_on_disk", lastModifyTime=200.0)
     svc = catalog_svc_factory(_NoLocks())
 
     page = await svc.search_videos(_criteria(sort_by=VideoSortOption.LastUpdate.value))
@@ -47,32 +47,19 @@ async def test_last_update_sort_orders_by_last_modify_time_descending(
     ]
 
 
-async def test_last_update_sort_differs_from_latest_sort(
+async def test_most_viewed_breaks_ties_by_newest_on_disk(
     catalog_svc_factory, init_db, video_factory,
 ):
-    await video_factory(name="added_late", lastModifyTime=300.0, lastViewTime=100.0)
-    await video_factory(name="watched_late", lastModifyTime=100.0, lastViewTime=300.0)
+    """
+    Given two videos viewed 5 times, one modified at 100 and one at 300, and one viewed 9 times
+    When the catalogue is sorted by MostViewed
+    Then the 9-view video leads, then the tie in newest-on-disk order
+    """
+    await video_factory(name="tie_older", viewCount=5, lastModifyTime=100.0)
+    await video_factory(name="tie_newer", viewCount=5, lastModifyTime=300.0)
+    await video_factory(name="top", viewCount=9, lastModifyTime=50.0)
     svc = catalog_svc_factory(_NoLocks())
 
-    by_view = await svc.search_videos(_criteria(sort_by=VideoSortOption.Latest.value))
-    by_mtime = await svc.search_videos(_criteria(sort_by=VideoSortOption.LastUpdate.value))
+    page = await svc.search_videos(_criteria(sort_by=VideoSortOption.MostViewed.value))
 
-    assert [v.name for v in by_view.videos] == ["watched_late", "added_late"]
-    assert [v.name for v in by_mtime.videos] == ["added_late", "watched_late"]
-
-
-# -----------------------------------------------------------------------
-# ---------------------- What LastUpdate must not do ---------------------
-# -----------------------------------------------------------------------
-
-async def test_last_update_sort_does_not_filter_out_unloved_videos(
-    catalog_svc_factory, init_db, video_factory,
-):
-    await video_factory(name="loved_one", loved=True)
-    await video_factory(name="plain_one", loved=False)
-    svc = catalog_svc_factory(_NoLocks())
-
-    page = await svc.search_videos(_criteria(sort_by=VideoSortOption.LastUpdate.value))
-
-    assert {v.name for v in page.videos} == {"loved_one", "plain_one"}
-    assert page.total_count == 2
+    assert [v.name for v in page.videos] == ["top", "tie_newer", "tie_older"]

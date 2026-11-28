@@ -4,7 +4,7 @@ from src.config import Settings
 from src.context import ContextEnum, get_context_value
 from src.errors import DatabaseOperationError
 from src.logger import get_logger
-from src.resolvers.utils import series_positions, to_browse_nodes, validate_input
+from src.resolvers.utils import loved_by_requester, series_positions, to_browse_nodes, validate_input
 from src.schema.types.fileBrowse_type import (
     FileBrowseNode,
     RelativePathInput,
@@ -61,6 +61,7 @@ async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) 
     )
 
     positions = await series_positions(info, page.videos)
+    loved = await loved_by_requester(info, page.videos)
     return VideoSearchResult(
         pagination=Pagination(
             size=page.page_size,
@@ -72,6 +73,7 @@ async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) 
                 video,
                 isLocked=video.path in page.locked_paths,
                 series=positions.get(str(video.id)),
+                loved=str(video.id) in loved,
             )
             for video in page.videos
         ],
@@ -140,6 +142,7 @@ async def resolve_get_video_by_id(videoId: strawberry.ID, info: strawberry.Info)
         video_model,
         isLocked=await catalogService.is_locked(video_model.path),
         series=positions.get(str(video_model.id)),
+        loved=str(video_model.id) in await loved_by_requester(info, [video_model]),
     )
 
 async def resolve_browse_directory(input: RelativePathInput, info: strawberry.Info) -> list[FileBrowseNode]:
@@ -251,9 +254,13 @@ async def resolve_get_series_videos(name: str, info: strawberry.Info) -> list[Vi
         catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
         locked_paths = await catalogService.locked_paths(vm.path for vm in video_models)
         positions = await seriesService.positions_of(video_models)
+        loved = await loved_by_requester(info, video_models)
         return [
             await Video.from_mongoDB(
-                vm, isLocked=vm.path in locked_paths, series=positions.get(str(vm.id))
+                vm,
+                isLocked=vm.path in locked_paths,
+                series=positions.get(str(vm.id)),
+                loved=str(vm.id) in loved,
             )
             for vm in video_models
         ]

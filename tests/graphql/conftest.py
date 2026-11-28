@@ -41,6 +41,7 @@ from src.features.accounts.account_service import AccountService
 from src.features.accounts.request_auth import RequestAuth
 from src.features.accounts.session_store import SessionStore
 from src.features.accounts.user_model import Role
+from src.features.library.library_service import LibraryService
 from src.platform.redis.redis_service import RedisService
 from starlette.responses import Response
 
@@ -221,6 +222,11 @@ def real_series_service() -> SeriesService:
 
 
 @pytest.fixture
+def real_library_service(test_settings: Settings) -> LibraryService:
+    return LibraryService(view_history_limit=test_settings.library.view_history_limit)
+
+
+@pytest.fixture
 def real_path_lock_registry(
     mock_dir_metadata_service: MagicMock,
     mock_resource_handler_service: MagicMock,
@@ -234,6 +240,7 @@ def real_path_lock_registry(
             resource_handler_service=mock_resource_handler_service,
             dir_metadata_service=mock_dir_metadata_service,
             series_service=SeriesService(),
+            library_service=LibraryService(view_history_limit=1000),
         ),
     )
     return registry
@@ -247,6 +254,7 @@ def real_catalog_service(
     mock_resource_handler_service: MagicMock,
     mock_ffmpeg_service: MagicMock,
     real_path_lock_registry: PathLockRegistry,
+    real_library_service: LibraryService,
 ) -> CatalogService:
     return CatalogService(
         settings=test_settings,
@@ -256,6 +264,7 @@ def real_catalog_service(
         ffmpeg_service=mock_ffmpeg_service,
         path_locks=real_path_lock_registry,
         series_service=SeriesService(),
+        library_service=real_library_service,
     )
 
 
@@ -314,6 +323,7 @@ def graphql_context(
     real_tag_operation_service: TagOperationService,
     real_series_service: SeriesService,
     real_catalog_service: CatalogService,
+    real_library_service: LibraryService,
     mock_resource_handler_service: MagicMock,
     mock_ffmpeg_service: MagicMock,
     mock_thumbnail_service: MagicMock,
@@ -343,6 +353,7 @@ def graphql_context(
         ContextEnum.BROWSE_FILE_SERVICE: mock_browse_file_service,
         ContextEnum.BATCH_OPERATION_SERVICE: mock_batch_operation_service,
         ContextEnum.CATALOG_SERVICE: real_catalog_service,
+        ContextEnum.LIBRARY_SERVICE: real_library_service,
         ContextEnum.MIGRATION_SERVICE: mock_migration_service,
         ContextEnum.MIGRATION_BATCH_SERVICE: mock_migration_batch_service,
         ContextEnum.MIGRATION_DISPATCHER: mock_migration_dispatcher,

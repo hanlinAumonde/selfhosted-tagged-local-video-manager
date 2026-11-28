@@ -143,7 +143,7 @@ class TestVideoSearchInputModel:
                 titleKeyword=SearchKeywordModel(keyWord=None),
                 author=SearchKeywordModel(keyWord=None),
                 tags=[f"t{i}" for i in range(max_count + 1)],
-                sortBy="Latest",
+                sortBy="LastUpdate",
                 fromPage="SearchPage",
             )
 
@@ -154,7 +154,7 @@ class TestVideoSearchInputModel:
                 titleKeyword=SearchKeywordModel(keyWord=None),
                 author=SearchKeywordModel(keyWord=None),
                 tags=["x" * (max_len + 1)],
-                sortBy="Latest",
+                sortBy="LastUpdate",
                 fromPage="SearchPage",
             )
 
@@ -165,7 +165,7 @@ class TestVideoSearchInputModel:
                 titleKeyword=SearchKeywordModel(keyWord=None),
                 author=SearchKeywordModel(keyWord=None),
                 tags=[],
-                sortBy="Latest",
+                sortBy="LastUpdate",
                 fromPage="SearchPage",
                 currentPageNumber=high + 1,
             )
@@ -175,7 +175,7 @@ class TestVideoSearchInputModel:
             titleKeyword=SearchKeywordModel(keyWord=None),
             author=SearchKeywordModel(keyWord=None),
             tags=[],
-            sortBy="Latest",
+            sortBy="LastUpdate",
             fromPage="SearchPage",
             currentPageNumber=None,
         )

@@ -14,7 +14,7 @@ export const SEARCH_VIDEOS = gql`
         author
         viewCount
         loved
-        lastViewTime
+        lovedCount
         lastModifyTime
         thumbnail
         duration
@@ -52,7 +52,7 @@ export const GET_VIDEO_BY_ID = gql`
       author
       viewCount
       loved
-      lastViewTime
+      lovedCount
       lastModifyTime
       introduction
       duration

@@ -20,12 +20,13 @@ class Video:
     id: strawberry.ID
     isDir: bool
     viewCount: int
-    lastViewTime: float
     lastModifyTime: float
     name: str
     introduction: str
     author: str
+    # Whether the requesting user loved it; lovedCount is how many users did.
     loved: bool
+    lovedCount: int
     size: float
     tags: list[VideoTag]
     duration: float
@@ -53,6 +54,7 @@ class Video:
         isLocked: bool = False,
         relativePath: Optional[str] = None,
         series: Optional[SeriesPlacement] = None,
+        loved: bool = False,
     ) -> "Video":
         """
         Convert a VideoModel instance from MongoDB to a Video GraphQL type.
@@ -72,6 +74,9 @@ class Video:
             as ``isLocked``: the database stores only a ``seriesId``, and a list of videos
             should resolve all their positions with one lookup — see ``positions_of``.
         :type series: Optional[SeriesPlacement]
+        :param loved: Whether the requesting user loved it. Passed in for the same reason
+            as ``isLocked`` — see ``LibraryService.loved_among``.
+        :type loved: bool
         :return: The GraphQL representation.
         :rtype: Video
         """
@@ -87,12 +92,12 @@ class Video:
             id=str(videoModel.id),
             isDir=videoModel.isDir,
             viewCount=videoModel.viewCount or 0,
-            lastViewTime=videoModel.lastViewTime or 0.0,
             lastModifyTime=videoModel.lastModifyTime,
             name=videoModel.name,
             introduction=videoModel.introduction or "",
             author=videoModel.author or "Unknown",
-            loved=videoModel.loved or False,
+            loved=loved,
+            lovedCount=videoModel.lovedCount,
             size=int(videoModel.size),
             tags=[
                 VideoTag(name=tag_name, count=tag_dict.get(tag_name, 0))
@@ -130,12 +135,12 @@ class Video:
             id=id,
             isDir=isDir,
             viewCount=0,
-            lastViewTime=0.0,
             lastModifyTime=lastModifyTime,
             name=name,
             introduction="",
             author="Unknown",
             loved=False,
+            lovedCount=0,
             size=size,
             tags=[],
             thumbnail=None,
@@ -143,6 +148,13 @@ class Video:
             seriesName=None,
             seriesOrder=None,
         )
+
+
+@strawberry.type
+class VideoLovedResult:
+    id: strawberry.ID
+    loved: bool
+    lovedCount: int
 
 
 @strawberry.experimental.pydantic.input(model=SeriesOrderEntryInputModel)
@@ -165,5 +177,4 @@ class UpdateVideoMetadataInput:
     introduction: strawberry.auto
     author: strawberry.auto
     tags: strawberry.auto
-    loved: strawberry.auto
     series: Optional[SeriesFieldInput] = None

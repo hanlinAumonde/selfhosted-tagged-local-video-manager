@@ -18,6 +18,7 @@ from src.platform.storage.resource_handler_service import ResourceHandlerService
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.features.catalog.series_service import SeriesService
+from src.features.library.library_service import LibraryService
 from src.features.catalog.video_model import VideoModel
 from src.errors import _MigrationCancelled, InputValidationError
 from src.logger import get_logger
@@ -88,6 +89,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
         resource_handler_service: ResourceHandlerService,
         dir_metadata_service: DirMetadataService,
         series_service: SeriesService,
+        library_service: LibraryService,
         progress_flush_interval: float = 3.0,
         copy_slots: DeviceSlots | None = None,
     ):
@@ -101,6 +103,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
         self.resourceHandlerService = resource_handler_service
         self.dirMetadataService = dir_metadata_service
         self.seriesService = series_service
+        self.libraryService = library_service
         self.copy_slots = copy_slots
 
     # ------------------------------------------------------------------
@@ -745,6 +748,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
             if conflicting is not None and conflicting.id != video.id:
                 await conflicting.delete()
                 await self.seriesService.detach([str(conflicting.id)])
+                await self.libraryService.forget([str(conflicting.id)])
 
         video.path = target_path
         video.category = task.target_category

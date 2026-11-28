@@ -22,6 +22,8 @@ from src.features.catalog.series_model import SeriesModel
 from src.features.catalog.video_tag_model import VideoTagModel
 from src.features.catalog.video_model import VideoModel
 from src.features.accounts.user_model import UserModel
+from src.features.library.user_loved_model import UserLovedModel
+from src.features.library.view_history_model import ViewHistoryModel
 
 # -----------------------------------------------------------------------
 # ---------------------- Infrastructure fixtures -------------------------
@@ -116,7 +118,7 @@ async def init_db(mock_get_settings, test_settings: Settings):
         mongo_uri += mongo_host_port
     print(f"Connecting to MongoDB at {mongo_uri}")
     client = AsyncMongoClient(mongo_uri)
-    await init_beanie(database=client.get_database(mongo_config.database), document_models=[VideoModel, VideoTagModel, DirMetadataModel, MigrationTaskModel, MigrationBatchModel, SeriesModel, UserModel])
+    await init_beanie(database=client.get_database(mongo_config.database), document_models=[VideoModel, VideoTagModel, DirMetadataModel, MigrationTaskModel, MigrationBatchModel, SeriesModel, UserModel, UserLovedModel, ViewHistoryModel])
 
     yield
     await SeriesModel.delete_all()
@@ -126,6 +128,8 @@ async def init_db(mock_get_settings, test_settings: Settings):
     await MigrationTaskModel.delete_all()
     await MigrationBatchModel.delete_all()
     await UserModel.delete_all()
+    await UserLovedModel.delete_all()
+    await ViewHistoryModel.delete_all()
 
 
 # -----------------------------------------------------------------------
@@ -139,7 +143,7 @@ def video_factory(init_db) -> Callable:
 
     Usage:
         video = await video_factory(name="my video")
-        video = await video_factory(name="v2", tags=["action"], loved=True)
+        video = await video_factory(name="v2", tags=["action"], lovedCount=1)
     """
     async def _create(**kwargs) -> VideoModel:
         defaults = {

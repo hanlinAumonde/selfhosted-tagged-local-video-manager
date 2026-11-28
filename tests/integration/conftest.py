@@ -26,6 +26,7 @@ from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.platform.media.ffmpeg_service import FFmpegService
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 from src.features.catalog.series_service import SeriesService
+from src.features.library.library_service import LibraryService
 from src.features.migration.migration_batch import MigrationBatchService
 from src.constants.tasks import MIGRATION_EXECUTOR_KEY
 from src.features.migration.migration_service import MigrationService
@@ -135,6 +136,11 @@ def real_tag_operation_service(integration_settings: Settings) -> TagOperationSe
 
 
 @pytest.fixture
+def real_library_service(integration_settings: Settings) -> LibraryService:
+    return LibraryService(view_history_limit=integration_settings.library.view_history_limit)
+
+
+@pytest.fixture
 def real_series_service() -> SeriesService:
     return SeriesService()
 
@@ -159,6 +165,7 @@ def mock_thumbnail_service() -> MagicMock:
 
 @pytest.fixture
 def real_migration_service(
+    real_library_service: LibraryService,
     integration_settings: Settings,
     real_resource_handler_service: ResourceHandlerService,
     real_dir_metadata_service: DirMetadataService,
@@ -170,6 +177,7 @@ def real_migration_service(
         resource_handler_service=real_resource_handler_service,
         dir_metadata_service=real_dir_metadata_service,
         series_service=real_series_service,
+        library_service=real_library_service,
         progress_flush_interval=integration_settings.tasks.progress_flush_interval,
     )
 
@@ -202,6 +210,7 @@ def real_browse_file_service(
 
 @pytest.fixture
 def real_batch_operation_service(
+    real_library_service: LibraryService,
     real_dir_metadata_service: DirMetadataService,
     real_tag_operation_service: TagOperationService,
     mock_thumbnail_service: MagicMock,
@@ -215,11 +224,13 @@ def real_batch_operation_service(
         resource_handler_service=real_resource_handler_service,
         ffmpeg_service=mock_ffmpeg_service,
         series_service=SeriesService(),
+        library_service=real_library_service,
     )
 
 
 @pytest.fixture
 def real_catalog_service(
+    real_library_service: LibraryService,
     integration_settings: Settings,
     real_tag_operation_service: TagOperationService,
     real_dir_metadata_service: DirMetadataService,
@@ -235,6 +246,7 @@ def real_catalog_service(
         ffmpeg_service=mock_ffmpeg_service,
         path_locks=real_path_lock_registry,
         series_service=SeriesService(),
+        library_service=real_library_service,
     )
 
 
@@ -294,6 +306,23 @@ async def admin_request_auth(
     return RequestAuth(real_session_store, integration_settings.auth, token, http_response, reuse_answer=True)
 
 
+@pytest.fixture
+def act_as(integration_context, real_session_store: SessionStore, integration_settings: Settings, http_response: Response) -> Callable:
+    """Make the following requests some other user's: a journey about whose marks are
+    whose needs more than the default admin.
+
+    Usage::
+
+        await act_as(USER_ID, Role.USER)
+    """
+    async def _act_as(user_id: str, role: Role) -> None:
+        token = await real_session_store.create(user_id, role, remember=False)
+        integration_context[ContextEnum.REQUEST_AUTH] = RequestAuth(
+            real_session_store, integration_settings.auth, token, http_response, reuse_answer=True
+        )
+    return _act_as
+
+
 # -----------------------------------------------------------------------
 # ----------------------- GraphQL context --------------------------------
 # -----------------------------------------------------------------------
@@ -310,6 +339,7 @@ def integration_context(
     real_browse_file_service: BrowseFileService,
     real_batch_operation_service: BatchOperationService,
     real_catalog_service: CatalogService,
+    real_library_service: LibraryService,
     real_migration_service: MigrationService,
     migration_broker: RecordingBroker,
     real_progress_bus: ProgressBus,
@@ -332,6 +362,7 @@ def integration_context(
         ContextEnum.BROWSE_FILE_SERVICE: real_browse_file_service,
         ContextEnum.BATCH_OPERATION_SERVICE: real_batch_operation_service,
         ContextEnum.CATALOG_SERVICE: real_catalog_service,
+        ContextEnum.LIBRARY_SERVICE: real_library_service,
         ContextEnum.MIGRATION_SERVICE: real_migration_service,
         ContextEnum.MIGRATION_BATCH_SERVICE: MigrationBatchService(real_migration_service),
         ContextEnum.MIGRATION_DISPATCHER: TaskDispatcher(migration_broker, MigrationTaskModel),

@@ -14,7 +14,7 @@ SEARCH_VIDEOS = """
 query SearchVideos($input: VideoSearchInput!) {
   SearchVideos(input: $input) {
     pagination { size totalCount currentPageNumber }
-    videos { id name author loved duration tags { name count } seriesName seriesOrder }
+    videos { id name author loved lovedCount duration tags { name count } seriesName seriesOrder }
   }
 }
 """
@@ -22,8 +22,8 @@ query SearchVideos($input: VideoSearchInput!) {
 GET_VIDEO_BY_ID = """
 query GetVideoById($videoId: ID!) {
   getVideoById(videoId: $videoId) {
-    id name author loved introduction tags { name count }
-    viewCount lastViewTime duration seriesName seriesOrder isLocked
+    id name author loved lovedCount introduction tags { name count }
+    viewCount duration seriesName seriesOrder isLocked
   }
 }
 """
@@ -41,8 +41,14 @@ RECORD_VIDEO_VIEW = """
 mutation RecordVideoView($videoId: ID!) {
   recordVideoView(videoId: $videoId) {
     success
-    video { id viewCount lastViewTime }
+    video { id viewCount }
   }
+}
+"""
+
+SET_VIDEO_LOVED = """
+mutation SetVideoLoved($videoId: ID!, $loved: Boolean!) {
+  setVideoLoved(videoId: $videoId, loved: $loved) { id loved lovedCount }
 }
 """
 

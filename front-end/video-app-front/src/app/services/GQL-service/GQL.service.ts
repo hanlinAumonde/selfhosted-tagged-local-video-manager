@@ -6,6 +6,7 @@ import {
   GetVideoByIdGQL,
   SearchVideosGQL,
   RecordVideoViewGQL,
+  SetVideoLovedGQL,
   QueryGetSuggestionsArgs,
   SearchField,
   UpdateVideoMetadataGQL,
@@ -75,6 +76,7 @@ import {
   SearchVideosDetail,
   SeriesVideosDetail,
   VideoDetail,
+  VideoLovedDetail,
   VideoMutationDetail,
   VideoRecordViewDetail
 } from '../../shared/models/GQL-result.model';
@@ -94,6 +96,7 @@ export class GqlService {
   private getVideoByIdGQL = inject(GetVideoByIdGQL)
   private searchVideosGQL = inject(SearchVideosGQL)
   private recordVideoViewGQL = inject(RecordVideoViewGQL)
+  private setVideoLovedGQL = inject(SetVideoLovedGQL)
   private updateVideoMetadataGQL = inject(UpdateVideoMetadataGQL)
   private browseDirectoryGQL = inject(BrowseDirectoryGQL)
   private searchInDirectoryGQL = inject(SearchInDirectoryGQL)
@@ -321,6 +324,14 @@ export class GqlService {
     )
   }
 
+  setVideoLovedMutation(videoId: string, loved: boolean): Observable<ResultState<VideoLovedDetail>> {
+    return this.toResultStateObservable(
+      this.setVideoLovedGQL.mutate({ variables: { videoId, loved } }),
+      (data) => (data.setVideoLoved ?? null) as VideoLovedDetail | null,
+      false
+    )
+  }
+
   deleteVideoMutation(videoId: string): Observable<ResultState<DeleteVideoDetail>> {
     return this.toResultStateObservable(
       this.deleteVideoGQL.mutate({ variables: { videoId } }),
@@ -346,7 +357,7 @@ export class GqlService {
     )
   }
 
-  updateVideoMetadataMutation(videoID: string,loved: boolean = false,tags?: string[],
+  updateVideoMetadataMutation(videoID: string,tags?: string[],
                               title?: string,description?: string,author?: string,
                               series?: SeriesFieldInput): Observable<ResultState<VideoMutationDetail>>{
     return this.toResultStateObservable(this.updateVideoMetadataGQL.mutate({
@@ -357,7 +368,6 @@ export class GqlService {
               introduction: description,
               tags: tags ?? [],
               author: author,
-              loved: loved,
               series: series,
             }
           }
