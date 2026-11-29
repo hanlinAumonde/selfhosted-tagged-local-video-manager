@@ -102,6 +102,19 @@ def mock_get_settings(test_settings: Settings, monkeypatch):
     config._settings = original
 
 
+@pytest.fixture(autouse=True)
+def fresh_redis_singletons(monkeypatch):
+    """
+    The process-wide Redis connection in src.context is built from whatever settings the
+    first caller had. test_settings leaves redis.url at its default, localhost:6379, so a
+    test resolving the real GraphQL context would otherwise hand that connection to every
+    later test — which then passes only on machines that happen to run a Redis there.
+    """
+    from src import context
+    monkeypatch.setattr(context, "_redis_service", None)
+    monkeypatch.setattr(context, "_redis_cache", None)
+
+
 # -----------------------------------------------------------------------
 # ---------------------- Database fixtures --------------------------------
 # -----------------------------------------------------------------------
