@@ -25,3 +25,19 @@ export const LOGOUT = gql`
     logout
   }
 `;
+
+export const CHANGE_USERNAME = gql`
+  mutation ChangeUsername($username: String!) {
+    changeUsername(username: $username) {
+      id
+      username
+      role
+    }
+  }
+`;
+
+export const CHANGE_PASSWORD = gql`
+  mutation ChangePassword($currentPassword: String!, $newPassword: String!) {
+    changePassword(currentPassword: $currentPassword, newPassword: $newPassword)
+  }
+`;

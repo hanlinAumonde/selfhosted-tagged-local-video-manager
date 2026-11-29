@@ -28,6 +28,11 @@ export const environment = {
         PAGE_NUMBER_MIN: 1,
         PAGE_NUMBER_MAX: 10000,
         SERIES_NAME_MAX_LENGTH: 100,
+        // Mirrors validation.username_* / password_* in the backend's config.yaml.
+        USERNAME_MIN_LENGTH: 3,
+        USERNAME_MAX_LENGTH: 32,
+        PASSWORD_MIN_LENGTH: 8,
+        PASSWORD_MAX_LENGTH: 128,
     },
     ERROR_TOAST_SETTINGS: {
         MAX_TOASTS: 4,

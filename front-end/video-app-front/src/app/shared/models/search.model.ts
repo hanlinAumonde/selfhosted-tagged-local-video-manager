@@ -7,3 +7,6 @@ export type SearchPageParam = {
     author?: string,
     currentPage?: number
 }
+
+/** The two lists of the profile page that hold videos: the user's own, not a search. */
+export type LibraryListKind = 'loved' | 'history';

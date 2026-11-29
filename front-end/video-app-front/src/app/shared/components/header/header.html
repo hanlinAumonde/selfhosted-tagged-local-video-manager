@@ -13,10 +13,5 @@
     <button mat-icon-button (click)="themeService.toggle()" matTooltip="Toggle theme">
       <mat-icon>{{ themeService.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
     </button>
-    @if (auth.currentUser()) {
-      <button mat-icon-button (click)="auth.logout()" matTooltip="Log out" aria-label="Log out">
-        <mat-icon>logout</mat-icon>
-      </button>
-    }
   </div>
 </header>

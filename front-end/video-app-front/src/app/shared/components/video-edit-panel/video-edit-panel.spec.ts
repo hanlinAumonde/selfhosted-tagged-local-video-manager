@@ -164,12 +164,12 @@ describe('VideoEditPanel', () => {
   describe('editing a video', () => {
     it('shows the video as it is now', async () => {
       /*
-        Given video "v1" titled "Trip" by "bob", loved by this user, introduced as "Holiday", tagged "travel", 2nd in series "Saga"
+        Given video "v1" titled "Trip" by "bob", introduced as "Holiday", tagged "travel", 2nd in series "Saga"
         When the panel is opened to edit it
         Then those details are filled in and it says the video is currently in "Saga" (order 2)
         And there is no loved toggle: a loved mark is the user's own, set from the player
       */
-      await editVideo(aVideo({ loved: true, introduction: 'Holiday', tags: withTags('travel'), seriesName: 'Saga', seriesOrder: 2 }));
+      await editVideo(aVideo({ introduction: 'Holiday', tags: withTags('travel'), seriesName: 'Saga', seriesOrder: 2 }));
 
       expect(text()).toContain('Edit video metadata');
       expect(field('Title-video')!.value).toBe('Trip');

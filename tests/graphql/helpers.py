@@ -112,6 +112,15 @@ query BrowseDirectory($input: RelativePathInput!) {
 }
 """
 
+# What the file browser asks for: no loved mark, which only the player shows.
+BROWSE_DIRECTORY_WITHOUT_LOVED = """
+query BrowseDirectory($input: RelativePathInput!) {
+  browseDirectory(input: $input) {
+    node { id name isDir }
+  }
+}
+"""
+
 
 SEARCH_IN_DIRECTORY = """
 query SearchInDirectory($input: SearchInDirectoryInput!) {
@@ -517,5 +526,25 @@ mutation ChangePassword($currentPassword: String!, $newPassword: String!) {
 CHANGE_USERNAME = """
 mutation ChangeUsername($username: String!) {
   changeUsername(username: $username) { id username role }
+}
+"""
+
+
+MY_LOVED_VIDEOS = """
+query MyLovedVideos($input: LibraryPageInput!) {
+  myLovedVideos(input: $input) {
+    pagination { size totalCount currentPageNumber }
+    videos { id name loved lovedCount isLocked seriesName seriesOrder }
+  }
+}
+"""
+
+
+MY_VIEW_HISTORY = """
+query MyViewHistory($input: LibraryPageInput!) {
+  myViewHistory(input: $input) {
+    pagination { size totalCount currentPageNumber }
+    videos { id name loved lovedCount isLocked }
+  }
 }
 """

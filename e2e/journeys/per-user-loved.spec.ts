@@ -1,28 +1,13 @@
-import { BrowserContext, expect, Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { ADMIN_STORAGE_STATE, USER_STORAGE_STATE } from '../support/global-setup';
 import { content, openDirectory } from '../support/file-browser';
+import { heart, lovedCount, openPlayer } from '../support/player';
 
 /*
   A loved mark belongs to the user who set it; only the count is shared. The admin and
   test_user each get their own browser context. Uses only the seeded "per-user-loved"
   directory of Local-resource/Resource-1.
 */
-
-/** Searches the video by title and opens its player, which the card opens in a new tab. */
-async function openPlayer(context: BrowserContext, title: string): Promise<Page> {
-  const page = await context.newPage();
-  await page.goto('/search');
-  await content(page).locator('input[type="text"]').first().fill(title);
-  await content(page).locator('button:has(> mat-icon[fonticon="search"])').click();
-  const results = content(page).locator('app-video-card p.font-semibold');
-  await expect(results).toHaveText([title]);
-  const [player] = await Promise.all([context.waitForEvent('page'), results.first().click()]);
-  await expect(player.getByRole('heading', { name: title, exact: true })).toBeVisible();
-  return player;
-}
-
-const heart = (player: Page) => player.locator('#love-icon mat-icon');
-const lovedCount = (player: Page) => player.locator('#loved-count');
 
 test('each user sees only their own loved mark, and both see the same count', async ({ browser }) => {
   /*

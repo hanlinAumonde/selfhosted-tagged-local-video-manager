@@ -19,6 +19,12 @@ async function logIn(page: Page, password: string, rememberMe = false) {
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 
+/** Logging out lives at the bottom of the user's own page. */
+async function logOut(page: Page) {
+  await page.goto('/me');
+  await page.getByRole('button', { name: 'Log out' }).click();
+}
+
 test('a visitor is sent to log in and comes back to the page they asked for', async ({ page }) => {
   /*
     Given nobody is logged in
@@ -80,7 +86,7 @@ test('remember-me keeps the session after the browser closes', async ({ page, co
 test('logging out returns to the login page and keeps the user out', async ({ page }) => {
   /*
     Given the visitor has logged in as the e2e admin
-    When they click "Log out"
+    When they click "Log out" on their own page
     Then they are on the login page
     When they open "/home"
     Then they are sent back to the login page
@@ -89,7 +95,7 @@ test('logging out returns to the login page and keeps the user out', async ({ pa
   await logIn(page, env['ADMIN_PASSWORD']);
   await expect(page).toHaveURL(/\/home$/);
 
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await logOut(page);
   await expect(page).toHaveURL(/\/login$/);
 
   await page.goto('/home');
@@ -111,7 +117,7 @@ test('logging out in one tab sends the other tabs to the login page on their own
   await other.goto('/search');
   await expect(other.locator('app-sidebar')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await logOut(page);
 
   await expect(other).toHaveURL(/\/login\?returnUrl=%2Fsearch$/);
 

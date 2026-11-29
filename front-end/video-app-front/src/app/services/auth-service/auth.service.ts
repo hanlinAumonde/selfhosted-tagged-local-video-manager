@@ -2,7 +2,14 @@ import { computed, inject, Injectable, InjectionToken, OnDestroy, signal } from 
 import { Router } from '@angular/router';
 import { Apollo } from 'apollo-angular';
 import { firstValueFrom } from 'rxjs';
-import { LoginGQL, LogoutGQL, MeGQL, Role } from '../../core/graphql/generated/graphql';
+import {
+  ChangePasswordGQL,
+  ChangeUsernameGQL,
+  LoginGQL,
+  LogoutGQL,
+  MeGQL,
+  Role,
+} from '../../core/graphql/generated/graphql';
 import { GRAPHQL_WS_CLIENT } from '../../core/graphql/ws-client';
 import { PageStateService } from '../Page-state-service/page-state.service';
 import { ToastService } from '../toast-service/toast.service';
@@ -23,13 +30,15 @@ export const PAGE_RELOAD = new InjectionToken<() => void>('PAGE_RELOAD', {
   factory: () => () => location.reload(),
 });
 
-export type LoginOutcome = { ok: true } | { ok: false; message: string | null };
+export type AuthOutcome = { ok: true } | { ok: false; message: string | null };
 
 @Injectable({ providedIn: 'root' })
 export class AuthService implements OnDestroy {
   private meGQL = inject(MeGQL);
   private loginGQL = inject(LoginGQL);
   private logoutGQL = inject(LogoutGQL);
+  private changeUsernameGQL = inject(ChangeUsernameGQL);
+  private changePasswordGQL = inject(ChangePasswordGQL);
   private apollo = inject(Apollo);
   private wsClient = inject(GRAPHQL_WS_CLIENT);
   private router = inject(Router);
@@ -67,7 +76,7 @@ export class AuthService implements OnDestroy {
     this._currentUser.set(this.toCurrentUser(result?.data?.me));
   }
 
-  async login(username: string, password: string, rememberMe: boolean): Promise<LoginOutcome> {
+  async login(username: string, password: string, rememberMe: boolean): Promise<AuthOutcome> {
     const result = await firstValueFrom(
       this.loginGQL.mutate({ variables: { username, password, rememberMe } }),
       { defaultValue: null },
@@ -146,6 +155,27 @@ export class AuthService implements OnDestroy {
   private async forgetPreviousIdentity() {
     await this.apollo.client.clearStore();
     this.wsClient.terminate();
+  }
+
+  /** Renames the current user; the name shown everywhere becomes the one the backend stored. */
+  async changeUsername(username: string): Promise<AuthOutcome> {
+    const result = await firstValueFrom(
+      this.changeUsernameGQL.mutate({ variables: { username } }),
+      { defaultValue: null },
+    );
+    const user = this.toCurrentUser(result?.data?.changeUsername);
+    if (!user) return { ok: false, message: result?.error?.message ?? null };
+    this._currentUser.set(user);
+    return { ok: true };
+  }
+
+  /** The backend also ends every other session of this user; this one stays logged in. */
+  async changePassword(currentPassword: string, newPassword: string): Promise<AuthOutcome> {
+    const result = await firstValueFrom(
+      this.changePasswordGQL.mutate({ variables: { currentPassword, newPassword } }),
+      { defaultValue: null },
+    );
+    return result?.data?.changePassword ? { ok: true } : { ok: false, message: result?.error?.message ?? null };
   }
 
   private toCurrentUser(user: { id: string; username: string; role: Role } | null | undefined): CurrentUser | null {

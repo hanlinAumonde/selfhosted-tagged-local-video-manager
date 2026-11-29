@@ -4,7 +4,7 @@ from src.config import Settings
 from src.context import ContextEnum, get_context_value
 from src.errors import DatabaseOperationError
 from src.logger import get_logger
-from src.resolvers.utils import loved_by_requester, series_positions, to_browse_nodes, validate_input
+from src.resolvers.utils import series_positions, to_browse_nodes, validate_input
 from src.schema.types.fileBrowse_type import (
     FileBrowseNode,
     RelativePathInput,
@@ -12,6 +12,7 @@ from src.schema.types.fileBrowse_type import (
 )
 from src.schema.types.search_type import (
     DirectoryMetadataResult,
+    LibraryPageInput,
     SearchFrom,
     SuggestionInput,
     VideoSearchInput,
@@ -25,6 +26,8 @@ from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.platform.storage.absolute_path import AbsolutePath
 from src.features.catalog.series_service import SeriesService
 from src.features.catalog.tag_operation_service import TagOperationService
+from src.features.library.library_service import LibraryPage, LibraryService
+from src.schema.permissions import require_user
 
 logger = get_logger("query_resolver")
     
@@ -61,7 +64,6 @@ async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) 
     )
 
     positions = await series_positions(info, page.videos)
-    loved = await loved_by_requester(info, page.videos)
     return VideoSearchResult(
         pagination=Pagination(
             size=page.page_size,
@@ -69,15 +71,74 @@ async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) 
             currentPageNumber=page.page_number,
         ),
         videos=[
-            await Video.from_mongoDB(
+            Video.from_mongoDB(
                 video,
                 isLocked=video.path in page.locked_paths,
                 series=positions.get(str(video.id)),
-                loved=str(video.id) in loved,
             )
             for video in page.videos
         ],
     )
+
+async def resolve_my_loved_videos(input: LibraryPageInput, info: strawberry.Info) -> VideoSearchResult:
+    """
+    One page of the videos the requesting user loved, the most recently loved first.
+
+    :param input: The page to read.
+    :type input: LibraryPageInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :rtype: VideoSearchResult
+    """
+    validated = validate_input(input, logger, "LibraryPageInput")
+    library: LibraryService = get_context_value(info, ContextEnum.LIBRARY_SERVICE)
+    user = await require_user(info)
+    page = await library.loved_page(user.id, validated.page, _library_page_size(info))
+    return await _library_result(page, info)
+
+
+async def resolve_my_view_history(input: LibraryPageInput, info: strawberry.Info) -> VideoSearchResult:
+    """
+    One page of the videos the requesting user watched, the most recently watched first.
+
+    :param input: The page to read.
+    :type input: LibraryPageInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :rtype: VideoSearchResult
+    """
+    validated = validate_input(input, logger, "LibraryPageInput")
+    library: LibraryService = get_context_value(info, ContextEnum.LIBRARY_SERVICE)
+    user = await require_user(info)
+    page = await library.history_page(user.id, validated.page, _library_page_size(info))
+    return await _library_result(page, info)
+
+
+def _library_page_size(info: strawberry.Info) -> int:
+    settings: Settings = get_context_value(info, ContextEnum.SETTINGS)
+    return settings.page_size_default.library
+
+
+async def _library_result(page: LibraryPage, info: strawberry.Info) -> VideoSearchResult:
+    catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+    locked = await catalogService.locked_paths(v.path for v in page.videos)
+    positions = await series_positions(info, page.videos)
+    return VideoSearchResult(
+        pagination=Pagination(
+            size=page.page_size,
+            totalCount=page.total_count,
+            currentPageNumber=page.page_number,
+        ),
+        videos=[
+            Video.from_mongoDB(
+                video,
+                isLocked=video.path in locked,
+                series=positions.get(str(video.id)),
+            )
+            for video in page.videos
+        ],
+    )
+
 
 async def resolve_get_top_tags(info: strawberry.Info) -> list[VideoTag]:
     """
@@ -138,11 +199,10 @@ async def resolve_get_video_by_id(videoId: strawberry.ID, info: strawberry.Info)
     # Returned rather than refused: the player page needs the metadata in order to show
     # why playback is unavailable.
     positions = await series_positions(info, [video_model])
-    return await Video.from_mongoDB(
+    return Video.from_mongoDB(
         video_model,
         isLocked=await catalogService.is_locked(video_model.path),
         series=positions.get(str(video_model.id)),
-        loved=str(video_model.id) in await loved_by_requester(info, [video_model]),
     )
 
 async def resolve_browse_directory(input: RelativePathInput, info: strawberry.Info) -> list[FileBrowseNode]:
@@ -254,13 +314,11 @@ async def resolve_get_series_videos(name: str, info: strawberry.Info) -> list[Vi
         catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
         locked_paths = await catalogService.locked_paths(vm.path for vm in video_models)
         positions = await seriesService.positions_of(video_models)
-        loved = await loved_by_requester(info, video_models)
         return [
-            await Video.from_mongoDB(
+            Video.from_mongoDB(
                 vm,
                 isLocked=vm.path in locked_paths,
                 series=positions.get(str(vm.id)),
-                loved=str(vm.id) in loved,
             )
             for vm in video_models
         ]

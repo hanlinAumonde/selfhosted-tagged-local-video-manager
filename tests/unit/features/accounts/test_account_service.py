@@ -3,7 +3,7 @@
 import pytest
 from argon2 import PasswordHasher
 
-from src.errors import AuthenticationFailedError, InputValidationError, UserNotFoundError
+from src.errors import AuthenticationFailedError, IncorrectPasswordError, InputValidationError, UserNotFoundError
 from src.features.accounts.account_service import AccountService
 from src.features.accounts.user_model import Role, UserModel
 
@@ -201,12 +201,13 @@ class TestChangePassword:
         """
         Given a user "alice" whose password is "correct-horse"
         When change_password is called with current password "wrong-password"
-        Then AuthenticationFailedError is raised
+        Then IncorrectPasswordError is raised, saying the current password is incorrect:
+          the caller is already logged in, so there is no username to keep secret
         And "correct-horse" still authenticates
         """
         alice = await account_service.create_user("alice", "correct-horse", Role.USER)
 
-        with pytest.raises(AuthenticationFailedError):
+        with pytest.raises(IncorrectPasswordError, match="Current password is incorrect"):
             await account_service.change_password(str(alice.id), "wrong-password", "battery-staple")
 
         assert (await account_service.authenticate("alice", "correct-horse")).id == alice.id

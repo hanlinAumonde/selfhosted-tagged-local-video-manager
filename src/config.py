@@ -49,6 +49,8 @@ class PageSize(BaseModel):
     homepage_videos: int = 10
     homepage_tags: int = 50
     searchpage: int = 15
+    # The profile page's History and Loved lists.
+    library: int = 20
 
 
 class SuggestionLimit(BaseModel):

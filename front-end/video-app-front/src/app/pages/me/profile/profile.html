@@ -1,0 +1,89 @@
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+  <section aria-label="Username" class="rounded-xl bg-white dark:bg-neutral-800 shadow-sm px-6 py-6">
+    <h2 class="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-1">Username</h2>
+    <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
+      Logged in as <span class="font-medium">{{ auth.currentUser()?.username }}</span>
+    </p>
+
+    <form [formRoot]="usernameForm" class="flex flex-col gap-2">
+      <mat-form-field class="w-full">
+        <mat-label>New username</mat-label>
+        <input matInput id="profile-username" [formField]="usernameForm.username" autocomplete="username" />
+        @if (usernameForm.username().invalid() && usernameForm.username().touched()) {
+          <mat-error>{{ usernameForm.username().errors()[0].message }}</mat-error>
+        }
+      </mat-form-field>
+
+      @if (usernameOutcome(); as outcome) {
+        <p [attr.role]="outcome.ok ? 'status' : 'alert'"
+           class="text-sm"
+           [class.text-green-700]="outcome.ok" [class.dark:text-green-400]="outcome.ok"
+           [class.text-red-600]="!outcome.ok" [class.dark:text-red-400]="!outcome.ok">
+          {{ outcome.message }}
+        </p>
+      }
+
+      <button
+        matButton="filled"
+        type="button"
+        class="self-start"
+        [disabled]="usernameForm().invalid() || usernameForm().submitting() || unchangedUsername()"
+        (click)="submitUsername()"
+      >
+        Save username
+      </button>
+    </form>
+  </section>
+
+  <section aria-label="Password" class="rounded-xl bg-white dark:bg-neutral-800 shadow-sm px-6 py-6">
+    <h2 class="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-1">Password</h2>
+    <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
+      Changing it logs you out on every other device.
+    </p>
+
+    <form [formRoot]="passwordForm" class="flex flex-col gap-2">
+      <mat-form-field class="w-full">
+        <mat-label>Current password</mat-label>
+        <input matInput id="profile-current-password" type="password" [formField]="passwordForm.currentPassword" autocomplete="current-password" />
+        @if (passwordForm.currentPassword().invalid() && passwordForm.currentPassword().touched()) {
+          <mat-error>{{ passwordForm.currentPassword().errors()[0].message }}</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field class="w-full">
+        <mat-label>New password</mat-label>
+        <input matInput id="profile-new-password" type="password" [formField]="passwordForm.newPassword" autocomplete="new-password" />
+        @if (passwordForm.newPassword().invalid() && passwordForm.newPassword().touched()) {
+          <mat-error>{{ passwordForm.newPassword().errors()[0].message }}</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field class="w-full">
+        <mat-label>Confirm new password</mat-label>
+        <input matInput id="profile-confirm-password" type="password" [formField]="passwordForm.confirmPassword" autocomplete="new-password" />
+        @if (passwordForm.confirmPassword().invalid() && passwordForm.confirmPassword().touched()) {
+          <mat-error>{{ passwordForm.confirmPassword().errors()[0].message }}</mat-error>
+        }
+      </mat-form-field>
+
+      @if (passwordOutcome(); as outcome) {
+        <p [attr.role]="outcome.ok ? 'status' : 'alert'"
+           class="text-sm"
+           [class.text-green-700]="outcome.ok" [class.dark:text-green-400]="outcome.ok"
+           [class.text-red-600]="!outcome.ok" [class.dark:text-red-400]="!outcome.ok">
+          {{ outcome.message }}
+        </p>
+      }
+
+      <button
+        matButton="filled"
+        type="button"
+        class="self-start"
+        [disabled]="passwordForm().invalid() || passwordForm().submitting()"
+        (click)="submitPassword()"
+      >
+        Change password
+      </button>
+    </form>
+  </section>
+</div>

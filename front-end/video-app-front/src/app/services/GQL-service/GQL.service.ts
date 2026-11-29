@@ -1,5 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import {
+  MyLovedVideosGQL,
+  MyViewHistoryGQL,
   GetSuggestionsGQL,
   GetTopTagsAsSuggestionGQL,
   GetTopTagsGQL,
@@ -80,6 +82,7 @@ import {
   VideoMutationDetail,
   VideoRecordViewDetail
 } from '../../shared/models/GQL-result.model';
+import { LibraryListKind } from '../../shared/models/search.model';
 import { Apollo } from 'apollo-angular';
 import { ValidationService } from '../validation-service/validation.service';
 import { ToastService } from '../toast-service/toast.service';
@@ -95,6 +98,8 @@ export class GqlService {
   private getTopTagsGQL = inject(GetTopTagsGQL)
   private getVideoByIdGQL = inject(GetVideoByIdGQL)
   private searchVideosGQL = inject(SearchVideosGQL)
+  private myLovedVideosGQL = inject(MyLovedVideosGQL)
+  private myViewHistoryGQL = inject(MyViewHistoryGQL)
   private recordVideoViewGQL = inject(RecordVideoViewGQL)
   private setVideoLovedGQL = inject(SetVideoLovedGQL)
   private updateVideoMetadataGQL = inject(UpdateVideoMetadataGQL)
@@ -232,6 +237,18 @@ export class GqlService {
         videos: this.filterUndefinedResult(data.SearchVideos?.videos ?? [])
       } as SearchVideosDetail)
     )
+  }
+
+  /** One page of the current user's loved videos or watch history, in a search result's shape. */
+  myLibraryQuery(list: LibraryListKind, page: number): Observable<ResultState<SearchVideosDetail>> {
+    const variables = { input: { page } };
+    const toDetail = (result: DeepPartial<SearchVideosDetail> | undefined) => ({
+      pagination: result?.pagination ?? { size: 0, currentPageNumber: 0, totalCount: 0 },
+      videos: this.filterUndefinedResult(result?.videos ?? []),
+    } as SearchVideosDetail);
+    return list === 'loved'
+      ? this.toResultStateObservable(this.myLovedVideosGQL.watch({ variables }).valueChanges, data => toDetail(data.myLovedVideos))
+      : this.toResultStateObservable(this.myViewHistoryGQL.watch({ variables }).valueChanges, data => toDetail(data.myViewHistory));
   }
 
   getVideoByIdQuery(videoId: string): Observable<ResultState<VideoDetail | null>> {

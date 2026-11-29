@@ -9,6 +9,7 @@ from src.schema.types.pydantic_types.batch_operation_type import (
 )
 from src.schema.types.pydantic_types.fileBrowse_type import RelativePathInputModel
 from src.schema.types.pydantic_types.search_type import (
+    LibraryPageInputModel,
     VideoSearchInputModel,
     SearchKeywordModel,
 )
@@ -222,3 +223,27 @@ class TestUpdateVideoMetadataInputModel:
             UpdateVideoMetadataInputModel(
                 videoId="abc", tags=["x" * (max_len + 1)]
             )
+
+
+class TestLibraryPageInputModel:
+    """The page of a user's own lists follows the same page-number rule as a search."""
+
+    @pytest.mark.parametrize("page", ["min-1", "max+1"])
+    def test_a_page_outside_the_allowed_range_is_refused(self, test_settings, page):
+        """
+        Given the configured page_number_min and page_number_max
+        When a library page input asks for one page below the minimum, or above the maximum
+        Then it is refused
+        """
+        v = test_settings.validation
+        number = v.page_number_min - 1 if page == "min-1" else v.page_number_max + 1
+        with pytest.raises(ValueError, match="Page number must be between"):
+            LibraryPageInputModel(page=number)
+
+    def test_page_defaults_to_the_first(self):
+        """
+        Given a library page input that names no page
+        When it is validated
+        Then it asks for page 1
+        """
+        assert LibraryPageInputModel().page == 1

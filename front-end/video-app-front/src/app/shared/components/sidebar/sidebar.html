@@ -24,8 +24,21 @@
       </a>
     }
   </nav>
+  <div class="flex justify-center mt-auto mb-3">
+    <a
+      routerLink="/me"
+      routerLinkActive="bg-gray-400 dark:bg-neutral-500"
+      (click)="onNavItemClick()"
+      aria-label="My page"
+      matTooltip="My Page"
+      matTooltipPosition="right"
+      class="flex w-full py-3 justify-center items-center hover:bg-gray-300 dark:hover:bg-neutral-600 transition-colors cursor-pointer"
+    >
+      <mat-icon class="text-gray-700 dark:text-gray-200" fontIcon="account_circle"></mat-icon>
+    </a>
+  </div>
   <div 
-    class="flex justify-center items-center mt-auto mx-auto"
+    class="flex justify-center items-center mx-auto"
   >
     <button
       (click)="scrollTo(0)"

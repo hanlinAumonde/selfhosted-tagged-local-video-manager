@@ -84,24 +84,47 @@ class TestServicesDoNotDependOnGraphQL:
         assert offenders == {}, f"services importing GraphQL types: {offenders}"
 
 
-class TestResolversDoNotQueryTheDatabase:
-    """A resolver's job is validate → delegate → map. Query logic that lives here cannot
-    be reused by the REST router or a background task, and can only be exercised by going
-    through GraphQL."""
+def _document_classes_queried(path: Path) -> list[str]:
+    """
+    Every ``Document.method(...)`` call in a file on a class imported from a document
+    module: ``VideoModel.find(...)``, ``UserModel.get(...)`` and the like. Every method
+    called on the class itself reaches the database.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    documents = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module and _is_document_module(node.module)
+        for alias in node.names
+    }
+    return sorted(
+        f"{node.func.value.id}.{node.func.attr}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id in documents
+    )
 
-    def test_no_resolver_imports_a_document_model(self):
+
+class TestTheGraphQLLayerDoesNotQueryTheDatabase:
+    """Services may hand documents to the GraphQL layer, and a mapping like
+    ``Video.from_mongoDB`` may name the class to annotate them, but only to read fields:
+    a query written in a type or a resolver is one no service can reuse. This catches a
+    query on the class; a write through a document instance (``video.save()``) cannot be
+    told apart from other method calls statically and is left to review."""
+
+    def test_no_resolver_or_schema_module_queries_a_document_class(self):
         offenders = {}
-        for path in sorted((SRC / "resolvers").rglob("*.py")):
-            if "__pycache__" in path.parts:
-                continue
-            leaked = sorted(
-                name for name in _imported_modules(path)
-                if name.startswith("src.features") and _is_document_module(name)
-            )
-            if leaked:
-                offenders[_relative(path)] = leaked
+        for layer in ("resolvers", "schema"):
+            for path in sorted((SRC / layer).rglob("*.py")):
+                if "__pycache__" in path.parts:
+                    continue
+                queried = _document_classes_queried(path)
+                if queried:
+                    offenders[_relative(path)] = queried
 
-        assert offenders == {}, f"resolvers importing ODM documents: {offenders}"
+        assert offenders == {}, f"GraphQL layer querying documents: {offenders}"
 
 
 #: Features whose job is to run background work over what the other features own. They

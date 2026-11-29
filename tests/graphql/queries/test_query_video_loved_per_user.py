@@ -1,7 +1,12 @@
 """
 ``Video.loved`` is whether the requesting user loved the video; ``lovedCount`` is how
 many users did. Every surface that returns a Video resolves both the same way.
+
+``loved`` is looked up only when a query asks for it, and then once for the whole
+response, however many videos it holds.
 """
+
+from unittest.mock import patch
 
 import pytest
 
@@ -11,6 +16,7 @@ from src.features.browsing.browse_file_service import VideoEntry
 from tests.graphql.conftest import DEFAULT_ADMIN_ID
 from tests.graphql.helpers import (
     BROWSE_DIRECTORY,
+    BROWSE_DIRECTORY_WITHOUT_LOVED,
     GET_SERIES_VIDEOS,
     GET_VIDEO_BY_ID,
     SEARCH_VIDEOS,
@@ -128,3 +134,52 @@ async def test_an_edit_result_keeps_the_editors_loved_mark(execute_gql, video_fa
 
     assert_no_errors(result)
     assert result.data["updateVideoMetadata"]["video"]["loved"] is True
+
+
+async def test_a_listing_that_does_not_ask_for_loved_never_looks_it_up(
+    execute_gql, video_factory, mock_browse_file_service, real_library_service
+):
+    """
+    Given a directory listing two videos
+    When the admin runs browseDirectory without asking for loved
+    Then the listing is returned
+    And no loved mark is looked up
+    """
+    first = await video_factory(name="first")
+    second = await video_factory(name="second")
+    mock_browse_file_service.get_node_list_in_directory.return_value = [
+        VideoEntry(document=first, is_locked=False), VideoEntry(document=second, is_locked=False),
+    ]
+
+    with patch.object(real_library_service, "loved_among", wraps=real_library_service.loved_among) as lookup:
+        result = await execute_gql(
+            BROWSE_DIRECTORY_WITHOUT_LOVED, {"input": make_relative_path_input("Test-category/Test-resource")}
+        )
+
+    assert_no_errors(result)
+    assert [n["node"]["name"] for n in result.data["browseDirectory"]] == ["first", "second"]
+    lookup.assert_not_called()
+
+
+async def test_a_listing_that_asks_for_loved_looks_up_every_mark_at_once(
+    execute_gql, video_factory, love, real_library_service
+):
+    """
+    Given three videos, the middle one loved by the admin
+    When the admin runs SearchVideos asking for loved
+    Then only the middle one is loved: true
+    And the marks of all three were looked up together, once
+    """
+    videos = [await video_factory(name=n, lastModifyTime=t) for n, t in (("a", 300.0), ("b", 200.0), ("c", 100.0))]
+    await love(DEFAULT_ADMIN_ID, videos[1])
+
+    with patch.object(real_library_service, "loved_among", wraps=real_library_service.loved_among) as lookup:
+        result = await execute_gql(SEARCH_VIDEOS, {"input": make_search_input(sortBy="LastUpdate")})
+
+    assert_no_errors(result)
+    assert [(v["name"], v["loved"]) for v in result.data["SearchVideos"]["videos"]] == [
+        ("a", False), ("b", True), ("c", False),
+    ]
+    lookup.assert_called_once()
+    _user_id, ids = lookup.call_args.args
+    assert sorted(ids) == sorted(str(v.id) for v in videos)

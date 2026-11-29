@@ -43,6 +43,33 @@ export const routes: Routes = [
         }
       },
       {
+        path: 'me',
+        loadComponent: () => import('./pages/me/me').then(m => m.Me),
+        title: 'My Page - Tagged Local Video App',
+        data: { headerTitle: 'My Page' },
+        children: [
+          { path: '', redirectTo: 'profile', pathMatch: 'full' },
+          {
+            path: 'profile',
+            loadComponent: () => import('./pages/me/profile/profile').then(m => m.Profile),
+          },
+          {
+            path: 'history',
+            loadComponent: () => import('./pages/me/library-list/library-list').then(m => m.LibraryList),
+            data: { list: 'history' },
+          },
+          {
+            path: 'loved',
+            loadComponent: () => import('./pages/me/library-list/library-list').then(m => m.LibraryList),
+            data: { list: 'loved' },
+          },
+          {
+            path: 'settings',
+            loadComponent: () => import('./pages/me/settings/settings').then(m => m.Settings),
+          },
+        ],
+      },
+      {
         path: 'file-browser',
         loadComponent: () => import('./pages/file-browser/file-browser').then(m => m.FileBrowser),
         title: 'File Browser - Tagged Local Video App',

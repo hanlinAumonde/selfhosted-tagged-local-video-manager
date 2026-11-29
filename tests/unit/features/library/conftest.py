@@ -49,3 +49,13 @@ def add_history() -> Callable:
             user_id=PydanticObjectId(user_id), video_id=PydanticObjectId(str(video_id)), viewed_at=viewed_at
         ).insert()
     return _add
+
+
+@pytest.fixture
+def add_loved() -> Callable:
+    """Insert a loved row directly, at a chosen time."""
+    async def _add(user_id: str, video_id, loved_at: float) -> None:
+        await UserLovedModel(
+            user_id=PydanticObjectId(user_id), video_id=PydanticObjectId(str(video_id)), loved_at=loved_at
+        ).insert()
+    return _add

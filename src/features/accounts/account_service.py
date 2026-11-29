@@ -8,7 +8,7 @@ from bson.errors import InvalidId
 from pymongo.errors import DuplicateKeyError
 
 from src.config import ValidationConfig
-from src.errors import AuthenticationFailedError, InputValidationError, UserNotFoundError
+from src.errors import AuthenticationFailedError, IncorrectPasswordError, InputValidationError, UserNotFoundError
 from src.features.accounts.user_model import Role, UserModel
 
 
@@ -114,12 +114,12 @@ class AccountService:
         :type current_password: str
         :param new_password: Checked against the password rules.
         :type new_password: str
-        :raises AuthenticationFailedError: The current password is wrong, or the user is gone.
+        :raises IncorrectPasswordError: The current password is wrong, or the user is gone.
         :raises InputValidationError: The new password breaks a rule.
         """
         user = await self.get_user(user_id)
         if user is None or not await self._verify(user.password_hash, current_password):
-            raise AuthenticationFailedError()
+            raise IncorrectPasswordError()
         self._validate_password(new_password)
         await user.set({UserModel.password_hash: await self._hash(new_password)})
 

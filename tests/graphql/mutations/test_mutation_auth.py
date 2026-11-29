@@ -167,14 +167,14 @@ class TestChangePassword:
         """
         Given alice with sessions A (this request) and B
         When `changePassword` runs with a wrong current password
-        Then it fails
+        Then it fails with "Current password is incorrect"
         And A and B both still read, and "correct-horse" still authenticates
         """
         a, b = alice_sessions
 
         result = await execute_gql(CHANGE_PASSWORD, {"currentPassword": "wrong-password", "newPassword": "battery-staple"})
 
-        assert result.errors
+        assert_error_contains(result, "Current password is incorrect")
         assert await session_store.read(a) is not None
         assert await session_store.read(b) is not None
         assert (await account_service.authenticate("alice", "correct-horse")).username == "alice"

@@ -7,29 +7,13 @@ from src.errors import InputValidationError
 from src.features.browsing.browse_file_service import BrowseEntry, DirectoryEntry, VideoEntry
 from src.features.catalog.catalog_service import CatalogService
 from src.features.catalog.series_service import SeriesPlacement, SeriesService
-from src.features.library.library_service import LibraryService
-from src.schema.permissions import require_user
+from src.features.catalog.video_model import VideoModel
 from src.features.migration.migration_batch import MigrationBatchService
 from src.platform.storage.absolute_path import AbsolutePath
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 from src.schema.types.fileBrowse_type import FileBrowseNode
 from src.schema.types.migration_type import MigrationBatchSummary
 from src.schema.types.video_type import Video
-
-async def loved_by_requester(info: strawberry.Info, videos) -> set[str]:
-    """
-    Which of the videos the requesting user loved, in one lookup for the whole list.
-
-    :param info: Strawberry GraphQL info object; the request's user is read from it.
-    :type info: strawberry.Info
-    :param videos: The video documents about to be presented.
-    :return: Their ids, as strings, that the user loved.
-    :rtype: set[str]
-    """
-    library: LibraryService = get_context_value(info, ContextEnum.LIBRARY_SERVICE)
-    user = await require_user(info)
-    return await library.loved_among(user.id, [str(v.id) for v in videos])
-
 
 def validate_input(input, logger, name: str):
     """
@@ -128,12 +112,11 @@ async def to_browse_nodes(entries: list[BrowseEntry], info: strawberry.Info) -> 
     """
     documents = [e.document for e in entries if isinstance(e, VideoEntry)]
     positions = await series_positions(info, documents)
-    loved = await loved_by_requester(info, documents)
-    return [await to_browse_node(entry, positions, loved) for entry in entries]
+    return [await to_browse_node(entry, positions) for entry in entries]
 
 
 async def to_browse_node(
-    entry: BrowseEntry, positions: dict[str, SeriesPlacement], loved: set[str]
+    entry: BrowseEntry, positions: dict[str, SeriesPlacement]
 ) -> FileBrowseNode:
     """
     Present one directory-listing entry as the GraphQL node the frontend consumes.
@@ -147,8 +130,6 @@ async def to_browse_node(
     :type entry: BrowseEntry
     :param positions: Series placements for the listing's videos, keyed by video id.
     :type positions: dict[str, SeriesPlacement]
-    :param loved: Ids of the listing's videos the requesting user loved.
-    :type loved: set[str]
     :return: The node in its published shape.
     :rtype: FileBrowseNode
     """
@@ -162,21 +143,19 @@ async def to_browse_node(
                 size=entry.size,
             )
         )
-
+    
     return FileBrowseNode(
-        node=await Video.from_mongoDB(
+        node=Video.from_mongoDB(
             entry.document,
-            getTagsCount=False,
             isLocked=entry.is_locked,
             # Empty means "in the directory that was asked about", which is every row of
             # an ordinary listing — published as null rather than as an empty string.
             relativePath=entry.relative_dir or None,
             series=positions.get(str(entry.document.id)),
-            loved=str(entry.document.id) in loved,
         )
     )
 
-async def to_video(video_model, info: strawberry.Info) -> Video:
+async def to_video(video_model: VideoModel, info: strawberry.Info) -> Video:
     """
     Present one video document, with its series placement.
 
@@ -188,8 +167,7 @@ async def to_video(video_model, info: strawberry.Info) -> Video:
     """
     seriesService: SeriesService = get_context_value(info, ContextEnum.SERIES_SERVICE)
     positions = await seriesService.positions_of([video_model])
-    return await Video.from_mongoDB(
+    return Video.from_mongoDB(
         video_model,
         series=positions.get(str(video_model.id)),
-        loved=str(video_model.id) in await loved_by_requester(info, [video_model]),
     )

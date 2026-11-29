@@ -34,8 +34,15 @@ export class App {
     ),
   );
 
-  /** A page drawn on its own, without the sidebar and the header (the login page). */
-  bare = computed(() => !!this.pageData()?.['bare']);
+  /*
+    The sidebar and the header frame every page but those drawn on their own (the login
+    page). Until the first navigation ends the page is unknown, so they stay hidden rather
+    than flash up on the login page.
+  */
+  framed = computed(() => {
+    const data = this.pageData();
+    return !!data && !data['bare'];
+  });
 
   headerTitle = computed(() => {
     const data = this.pageData();

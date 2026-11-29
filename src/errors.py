@@ -55,6 +55,14 @@ class AuthenticationFailedError(Exception):
         super().__init__("Invalid username or password")
 
 
+class IncorrectPasswordError(Exception):
+    """A logged-in user confirming a change with the wrong current password. Unlike a failed
+    login it can say which field was wrong: the caller already proved who they are."""
+
+    def __init__(self):
+        super().__init__("Current password is incorrect")
+
+
 class NotAuthenticatedError(Exception):
     """A request that needs a logged-in user and carries no live session."""
 

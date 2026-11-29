@@ -52,6 +52,20 @@ mutation SetVideoLoved($videoId: ID!, $loved: Boolean!) {
 }
 """
 
+_LIBRARY_PAGE_FIELDS = "pagination { totalCount currentPageNumber } videos { name loved }"
+
+MY_LOVED_VIDEOS = f"""
+query MyLovedVideos($input: LibraryPageInput!) {{
+  myLovedVideos(input: $input) {{ {_LIBRARY_PAGE_FIELDS} }}
+}}
+"""
+
+MY_VIEW_HISTORY = f"""
+query MyViewHistory($input: LibraryPageInput!) {{
+  myViewHistory(input: $input) {{ {_LIBRARY_PAGE_FIELDS} }}
+}}
+"""
+
 DELETE_VIDEO = """
 mutation DeleteVideo($videoId: ID!) {
   deleteVideo(videoId: $videoId) {

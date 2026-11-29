@@ -33,5 +33,9 @@ class Query:
 
     getMigrationTasks: MigrationTaskListResult = strawberry.field(resolver=migration_resolver.resolve_get_migration_tasks, permission_classes=[IsAdmin])
 
+    myLovedVideos: VideoSearchResult = strawberry.field(resolver=query_resolver.resolve_my_loved_videos, permission_classes=[IsAuthenticated])
+
+    myViewHistory: VideoSearchResult = strawberry.field(resolver=query_resolver.resolve_my_view_history, permission_classes=[IsAuthenticated])
+
     # Public: an anonymous client gets null, which is how it learns it must log in.
     me: AuthUser | None = strawberry.field(resolver=account_resolver.resolve_me)

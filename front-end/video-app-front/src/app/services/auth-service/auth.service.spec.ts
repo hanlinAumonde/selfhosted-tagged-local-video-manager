@@ -10,7 +10,14 @@ import { PageStateService } from '../Page-state-service/page-state.service';
 import { ToastService } from '../toast-service/toast.service';
 import { ToastType } from '../../shared/models/toast.model';
 import { GRAPHQL_WS_CLIENT } from '../../core/graphql/ws-client';
-import { LoginDocument, LogoutDocument, MeDocument, Role } from '../../core/graphql/generated/graphql';
+import {
+  ChangePasswordDocument,
+  ChangeUsernameDocument,
+  LoginDocument,
+  LogoutDocument,
+  MeDocument,
+  Role,
+} from '../../core/graphql/generated/graphql';
 import { apolloAsInTheApp } from '../../../testing/apollo-testing';
 
 /** Apollo hands results to subscribers asynchronously. */
@@ -206,6 +213,70 @@ describe('AuthService', () => {
       expect(await result).toEqual({ ok: false, message: 'Invalid username or password' });
       expect(auth.currentUser()).toBeNull();
       expect(terminate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('account changes', () => {
+    beforeEach(async () => loadAs(alice));
+
+    it('renames the current user to the name the backend stored', async () => {
+      /*
+        Given "alice" is logged in
+        When she changes her username to " alicia " and the backend answers "alicia"
+        Then the change succeeds
+        And the current user is "alicia", with the same id and role
+      */
+      const result = auth.changeUsername(' alicia ');
+      await tick();
+      const op = apollo.expectOne(ChangeUsernameDocument);
+      expect(op.operation.variables).toEqual({ username: ' alicia ' });
+      op.flushData({ changeUsername: { ...alice, username: 'alicia' } });
+
+      expect(await result).toEqual({ ok: true });
+      expect(auth.currentUser()).toEqual({ id: 'u1', username: 'alicia', role: Role.Admin });
+    });
+
+    it('keeps the name and reports why a rename was refused', async () => {
+      /*
+        Given "alice" is logged in
+        When the backend refuses her rename with "Username is already taken"
+        Then the change reports "Username is already taken"
+        And she is still "alice"
+      */
+      const result = auth.changeUsername('bob');
+      await tick();
+      apollo.expectOne(ChangeUsernameDocument).flush({ data: null, errors: [{ message: 'Username is already taken' }] });
+
+      expect(await result).toEqual({ ok: false, message: 'Username is already taken' });
+      expect(auth.currentUser()?.username).toBe('alice');
+    });
+
+    it('changes the password', async () => {
+      /*
+        Given "alice" is logged in
+        When she changes her password from "old-secret" to "new-secret"
+        Then the backend is asked with both, and the change succeeds
+      */
+      const result = auth.changePassword('old-secret', 'new-secret');
+      await tick();
+      const op = apollo.expectOne(ChangePasswordDocument);
+      expect(op.operation.variables).toEqual({ currentPassword: 'old-secret', newPassword: 'new-secret' });
+      op.flushData({ changePassword: true });
+
+      expect(await result).toEqual({ ok: true });
+    });
+
+    it('reports why a password change was refused', async () => {
+      /*
+        Given "alice" is logged in
+        When the backend refuses her password change with "Current password is incorrect"
+        Then the change reports "Current password is incorrect"
+      */
+      const result = auth.changePassword('wrong', 'new-secret');
+      await tick();
+      apollo.expectOne(ChangePasswordDocument).flush({ data: null, errors: [{ message: 'Current password is incorrect' }] });
+
+      expect(await result).toEqual({ ok: false, message: 'Current password is incorrect' });
     });
   });
 

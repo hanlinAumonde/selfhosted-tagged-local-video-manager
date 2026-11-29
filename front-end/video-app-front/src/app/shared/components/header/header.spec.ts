@@ -4,15 +4,13 @@ import { MatButtonHarness } from '@angular/material/button/testing';
 
 import { Header } from './header';
 import { ThemeService } from '../../../services/theme-service/theme.service';
-import { provideRouter, Router } from '@angular/router';
-import { ApolloTestingController, ApolloTestingModule } from 'apollo-angular/testing';
-import { LogoutDocument } from '../../../core/graphql/generated/graphql';
+import { provideRouter } from '@angular/router';
+import { ApolloTestingModule } from 'apollo-angular/testing';
 import { apolloAsInTheApp } from '../../../../testing/apollo-testing';
 import { anAdmin, logInAs } from '../../../../testing/auth-testing';
 
 describe('Header', () => {
   let fixture: ComponentFixture<Header>;
-  let apollo: ApolloTestingController;
 
   beforeEach(async () => {
     localStorage.setItem('app-theme', 'light');
@@ -20,7 +18,7 @@ describe('Header', () => {
       imports: [ApolloTestingModule],
       providers: [provideRouter([{ path: '**', children: [] }])],
     });
-    apollo = apolloAsInTheApp();
+    apolloAsInTheApp();
     await logInAs(anAdmin('alice'));
     fixture = TestBed.createComponent(Header);
     await fixture.whenStable();
@@ -64,19 +62,11 @@ describe('Header', () => {
     expect(text()).toContain('alice');
   });
 
-  it('logs the user out', async () => {
+  it('leaves logging out to the profile page', async () => {
     /*
       Given "alice" is logged in
-      When she clicks "Log out"
-      Then the auth service logs her out
+      Then the header has no "Log out" button
     */
-    await (await TestbedHarnessEnvironment.loader(fixture).getHarness(MatButtonHarness.with({ selector: '[aria-label="Log out"]' }))).click();
-    await new Promise<void>(resolve => setTimeout(resolve));
-    apollo.expectOne(LogoutDocument).flushData({ logout: true });
-    await new Promise<void>(resolve => setTimeout(resolve));
-    await fixture.whenStable();
-
-    expect(TestBed.inject(Router).url).toBe('/login');
-    expect(text()).not.toContain('alice');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[aria-label="Log out"]')).toBeNull();
   });
 });

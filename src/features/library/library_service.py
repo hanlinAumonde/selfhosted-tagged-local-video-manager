@@ -1,6 +1,7 @@
 import time
+from dataclasses import dataclass
 
-from beanie import PydanticObjectId
+from beanie import Document, PydanticObjectId
 from bson.errors import InvalidId
 
 from src.errors import DatabaseOperationError, VideoNotFoundError
@@ -17,6 +18,16 @@ def _object_id(video_id: str, operation: str) -> PydanticObjectId:
         return PydanticObjectId(str(video_id))
     except (InvalidId, TypeError):
         raise DatabaseOperationError(operation, f"videoId-{video_id}")
+
+
+@dataclass
+class LibraryPage:
+    """One page of a user's loved list or history, newest first."""
+
+    videos: list[VideoModel]
+    total_count: int
+    page_number: int
+    page_size: int
 
 
 class LibraryService:
@@ -88,6 +99,59 @@ class LibraryService:
             "video_id": {"$in": [PydanticObjectId(str(v)) for v in video_ids]},
         }).to_list()
         return {str(r.video_id) for r in rows}
+
+    async def loved_page(self, user_id: str, page_number: int, page_size: int) -> LibraryPage:
+        """
+        One page of the videos a user loved, the most recently loved first.
+
+        :param user_id: The user's id.
+        :type user_id: str
+        :param page_number: 1-based page to read.
+        :type page_number: int
+        :param page_size: Videos per page.
+        :type page_size: int
+        :return: The page; a mark whose video no longer exists is left out.
+        :rtype: LibraryPage
+        """
+        return await self._page(UserLovedModel, "loved_at", user_id, page_number, page_size)
+
+    async def history_page(self, user_id: str, page_number: int, page_size: int) -> LibraryPage:
+        """
+        One page of the videos a user watched, the most recently watched first.
+
+        :param user_id: The user's id.
+        :type user_id: str
+        :param page_number: 1-based page to read.
+        :type page_number: int
+        :param page_size: Videos per page.
+        :type page_size: int
+        :return: The page; a view whose video no longer exists is left out.
+        :rtype: LibraryPage
+        """
+        return await self._page(ViewHistoryModel, "viewed_at", user_id, page_number, page_size)
+
+    async def _page(
+        self, rows: type[Document], time_field: str, user_id: str, page_number: int, page_size: int
+    ) -> LibraryPage:
+        mine = {"user_id": PydanticObjectId(user_id)}
+        collection = rows.get_pymongo_collection()
+        total_count = await collection.count_documents(mine)
+        cursor = (
+            collection.find(mine, {"video_id": 1})
+            .sort(time_field, -1)
+            .skip((page_number - 1) * page_size)
+            .limit(page_size)
+        )
+        ordered_ids = [row["video_id"] async for row in cursor]
+        by_id = {v.id: v for v in await VideoModel.find({"_id": {"$in": ordered_ids}}).to_list()}
+        # A row can outlive its video for a moment (forget runs after the delete), so a
+        # missing one is skipped rather than failing the whole page.
+        return LibraryPage(
+            videos=[by_id[i] for i in ordered_ids if i in by_id],
+            total_count=total_count,
+            page_number=page_number,
+            page_size=page_size,
+        )
 
     async def record_view(self, user_id: str, video_id: str) -> None:
         """

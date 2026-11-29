@@ -6,6 +6,7 @@ import strawberry
 from src.schema.types.video_type import Video
 from src.features.catalog.catalog_service import SearchField, VideoSortOption
 from src.schema.types.pydantic_types.search_type import (
+    LibraryPageInputModel,
     SearchKeywordModel,
     SuggestionInputModel,
     VideoSearchInputModel
@@ -47,6 +48,11 @@ class VideoSearchInput:
     sortBy: VideoSortOptionEnum = VideoSortOptionEnum.LastUpdate
     fromPage: SearchFrom
     currentPageNumber: strawberry.auto
+
+
+@strawberry.experimental.pydantic.input(model=LibraryPageInputModel)
+class LibraryPageInput:
+    page: strawberry.auto = 1
 
 
 @strawberry.type
