@@ -4,8 +4,6 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from pymongo import UpdateOne
-
 from src.constants.storage import NAME_SEPARATORS
 from src.config import Settings
 from src.features.catalog.video_model import VideoModel
@@ -258,7 +256,7 @@ class BrowseFileService:
         Resolve the database document of every video file found in one directory,
         inserting the ones that are new and filling in the durations that are missing.
 
-        The whole directory costs one ``find``, at most one ``bulk_write``, and — only
+        The whole directory costs one ``find``, at most one bulk write, and — only
         when new files were discovered — one further ``find`` to read the inserted
         documents back. ffprobe is the expensive part of this method, so it runs only
         for documents that actually lack a duration; those probes run concurrently and
@@ -317,7 +315,7 @@ class BrowseFileService:
             )
         )
 
-        operations: list[UpdateOne] = []
+        bulk = VideoModel.bulk_writer(ordered=False)
         inserted_paths: list[str] = []
         for item in pending:
             document = documents.get(item.db_path)
@@ -333,21 +331,18 @@ class BrowseFileService:
                     tags=[],
                     duration=durations.get(item.db_path, 0.0)
                 )
-                operations.append(
-                    UpdateOne(
-                        {"path": item.db_path},
-                        {"$setOnInsert": new_document.model_dump(by_alias=True, exclude={"id"})},
-                        upsert=True
-                    )
+                await VideoModel.find_one({"path": item.db_path}).update(
+                    {"$setOnInsert": new_document.model_dump(by_alias=True, exclude={"id"})},
+                    upsert=True,
+                    bulk_writer=bulk,
                 )
             elif item.db_path in durations:
                 document.duration = durations[item.db_path]
-                operations.append(
-                    UpdateOne({"_id": document.id}, {"$set": {"duration": document.duration}})
+                await VideoModel.find_one({"_id": document.id}).update(
+                    {"$set": {"duration": document.duration}}, bulk_writer=bulk
                 )
 
-        if operations:
-            await VideoModel.get_pymongo_collection().bulk_write(operations, ordered=False)
+        await bulk.commit()
 
         if inserted_paths:
             # Read back instead of trusting the locally built model

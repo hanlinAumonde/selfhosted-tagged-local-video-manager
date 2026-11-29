@@ -256,8 +256,8 @@ class CatalogService:
             {"$group": {"_id": "$" + db_field}},
             {"$limit": limit},
         ]
-        cursor = await VideoModel.get_pymongo_collection().aggregate(pipeline)
-        return [doc["_id"] async for doc in cursor if doc.get("_id")]
+        rows = await VideoModel.aggregate(pipeline).to_list()
+        return [row["_id"] for row in rows if row["_id"] not in (None, "")]
 
     async def _get_video_for(self, operation: str, video_id: str) -> VideoModel:
         """

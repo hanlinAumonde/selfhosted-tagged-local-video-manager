@@ -1,4 +1,3 @@
-from pymongo import UpdateOne
 from pymongo.errors import BulkWriteError
 
 from src.config import Settings
@@ -38,28 +37,19 @@ class TagOperationService:
         :return: None
         :rtype: None
         """
-        operations = []
-
+        bulk = VideoTagModel.bulk_writer()
         for tag_name, (count_change, is_increment) in update_tags.items():
             if is_increment:
-                operations.append(
-                    UpdateOne(
-                        {"name": tag_name},
-                        {"$inc": {"count": count_change}},
-                        upsert=True
-                    )
+                await VideoTagModel.find_one({"name": tag_name}).update(
+                    {"$inc": {"count": count_change}}, upsert=True, bulk_writer=bulk
                 )
             else:
-                operations.append(
-                    UpdateOne(
-                        {"name": tag_name},
-                        {"$inc": {"count": -count_change}}
-                    )
+                await VideoTagModel.find_one({"name": tag_name}).update(
+                    {"$inc": {"count": -count_change}}, bulk_writer=bulk
                 )
 
         try:
-            if operations:
-                await VideoTagModel.get_pymongo_collection().bulk_write(operations)
+            await bulk.commit()
 
             # delete tags with non-positive counts
             decremented_tags = [tag for tag, (_, is_inc) in update_tags.items() if not is_inc]

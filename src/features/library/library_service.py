@@ -2,6 +2,7 @@ import time
 from dataclasses import dataclass
 
 from beanie import Document, PydanticObjectId
+from beanie.odm.queries.update import UpdateResponse
 from bson.errors import InvalidId
 
 from src.errors import DatabaseOperationError, VideoNotFoundError
@@ -65,21 +66,24 @@ class LibraryService:
             raise VideoNotFoundError(str(video_id))
 
         key = {"user_id": PydanticObjectId(user_id), "video_id": vid}
-        loved_rows = UserLovedModel.get_pymongo_collection()
         if loved:
-            result = await loved_rows.update_one(
-                key, {"$setOnInsert": {"loved_at": time.time()}}, upsert=True
+            # upsert=True rather than Beanie's upsert(on_insert=...): that one updates,
+            # then inserts separately, so two concurrent loves would race on the unique index.
+            result = await UserLovedModel.find_one(key).update(
+                {"$setOnInsert": {"loved_at": time.time()}}, upsert=True
             )
             delta = 1 if result.upserted_id is not None else 0
         else:
-            result = await loved_rows.delete_one(key)
+            result = await UserLovedModel.find_one(key).delete()
             delta = -result.deleted_count
 
-        videos = VideoModel.get_pymongo_collection()
-        if delta:
-            await videos.update_one({"_id": vid}, {"$inc": {"lovedCount": delta}})
-        stored = await videos.find_one({"_id": vid}, {"lovedCount": 1})
-        return (stored or {}).get("lovedCount", 0)
+        if delta != 0:
+            stored = await VideoModel.find_one({"_id": vid}).update(
+                {"$inc": {"lovedCount": delta}}, response_type=UpdateResponse.NEW_DOCUMENT
+            )
+        else:
+            stored = await VideoModel.get(vid)
+        return stored.lovedCount if stored is not None else 0
 
     async def loved_among(self, user_id: str, video_ids: list[str]) -> set[str]:
         """
@@ -134,15 +138,15 @@ class LibraryService:
         self, rows: type[Document], time_field: str, user_id: str, page_number: int, page_size: int
     ) -> LibraryPage:
         mine = {"user_id": PydanticObjectId(user_id)}
-        collection = rows.get_pymongo_collection()
-        total_count = await collection.count_documents(mine)
-        cursor = (
-            collection.find(mine, {"video_id": 1})
-            .sort(time_field, -1)
+        total_count = await rows.find(mine).count()
+        page_rows = await (
+            rows.find(mine)
+            .sort(f"-{time_field}")
             .skip((page_number - 1) * page_size)
             .limit(page_size)
+            .to_list()
         )
-        ordered_ids = [row["video_id"] async for row in cursor]
+        ordered_ids = [row.video_id for row in page_rows]
         by_id = {v.id: v for v in await VideoModel.find({"_id": {"$in": ordered_ids}}).to_list()}
         # A row can outlive its video for a moment (forget runs after the delete), so a
         # missing one is skipped rather than failing the whole page.
@@ -164,12 +168,9 @@ class LibraryService:
         :rtype: None
         """
         uid = PydanticObjectId(user_id)
-        history = ViewHistoryModel.get_pymongo_collection()
-        await history.update_one(
-            {"user_id": uid, "video_id": _object_id(video_id, "record_video_view")},
-            {"$set": {"viewed_at": time.time()}},
-            upsert=True,
-        )
+        await ViewHistoryModel.find_one(
+            {"user_id": uid, "video_id": _object_id(video_id, "record_video_view")}
+        ).update({"$set": {"viewed_at": time.time()}}, upsert=True)
         await self.trim_history(user_id)
 
     async def trim_history(self, user_id: str) -> None:
@@ -180,17 +181,16 @@ class LibraryService:
         :type user_id: str
         :rtype: None
         """
-        history = ViewHistoryModel.get_pymongo_collection()
         # Normally at most one row is past the limit, and the (user, viewed_at) index
         # serves the skip, so this stays cheap however long the history is.
-        beyond = (
-            history.find({"user_id": PydanticObjectId(user_id)}, {"_id": 1})
-            .sort("viewed_at", -1)
+        beyond = await (
+            ViewHistoryModel.find({"user_id": PydanticObjectId(user_id)})
+            .sort("-viewed_at")
             .skip(self.view_history_limit)
+            .to_list()
         )
-        stale_ids = [row["_id"] async for row in beyond]
-        if stale_ids:
-            await history.delete_many({"_id": {"$in": stale_ids}})
+        if len(beyond) > 0:
+            await ViewHistoryModel.find({"_id": {"$in": [row.id for row in beyond]}}).delete()
 
     async def forget(self, video_ids: list[str]) -> None:
         """
@@ -203,5 +203,5 @@ class LibraryService:
         if not video_ids:
             return
         ids = {"video_id": {"$in": [PydanticObjectId(str(v)) for v in video_ids]}}
-        await UserLovedModel.get_pymongo_collection().delete_many(ids)
-        await ViewHistoryModel.get_pymongo_collection().delete_many(ids)
+        await UserLovedModel.find(ids).delete()
+        await ViewHistoryModel.find(ids).delete()
