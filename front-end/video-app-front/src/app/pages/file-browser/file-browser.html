@@ -1,8 +1,10 @@
 <div class="p-6 mx-4">
   <p class="mb-4 text-gray-600 dark:text-gray-400 italic">Right-click on an video item for more operations of videos.</p>
 
-  <!-- Entries: one view or the other, both bound to the same state -->
-  <div class="flex gap-4 items-end mb-12">
+  <!-- Entries: one view or the other, both bound to the same state.
+       The bottom margin must exceed the fixed bottom toolbar's height (~120px when open),
+       or the last rows stay hidden under it even when scrolled to the end. -->
+  <div class="flex gap-4 items-end mb-36">
     @if (viewMode() === 'grid') {
       <app-file-browse-grid
         [directoryContents]="directoryContents()"
