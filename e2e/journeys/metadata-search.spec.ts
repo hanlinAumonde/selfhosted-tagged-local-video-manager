@@ -23,9 +23,10 @@ test('a video edited in the file browser is found by the search page and shows i
   await expect.poll(() => tagsOf(page, 'Sunset postcard')).toEqual(['beach', 'summer']);
 
   await page.goto('/search');
-  const [title, creator] = await content(page).locator('input[type="text"]').all();
-  await title.fill('Sunset');
-  await creator.fill('Ana');
+  // nth() locators wait for the form to render; all() would snapshot it, possibly empty.
+  const fields = content(page).locator('input[type="text"]');
+  await fields.nth(0).fill('Sunset');
+  await fields.nth(1).fill('Ana');
   await content(page).locator('button:has(> mat-icon[fonticon="search"])').click();
   const results = content(page).locator('app-video-card p.font-semibold');
   await expect(results).toHaveText(['Sunset postcard']);
