@@ -3,12 +3,13 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import AsyncGenerator
 from bson import ObjectId
-from pymongo import UpdateOne
+from beanie.odm.bulk import BulkWriter
 from pymongo.errors import BulkWriteError
 from src.features.catalog.video_model import VideoModel
 from src.errors import DatabaseOperationError, FileBrowseError, InputValidationError
 from src.logger import get_logger
 from src.features.catalog.series_service import SeriesChange, SeriesService
+from src.features.library.library_service import LibraryService
 from src.schema.types.pydantic_types.batch_operation_type import (
     SeriesOperationInputModel,
     TagsOperationMappingInputModel,
@@ -56,9 +57,11 @@ class BatchOperationService:
         resource_handler_service: ResourceHandlerService,
         ffmpeg_service: FFmpegService,
         series_service: SeriesService,
+        library_service: LibraryService,
     ):
         self.dirMetadataService = dir_metadata_service
         self.seriesService = series_service
+        self.libraryService = library_service
         self.tagOperationService = tag_operation_service
         self.thumbnailService = thumbnail_service
         self.resourceHandlerService = resource_handler_service
@@ -137,9 +140,9 @@ class BatchOperationService:
                 videos = await VideoModel.find_many(
                     {"_id": {"$in": [ObjectId(str(vid)) for vid in videoIds]}}
                 ).to_list()
-                result = await VideoModel.get_pymongo_collection().delete_many(
+                result = await VideoModel.find(
                     {"_id": {"$in": [ObjectId(str(vid)) for vid in videoIds]}}
-                )
+                ).delete()
                 yield self.constructBatchOperationStatus(
                     status=f"Deleted {result.deleted_count} videos based on IDs"
                 )
@@ -159,9 +162,9 @@ class BatchOperationService:
                 videos_before_delete = await VideoModel.find_many(
                     {"category": category, "path": {"$in": paths}}
                 ).to_list()
-                result = await VideoModel.get_pymongo_collection().delete_many(
+                result = await VideoModel.find(
                     {"category": category, "path": {"$in": paths}}
-                )
+                ).delete()
                 yield self.constructBatchOperationStatus(
                     status=f"Deleted {result.deleted_count} videos based on paths"
                 )
@@ -336,7 +339,7 @@ class BatchOperationService:
             return
 
         successful_updates = 0
-        operations = []
+        bulk = VideoModel.bulk_writer()
         update_tags: dict[str, tuple[int, bool]] = {}
         no_need_update_flag = False
         new_entries = []
@@ -352,7 +355,7 @@ class BatchOperationService:
                     author=author,
                     tagsOperation=tagsOperation,
                     update_tags=update_tags,
-                    operations=operations,
+                    bulk=bulk,
                     no_need_update_flag=no_need_update_flag,
                 )
                 yield self.constructBatchOperationStatus(
@@ -375,7 +378,7 @@ class BatchOperationService:
                     author=author,
                     tagsOperation=tagsOperation,
                     update_tags=update_tags,
-                    operations=operations,
+                    bulk=bulk,
                     no_need_update_flag=no_need_update_flag,
                 )
 
@@ -387,17 +390,17 @@ class BatchOperationService:
                 ]
 
                 if new_entries:
-                    new_operations = await asyncio.gather(*[
+                    await asyncio.gather(*[
                         self._process_new_video_entry(
                             entry=entry,
                             category=category,
                             author=author,
                             tagsOperation=tagsOperation,
                             update_tags=update_tags,
+                            bulk=bulk,
                         )
                         for entry in new_entries
                     ])
-                    operations.extend(new_operations)
                     yield self.constructBatchOperationStatus(
                         status=f"Prepared update operations for {len(video_models)} existing videos and {len(new_entries)} new videos based on paths"
                     )
@@ -407,11 +410,12 @@ class BatchOperationService:
             series_changed = False
             if seriesOperation is not None and videoIDs:
                 series_changed = (await self._apply_series(seriesOperation, videoIDs)).changed
-            total_updates = len(operations) + int(series_changed)
+            video_writes = len(bulk.operations)
+            total_updates = video_writes + int(series_changed)
 
             if total_updates:
-                if operations:
-                    result = await VideoModel.get_pymongo_collection().bulk_write(operations)
+                if video_writes > 0:
+                    result = await bulk.commit()
                     successful_updates = result.modified_count + result.upserted_count
 
                     yield self.constructBatchOperationStatus(
@@ -481,7 +485,7 @@ class BatchOperationService:
                                                  findById: bool,
                                                  author: str | None,
                                                  tagsOperation: TagsOperationMappingInputModel,
-                                                 operations: list[UpdateOne],
+                                                 bulk: BulkWriter,
                                                  no_need_update_flag: bool,
                                                  update_tags: dict[str, tuple[int, bool]]):
         """
@@ -495,8 +499,8 @@ class BatchOperationService:
         :type author: str | None
         :param tagsOperation: The tags operation to apply to the videos.
         :type tagsOperation: TagsOperationMappingInputModel
-        :param operations: The list to append prepared UpdateOne operations to.
-        :type operations: list[UpdateOne]
+        :param bulk: The bulk writer the prepared updates are queued on.
+        :type bulk: BulkWriter
         :param no_need_update_flag: Flag indicating whether any updates are needed (modified in-place).
         :type no_need_update_flag: bool
         :param update_tags: Dictionary to track tag count changes (modified in-place).
@@ -538,16 +542,18 @@ class BatchOperationService:
                     update_query["duration"] = duration
 
             if update_query:
-                operations.append(UpdateOne(filter_query, {"$set": update_query}))
+                await VideoModel.find_one(filter_query).update(
+                    {"$set": update_query}, bulk_writer=bulk
+                )
 
-        if len(operations) == 0 and len(video_models) > 0:
+        if len(bulk.operations) == 0 and len(video_models) > 0:
             no_need_update_flag = True
 
         return no_need_update_flag
 
     async def _remove_videos_and_update_tags(self, actually_deleted: list[VideoModel], category: str) -> None:
         """
-        Helper function to remove video files, series memberships and tag counts after videos have been deleted.
+        Helper function to remove video files, series memberships, users' loved marks and history, and tag counts after videos have been deleted.
 
         :param actually_deleted: List of video models that were actually deleted from the database.
         :type actually_deleted: list[VideoModel]
@@ -557,6 +563,7 @@ class BatchOperationService:
         paths_to_delete = [v.path for v in actually_deleted]
         await self._remove_videos_by_paths(paths_to_delete, category)
         await self.seriesService.detach([str(v.id) for v in actually_deleted])
+        await self.libraryService.forget([str(v.id) for v in actually_deleted])
 
         update_tags: dict[str, tuple[int, bool]] = {}
         for video in actually_deleted:
@@ -586,9 +593,10 @@ class BatchOperationService:
                                        category: str,
                                        author: str | None,
                                        tagsOperation: TagsOperationMappingInputModel | None,
-                                       update_tags: dict[str, tuple[int,bool]]) -> UpdateOne:
+                                       update_tags: dict[str, tuple[int,bool]],
+                                       bulk: BulkWriter) -> None:
         """
-        Helper function to prepare an UpdateOne operation for a new video entry that does not have an existing VideoModel in the database.
+        Helper function to queue the insert of a new video entry that does not have an existing VideoModel in the database.
         
         :param entry: The file entry representing the new video.
         :type entry: FileInfo
@@ -600,8 +608,8 @@ class BatchOperationService:
         :type tagsOperation: TagsOperationMappingInputModel | None
         :param update_tags: Dictionary to track tag count changes (modified in-place).
         :type update_tags: dict[str, tuple[int,bool]]
-        :return: An UpdateOne operation to insert the new video.
-        :rtype: UpdateOne
+        :param bulk: The bulk writer the insert is queued on.
+        :type bulk: BulkWriter
         """
         handler = self.resourceHandlerService.get_handler(category)
         entry_path = AbsolutePath.from_existing_path(
@@ -639,4 +647,6 @@ class BatchOperationService:
             set_on_insert["tags"] = list(tags_set)
             self.tagOperationService.track_tag_change(update_tags, tags_set, True)
 
-        return UpdateOne(filter_query, {"$setOnInsert": set_on_insert}, upsert=True)
+        await VideoModel.find_one(filter_query).update(
+            {"$setOnInsert": set_on_insert}, upsert=True, bulk_writer=bulk
+        )

@@ -45,14 +45,33 @@ services:
     restart: unless-stopped
     networks:
       - video-app-network
-    develop:
-      watch:
-        - action: rebuild
-          path: ./front-end/video-app-front/src
+    # develop:
+    #   watch:
+    #     - action: rebuild
+    #       path: ./front-end/video-app-front/src
+
+  # Makes sure an admin exists before the web process starts: creates one from
+  # ADMIN_USERNAME / ADMIN_PASSWORD (.env) on an empty database, and on every later start
+  # finds the admin and exits 0 without reading the password. Idempotent rather than
+  # run-once, because compose has no run-once; ADMIN_PASSWORD may be dropped afterwards.
+  init-admin:
+    <<: *backend-common
+    container_name: video-app-init-admin
+    command: ["python", "-m", "src.scripts.accounts", "ensure-admin"]
+    restart: "no"
 
   backend:
     <<: *backend-common
     container_name: video-app-backend
+    # YAML's << merges shallowly: naming depends_on here replaces the anchor's, so it is
+    # listed in full.
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      init-admin:
+        condition: service_completed_successfully
     ports:
       - "12000:12000"
     develop:

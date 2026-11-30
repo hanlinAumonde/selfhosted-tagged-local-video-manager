@@ -37,15 +37,13 @@ describe('Management', () => {
     expect(element().textContent).toContain('migration tasks');
   });
 
-  it('has a placeholder for settings', async () => {
+  it('has no settings tab, which moved to the profile page', async () => {
     /*
       Given the management page is opened
-      When the user selects the "Settings" tab
-      Then it says "Settings coming soon"
+      Then its only tab is "Tasks"
     */
-    await (await tabs()).selectTab({ label: 'Settings' });
-    await fixture.whenStable();
+    const labels = await Promise.all((await (await tabs()).getTabs()).map(tab => tab.getLabel()));
 
-    expect(element().textContent).toContain('Settings coming soon');
+    expect(labels).toEqual(['Tasks']);
   });
 });

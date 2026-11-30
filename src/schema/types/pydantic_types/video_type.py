@@ -37,7 +37,6 @@ class UpdateVideoMetadataInputModel(BaseModel):
     introduction: Optional[str] = None
     author: Optional[str] = None
     tags: list[str]
-    loved: Optional[bool] = None
     series: Optional[SeriesFieldInputModel] = None
 
     @field_validator("name", mode="after")

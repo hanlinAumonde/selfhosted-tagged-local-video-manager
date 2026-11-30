@@ -8,6 +8,7 @@
     <video
       [attr.src]="src() || null"
       (play)="played.emit()"
+      (error)="failed.emit()"
       preload="auto"
       playsinline></video>
   </video-skin>

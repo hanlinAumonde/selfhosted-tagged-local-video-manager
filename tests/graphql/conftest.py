@@ -37,6 +37,13 @@ from src.features.catalog.catalog_service import CatalogService
 from src.features.catalog.series_service import SeriesService
 from src.features.catalog.tag_operation_service import TagOperationService
 from src.features.playback.thumbnail_service import ThumbnailService
+from src.features.accounts.account_service import AccountService
+from src.features.accounts.request_auth import RequestAuth
+from src.features.accounts.session_store import SessionStore
+from src.features.accounts.user_model import Role
+from src.features.library.library_service import LibraryService
+from src.platform.redis.redis_service import RedisService
+from starlette.responses import Response
 
 
 # -----------------------------------------------------------------------
@@ -215,6 +222,11 @@ def real_series_service() -> SeriesService:
 
 
 @pytest.fixture
+def real_library_service(test_settings: Settings) -> LibraryService:
+    return LibraryService(view_history_limit=test_settings.library.view_history_limit)
+
+
+@pytest.fixture
 def real_path_lock_registry(
     mock_dir_metadata_service: MagicMock,
     mock_resource_handler_service: MagicMock,
@@ -228,6 +240,7 @@ def real_path_lock_registry(
             resource_handler_service=mock_resource_handler_service,
             dir_metadata_service=mock_dir_metadata_service,
             series_service=SeriesService(),
+            library_service=LibraryService(view_history_limit=1000),
         ),
     )
     return registry
@@ -241,6 +254,7 @@ def real_catalog_service(
     mock_resource_handler_service: MagicMock,
     mock_ffmpeg_service: MagicMock,
     real_path_lock_registry: PathLockRegistry,
+    real_library_service: LibraryService,
 ) -> CatalogService:
     return CatalogService(
         settings=test_settings,
@@ -250,7 +264,53 @@ def real_catalog_service(
         ffmpeg_service=mock_ffmpeg_service,
         path_locks=real_path_lock_registry,
         series_service=SeriesService(),
+        library_service=real_library_service,
     )
+
+
+# -----------------------------------------------------------------------
+# ------------------------------ Identity -------------------------------
+# -----------------------------------------------------------------------
+
+#: The user id behind the default admin session; no user document backs it, because
+#: authorising a request reads only the session.
+DEFAULT_ADMIN_ID = "a0a0a0a0a0a0a0a0a0a0a0a0"
+
+
+@pytest.fixture
+def account_service(init_db, test_settings: Settings) -> AccountService:
+    return AccountService(validation=test_settings.validation)
+
+
+@pytest.fixture
+def session_store(redis_service: RedisService, test_settings: Settings) -> SessionStore:
+    return SessionStore(redis_service, test_settings.auth)
+
+
+@pytest.fixture
+def http_response() -> Response:
+    """The sub-response strawberry merges into the HTTP reply: where Set-Cookie lands."""
+    return Response()
+
+
+@pytest.fixture
+def request_auth_for(session_store: SessionStore, test_settings: Settings, http_response: Response) -> Callable:
+    """Build the RequestAuth of a request: anonymous, or carrying a session's token.
+
+    Usage::
+
+        graphql_context[ContextEnum.REQUEST_AUTH] = request_auth_for(None)
+        graphql_context[ContextEnum.REQUEST_AUTH] = request_auth_for(token)
+    """
+    def _for(token: str | None) -> RequestAuth:
+        return RequestAuth(session_store, test_settings.auth, token, http_response, reuse_answer=True)
+    return _for
+
+
+@pytest_asyncio.fixture
+async def admin_auth(session_store: SessionStore, request_auth_for: Callable) -> RequestAuth:
+    token = await session_store.create(DEFAULT_ADMIN_ID, Role.ADMIN, remember=False)
+    return request_auth_for(token)
 
 
 # -----------------------------------------------------------------------
@@ -263,6 +323,7 @@ def graphql_context(
     real_tag_operation_service: TagOperationService,
     real_series_service: SeriesService,
     real_catalog_service: CatalogService,
+    real_library_service: LibraryService,
     mock_resource_handler_service: MagicMock,
     mock_ffmpeg_service: MagicMock,
     mock_thumbnail_service: MagicMock,
@@ -274,9 +335,14 @@ def graphql_context(
     mock_migration_dispatcher: MagicMock,
     mock_progress_bus: MagicMock,
     mock_progress_publisher: MagicMock,
+    account_service: AccountService,
+    session_store: SessionStore,
+    admin_auth: RequestAuth,
+    http_response: Response,
 ) -> dict[ContextEnum, Any]:
-    """Context dict matching ``src.context.get_context``'s return shape."""
-    return {
+    """Context dict matching ``src.context.get_context``'s return shape. Requests are an
+    admin's unless a test swaps ``ContextEnum.REQUEST_AUTH``."""
+    context = {
         ContextEnum.SETTINGS: test_settings,
         ContextEnum.RESOURCE_HANDLER_SERVICE: mock_resource_handler_service,
         ContextEnum.FFMPEG_SERVICE: mock_ffmpeg_service,
@@ -287,12 +353,20 @@ def graphql_context(
         ContextEnum.BROWSE_FILE_SERVICE: mock_browse_file_service,
         ContextEnum.BATCH_OPERATION_SERVICE: mock_batch_operation_service,
         ContextEnum.CATALOG_SERVICE: real_catalog_service,
+        ContextEnum.LIBRARY_SERVICE: real_library_service,
         ContextEnum.MIGRATION_SERVICE: mock_migration_service,
         ContextEnum.MIGRATION_BATCH_SERVICE: mock_migration_batch_service,
         ContextEnum.MIGRATION_DISPATCHER: mock_migration_dispatcher,
         ContextEnum.PROGRESS_BUS: mock_progress_bus,
         ContextEnum.PROGRESS_PUBLISHER: mock_progress_publisher,
+        ContextEnum.ACCOUNT_SERVICE: account_service,
+        ContextEnum.SESSION_STORE: session_store,
+        ContextEnum.REQUEST_AUTH: admin_auth,
+        "response": http_response,
     }
+    missing = set(ContextEnum) - context.keys()
+    assert not missing, f"graphql_context is missing {sorted(k.name for k in missing)}"
+    return context
 
 
 # -----------------------------------------------------------------------

@@ -13,8 +13,7 @@ export const SEARCH_VIDEOS = gql`
         name
         author
         viewCount
-        loved
-        lastViewTime
+        lovedCount
         lastModifyTime
         thumbnail
         duration
@@ -52,7 +51,7 @@ export const GET_VIDEO_BY_ID = gql`
       author
       viewCount
       loved
-      lastViewTime
+      lovedCount
       lastModifyTime
       introduction
       duration
@@ -99,7 +98,6 @@ export const BROWSE_DIRECTORY = gql`
           name
         }
         author
-        loved
         lastModifyTime
         introduction
         size
@@ -124,7 +122,6 @@ export const SEARCH_IN_DIRECTORY = gql`
           name
         }
         author
-        loved
         lastModifyTime
         introduction
         size

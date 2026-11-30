@@ -1,8 +1,6 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from pymongo import UpdateOne
-
 from src.config import Settings
 from src.features.browsing.dir_metadata_model import DirMetadataModel
 from src.logger import get_logger
@@ -82,15 +80,14 @@ class DirMetadataService:
         :param last_modified_time: The last modified time of the directory.
         :type last_modified_time: float
         """
-        await DirMetadataModel.get_pymongo_collection().update_one(
-            {"category": category, "path": path},
+        await DirMetadataModel.find_one({"category": category, "path": path}).update(
             {"$set": {
                 "category": category,
                 "path": path,
                 "total_size": total_size,
                 "last_modified_time": last_modified_time,
             }},
-            upsert=True
+            upsert=True,
         )
         await self._cache.set(
             self._cache_key(category, path), (total_size, last_modified_time), self._ttl
@@ -113,8 +110,7 @@ class DirMetadataService:
         :type flags: dict[str, bool]
         :rtype: None
         """
-        await DirMetadataModel.get_pymongo_collection().update_one(
-            {"category": category, "path": path},
+        await DirMetadataModel.find_one({"category": category, "path": path}).update(
             {
                 "$set": flags,
                 "$setOnInsert": {
@@ -171,9 +167,7 @@ class DirMetadataService:
         :type path: str
         :rtype: None
         """
-        await DirMetadataModel.get_pymongo_collection().delete_one(
-            {"category": category, "path": path}
-        )
+        await DirMetadataModel.find_one({"category": category, "path": path}).delete()
         await self._cache.delete(self._cache_key(category, path))
 
     async def get_flags(self, category: str, paths: Iterable[str]) -> dict[str, DirFlags]:
@@ -246,22 +240,21 @@ class DirMetadataService:
         if not entries:
             return
 
-        operations = [
-            UpdateOne(
-                {"category": category, "path": path},
+        bulk = DirMetadataModel.bulk_writer()
+        for path, (total_size, last_modified_time) in entries.items():
+            await DirMetadataModel.find_one({"category": category, "path": path}).update(
                 {"$set": {
                     "category": category,
                     "path": path,
                     "total_size": total_size,
                     "last_modified_time": last_modified_time,
                 }},
-                upsert=True
+                upsert=True,
+                bulk_writer=bulk,
             )
-            for path, (total_size, last_modified_time) in entries.items()
-        ]
 
         try:
-            await DirMetadataModel.get_pymongo_collection().bulk_write(operations)
+            await bulk.commit()
         except Exception as e:
             logger.exception(f"Bulk write error during dir metadata upsert: {e}")
 

@@ -4,12 +4,22 @@ import { MatButtonHarness } from '@angular/material/button/testing';
 
 import { Header } from './header';
 import { ThemeService } from '../../../services/theme-service/theme.service';
+import { provideRouter } from '@angular/router';
+import { ApolloTestingModule } from 'apollo-angular/testing';
+import { apolloAsInTheApp } from '../../../../testing/apollo-testing';
+import { anAdmin, logInAs } from '../../../../testing/auth-testing';
 
 describe('Header', () => {
   let fixture: ComponentFixture<Header>;
 
   beforeEach(async () => {
     localStorage.setItem('app-theme', 'light');
+    TestBed.configureTestingModule({
+      imports: [ApolloTestingModule],
+      providers: [provideRouter([{ path: '**', children: [] }])],
+    });
+    apolloAsInTheApp();
+    await logInAs(anAdmin('alice'));
     fixture = TestBed.createComponent(Header);
     await fixture.whenStable();
   });
@@ -38,9 +48,25 @@ describe('Header', () => {
     */
     expect(text()).toContain('dark_mode');
 
-    await (await TestbedHarnessEnvironment.loader(fixture).getHarness(MatButtonHarness)).click();
+    await (await TestbedHarnessEnvironment.loader(fixture).getHarness(MatButtonHarness.with({ selector: '[mattooltip="Toggle theme"]' }))).click();
 
     expect(TestBed.inject(ThemeService).isDark()).toBe(true);
     expect(text()).toContain('light_mode');
+  });
+
+  it('shows who is logged in', async () => {
+    /*
+      Given "alice" is logged in
+      Then the header shows "alice"
+    */
+    expect(text()).toContain('alice');
+  });
+
+  it('leaves logging out to the profile page', async () => {
+    /*
+      Given "alice" is logged in
+      Then the header has no "Log out" button
+    */
+    expect((fixture.nativeElement as HTMLElement).querySelector('[aria-label="Log out"]')).toBeNull();
   });
 });

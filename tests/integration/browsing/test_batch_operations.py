@@ -9,10 +9,15 @@ from tests.integration.graphql_documents import (
     GET_VIDEO_BY_ID,
     SEARCH_SERIES_BY_PREFIX,
 )
+from src.features.accounts.user_model import Role
+from tests.integration.conftest import INTEGRATION_ADMIN_ID
+from tests.integration.graphql_documents import RECORD_VIDEO_VIEW, SET_VIDEO_LOVED
 from tests.integration.helpers import (
     DRAMA_DIR,
     RESOURCE_DIR,
     assert_no_errors,
+    history_rows,
+    loved_rows,
     browse_nodes,
     discover_videos,
     make_batch_input,
@@ -20,6 +25,9 @@ from tests.integration.helpers import (
     top_tags,
     update_video,
 )
+
+
+USER_ID = "e1e1e1e1e1e1e1e1e1e1e1e1"
 
 
 def _assert_batch_succeeded(events: list, field: str) -> None:
@@ -130,3 +138,38 @@ class TestBatchDelete:
         assert {name: node["size"] for name, node in resource.items()} == {"beta": 2000, "drama": 4000}
         assert list(await browse_nodes(execute_gql, DRAMA_DIR)) == ["delta"]
         assert await searched_names(execute_gql) == (["beta", "delta"], 2)
+
+    async def test_batch_delete_clears_the_marks_of_every_deleted_video(
+        self, execute_gql, subscribe_gql, act_as, init_db,
+    ):
+        """
+        Given alpha loved by two users, charlie only watched, delta neither loved nor watched,
+          and beta, not selected, loved and watched
+        When one batch delete removes alpha, charlie and delta
+        Then no loved or history row refers to any of them
+        And beta's loved and history rows remain
+        """
+        ids = await discover_videos(execute_gql, RESOURCE_DIR, DRAMA_DIR)
+
+        async def love(video_id: str) -> None:
+            assert_no_errors(await execute_gql(SET_VIDEO_LOVED, {"videoId": video_id, "loved": True}))
+
+        async def watch(video_id: str) -> None:
+            assert_no_errors(await execute_gql(RECORD_VIDEO_VIEW, {"videoId": video_id}))
+
+        await act_as(USER_ID, Role.USER)
+        await love(ids["alpha"])
+        await act_as(INTEGRATION_ADMIN_ID, Role.ADMIN)
+        await love(ids["alpha"])
+        await watch(ids["charlie"])
+        await love(ids["beta"])
+        await watch(ids["beta"])
+
+        events = await subscribe_gql(BATCH_DELETE_SUBSCRIPTION, {"input": make_batch_input(
+            [ids["alpha"], ids["charlie"], ids["delta"]], RESOURCE_DIR,
+        )})
+
+        _assert_batch_succeeded(events, "batchDeleteSubscription")
+        assert await loved_rows() == {(INTEGRATION_ADMIN_ID, ids["beta"])}
+        assert await history_rows() == {(INTEGRATION_ADMIN_ID, ids["beta"])}
+        assert await searched_names(execute_gql) == (["beta"], 1)

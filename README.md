@@ -33,8 +33,6 @@ features/              catalog · browsing · playback · migration
 platform/              storage · media · redis · jobs (reusable, knows no feature)
 ```
 
-**The direction is enforced, not just documented.** `tests/unit/test_architecture.py` parses every module's imports and fails the build if a feature imports strawberry or a GraphQL type, if a resolver imports a document model, or if `platform/` imports a feature. Two more keep Redis in one place: only `platform/redis/` may import `redis`, and only `src/workers/` may import `taskiq_redis`. A reversed import is invisible in review and in green tests — it only surfaces later as a service that cannot be reused and a directory-walk test that has to build a GraphQL schema.
-
 <!-- TODO: architecture diagram -->
 
 ## Tech Stack
@@ -190,8 +188,12 @@ See [Configuration Reference](#configuration-reference) for every option, includ
 
 ```bash
 uv sync
+# Once, on a new database: create the first admin (asks for the password twice).
+uv run -m src.scripts.accounts ensure-admin
 uv run main.py
 ```
+
+Every page and API requires a login. The application never creates an account itself: without `ensure-admin` it starts normally, but nobody can log in.
 
 The backend runs at `http://localhost:12000`. It needs Redis (`REDIS_URL`): the cache, the task queues and task progress all live there.
 
@@ -271,6 +273,8 @@ Addresses that only exist inside the compose network (`MONGO_HOST=mongodb`, `RED
 
 ### 3. Start
 
+Set `ADMIN_PASSWORD` (8-128 characters; optionally `ADMIN_USERNAME`, default `AppAdmin`) in `.env` before the first start. The one-shot `init-admin` service creates that admin on an empty database before the backend starts; on later starts it finds the admin and exits without reading the password, so `ADMIN_PASSWORD` can then be removed from `.env`.
+
 ```bash
 docker-compose up -d
 ```
@@ -305,6 +309,12 @@ docker-compose watch
 
 # Stop and remove services (bind-mounted data is kept)
 docker-compose down
+
+# Forgot a password: set a new one (asked twice) and end all of that user's sessions
+docker-compose exec backend python -m src.scripts.accounts reset-password --username AppAdmin
+
+# Add an account (role user or admin)
+docker-compose exec backend python -m src.scripts.accounts create-user --username alice --role user
 
 # Prune intermediate build layers
 docker image prune -f

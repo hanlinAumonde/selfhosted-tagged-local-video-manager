@@ -14,8 +14,8 @@ pytestmark = pytest.mark.query
 
 
 async def test_search_videos_basic(execute_gql, video_factory):
-    await video_factory(name="alpha", lastViewTime=10.0)
-    await video_factory(name="beta", lastViewTime=20.0)
+    await video_factory(name="alpha")
+    await video_factory(name="beta")
 
     result = await execute_gql(SEARCH_VIDEOS, {"input": make_search_input()})
 
@@ -68,20 +68,16 @@ async def test_search_videos_tag_all_must_match(execute_gql, video_factory):
     assert names == ["v1", "v3"]
 
 
-async def test_search_videos_loved_sort_only_loved(execute_gql, video_factory):
-    await video_factory(name="loved-1", loved=True, lastViewTime=10.0)
-    await video_factory(name="loved-2", loved=True, lastViewTime=20.0)
-    await video_factory(name="not-loved", loved=False)
+@pytest.mark.parametrize("removed", ["Latest", "Loved"])
+async def test_search_videos_rejects_the_removed_personal_sorts(execute_gql, init_db, removed):
+    """
+    Given the sort options that used to read the global loved / lastViewTime fields
+    When SearchVideos is asked to sort by one of them
+    Then the request is refused by the schema, rather than silently sorted another way
+    """
+    result = await execute_gql(SEARCH_VIDEOS, {"input": make_search_input(sortBy=removed)})
 
-    result = await execute_gql(
-        SEARCH_VIDEOS, {"input": make_search_input(sortBy="Loved")}
-    )
-
-    assert_no_errors(result)
-    names = [v["name"] for v in result.data["SearchVideos"]["videos"]]
-    # Loved sort: most-recent lastViewTime first (DESC) — also filters out
-    # non-loved videos.
-    assert names == ["loved-2", "loved-1"]
+    assert_error_contains(result, removed)
 
 
 async def test_search_videos_most_viewed_sort(execute_gql, video_factory):
@@ -144,9 +140,9 @@ async def test_search_videos_calls_ffmpeg_when_duration_missing(
 
 
 async def test_search_videos_last_update_sort(execute_gql, video_factory):
-    # Given two videos where the newest on disk is the least recently viewed
-    await video_factory(name="added_late", lastModifyTime=300.0, lastViewTime=100.0)
-    await video_factory(name="watched_late", lastModifyTime=100.0, lastViewTime=300.0)
+    # Given two videos modified at different times
+    await video_factory(name="added_late", lastModifyTime=300.0)
+    await video_factory(name="added_early", lastModifyTime=100.0)
 
     # When SearchVideos is asked for sortBy "LastUpdate"
     result = await execute_gql(
@@ -156,7 +152,7 @@ async def test_search_videos_last_update_sort(execute_gql, video_factory):
     # Then the published enum accepts it and the videos come back newest-on-disk first
     assert_no_errors(result)
     names = [v["name"] for v in result.data["SearchVideos"]["videos"]]
-    assert names == ["added_late", "watched_late"]
+    assert names == ["added_late", "added_early"]
 
 
 async def test_search_videos_invalid_page_number(execute_gql, init_db):

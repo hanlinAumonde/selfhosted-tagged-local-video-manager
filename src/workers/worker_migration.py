@@ -9,6 +9,7 @@ from src.config import Settings, init_settings
 from src.db.setup_mongo import setup_mongo
 from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.features.catalog.series_service import SeriesService
+from src.features.library.library_service import LibraryService
 from src.features.migration.device_slots import DeviceSlots
 from src.features.migration.migration_batch import BatchWindow, MigrationBatchService
 from src.features.migration.migration_service import MigrationService
@@ -49,6 +50,7 @@ class MigrationWorker:
                 cache=RedisCache(redis),
             ),
             series_service=SeriesService(),
+            library_service=LibraryService(view_history_limit=settings.library.view_history_limit),
             progress_flush_interval=settings.tasks.progress_flush_interval,
             copy_slots=DeviceSlots.from_settings(settings),
         )

@@ -1,0 +1,26 @@
+<!-- A page holds 20 videos: 1, 2, 4 or 5 per row always fills the last row. -->
+<div class="@container">
+  <h2 class="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-4">{{ text.heading }}</h2>
+
+  @if (results().loading && videos().length === 0) {
+    <div class="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-4 @4xl:grid-cols-5 gap-4">
+      @for (_ of [1, 2, 3, 4, 5]; track $index) {
+        <app-video-card />
+      }
+    </div>
+  } @else if (videos().length > 0) {
+    <app-pagination
+      [isActive]="true"
+      [currentPage]="currentPage()"
+      [totalPages]="totalPages()"
+      (pageChanged)="onPageChange($event)"
+    />
+    <div class="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-4 @4xl:grid-cols-5 gap-4 my-6">
+      @for (video of videos(); track video.id) {
+        <app-video-card [video]="video" />
+      }
+    </div>
+  } @else if (!results().error) {
+    <p class="text-center py-12 text-gray-500 dark:text-gray-400">{{ text.empty }}</p>
+  }
+</div>

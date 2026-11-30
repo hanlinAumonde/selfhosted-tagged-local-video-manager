@@ -1,8 +1,11 @@
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from enum import Enum
 import strawberry
 from typing import Annotated
-from fastapi import Depends
+from fastapi import Depends, WebSocketException, status
+from starlette.requests import HTTPConnection
+from starlette.responses import Response
 from src.config import Settings, get_settings
 
 from src.config import Settings
@@ -25,6 +28,10 @@ from src.features.catalog.series_service import SeriesService
 from src.features.catalog.tag_operation_service import TagOperationService
 from src.features.playback.thumbnail_service import ThumbnailService
 from src.features.playback.video_stream_service import VideoStreamService
+from src.features.accounts.account_service import AccountService
+from src.features.accounts.request_auth import RequestAuth
+from src.features.accounts.session_store import SessionStore
+from src.features.library.library_service import LibraryService
 
 class ContextEnum(Enum):
     SETTINGS = Settings
@@ -36,12 +43,16 @@ class ContextEnum(Enum):
     DIR_METADATA_SERVICE = DirMetadataService
     BROWSE_FILE_SERVICE = BrowseFileService
     CATALOG_SERVICE = CatalogService
+    LIBRARY_SERVICE = LibraryService
     BATCH_OPERATION_SERVICE = BatchOperationService
     MIGRATION_SERVICE = MigrationService
     MIGRATION_BATCH_SERVICE = MigrationBatchService
     MIGRATION_DISPATCHER = TaskDispatcher
     PROGRESS_BUS = ProgressBus
     PROGRESS_PUBLISHER = ProgressPublisher
+    ACCOUNT_SERVICE = AccountService
+    SESSION_STORE = SessionStore
+    REQUEST_AUTH = RequestAuth
 
 _redis_service: RedisService | None = None
 _redis_cache: RedisCache | None = None
@@ -49,10 +60,13 @@ _resource_handler_service: ResourceHandlerService | None = None
 _ffmpeg_service: FFmpegService | None = None
 _tag_operation_service: TagOperationService | None = None
 _series_service: SeriesService | None = None
+_library_service: LibraryService | None = None
 _migration_service: MigrationService | None = None
 _task_infrastructure: "TaskInfrastructure | None" = None
 _path_lock_registry: PathLockRegistry | None = None
 _thumbnail_service: ThumbnailService | None = None
+_account_service: AccountService | None = None
+_session_store: SessionStore | None = None
 
 def get_redis_service(settings: Settings = Depends(get_settings)) -> RedisService:
     """
@@ -81,6 +95,84 @@ def get_redis_cache(redis: RedisService = Depends(get_redis_service)) -> RedisCa
         _redis_cache = RedisCache(redis)
     return _redis_cache
 
+def get_account_service(settings: Settings = Depends(get_settings)) -> AccountService:
+    """
+    The process's account service. One per process: it keeps a dummy hash computed once,
+    so an unknown username costs a verification and not a hash plus a verification.
+
+    :param settings: The settings to build it from on first use.
+    :type settings: Settings
+    :rtype: AccountService
+    """
+    global _account_service
+    if _account_service is None:
+        _account_service = AccountService(validation=settings.validation)
+    return _account_service
+
+
+def get_session_store(
+    settings: Settings = Depends(get_settings),
+    redis: RedisService = Depends(get_redis_service),
+) -> SessionStore:
+    """
+    The process's session store, on the process's Redis connection.
+
+    :param settings: Its ``auth`` section configures cookie and expiry.
+    :type settings: Settings
+    :param redis: The connection sessions are kept on.
+    :type redis: RedisService
+    :rtype: SessionStore
+    """
+    global _session_store
+    if _session_store is None:
+        _session_store = SessionStore(redis, settings.auth)
+    return _session_store
+
+
+def get_request_auth(
+    connection: HTTPConnection,
+    response: Response = None,  # type: ignore[assignment]  # absent on a WebSocket
+    sessions: SessionStore = Depends(get_session_store),
+    settings: Settings = Depends(get_settings),
+) -> RequestAuth:
+    """
+    Who an HTTP request or WebSocket connection is from, read from its session cookie.
+
+    :param connection: The request or WebSocket.
+    :type connection: HTTPConnection
+    :param response: The response its Set-Cookie headers are added to.
+    :type response: Response
+    :param sessions: Where sessions live.
+    :type sessions: SessionStore
+    :param settings: Its ``auth`` section names the cookie.
+    :type settings: Settings
+    :rtype: RequestAuth
+    """
+    return RequestAuth.from_connection(connection, response, sessions, settings.auth)
+RequestAuthDep = Annotated[RequestAuth, Depends(get_request_auth)]
+
+
+def websocket_origin_allowed(origin: str | None, host: str) -> bool:
+    """
+    Whether a WebSocket handshake comes from a page of this site.
+
+    WebSocket handshakes are exempt from CORS, so without this any site could open a
+    subscription with the user's cookie. Only host names are compared: nginx forwards
+    ``$host`` without the port, while the browser's Origin keeps it.
+
+    :param origin: The handshake's Origin header; absent from non-browser clients, which
+        carry no ambient cookie to hijack.
+    :type origin: str | None
+    :param host: The handshake's Host header.
+    :type host: str
+    :rtype: bool
+    """
+    if origin is None:
+        return True
+    origin_host = urlsplit(origin).hostname
+    return origin_host is not None and origin_host == urlsplit(f"//{host}").hostname
+
+
 def get_resource_handler_service(settings: Settings = Depends(get_settings)) -> ResourceHandlerService | None:
     global _resource_handler_service
     if _resource_handler_service is None:
@@ -106,6 +198,12 @@ def get_series_service() -> SeriesService | None:
     if _series_service is None:
         _series_service = SeriesService()
     return _series_service
+
+def get_library_service(settings: Settings = Depends(get_settings)) -> LibraryService:
+    global _library_service
+    if _library_service is None:
+        _library_service = LibraryService(view_history_limit=settings.library.view_history_limit)
+    return _library_service
 
 def get_dir_metadata_service(
     settings: Settings = Depends(get_settings),
@@ -153,7 +251,8 @@ def get_path_lock_registry(
         registry.register(
             MIGRATION_EXECUTOR_KEY,
             get_migration_service(
-                resource_handler_service, dir_metadata_service, settings
+                resource_handler_service, dir_metadata_service, settings,
+                get_series_service(), get_library_service(settings),
             ),
         )
         _path_lock_registry = registry
@@ -182,6 +281,7 @@ def get_batch_operation_service(
     resource_handler_service = Depends(get_resource_handler_service),
     ffmpeg_service = Depends(get_ffmpeg_service),
     series_service = Depends(get_series_service),
+    library_service = Depends(get_library_service),
 ) -> BatchOperationService | None:
     return BatchOperationService(
         dir_metadata_service=dir_metadata_service,
@@ -190,6 +290,7 @@ def get_batch_operation_service(
         resource_handler_service=resource_handler_service,
         ffmpeg_service=ffmpeg_service,
         series_service=series_service,
+        library_service=library_service,
     )
 
 def get_catalog_service(
@@ -200,6 +301,7 @@ def get_catalog_service(
     ffmpeg_service = Depends(get_ffmpeg_service),
     path_locks = Depends(get_path_lock_registry),
     series_service = Depends(get_series_service),
+    library_service = Depends(get_library_service),
 ) -> CatalogService | None:
     return CatalogService(
         settings=settings,
@@ -209,6 +311,7 @@ def get_catalog_service(
         ffmpeg_service=ffmpeg_service,
         path_locks=path_locks,
         series_service=series_service,
+        library_service=library_service,
     )
 
 def get_migration_service(
@@ -216,6 +319,7 @@ def get_migration_service(
     dir_metadata_service=Depends(get_dir_metadata_service),
     settings: Settings = Depends(get_settings),
     series_service=Depends(get_series_service),
+    library_service=Depends(get_library_service),
 ) -> MigrationService | None:
     global _migration_service
     if _migration_service is None:
@@ -223,6 +327,7 @@ def get_migration_service(
             resource_handler_service=resource_handler_service,
             dir_metadata_service=dir_metadata_service,
             series_service=series_service,
+            library_service=library_service,
             progress_flush_interval=settings.tasks.progress_flush_interval,
         )
     return _migration_service
@@ -302,6 +407,7 @@ def get_video_stream_service(
 VideoStreamServiceDep = Annotated[VideoStreamService, Depends(get_video_stream_service)]
 
 async def get_context(
+    connection: HTTPConnection,
     settings: Settings = Depends(get_settings),
     resource_handler_service: ResourceHandlerService = Depends(get_resource_handler_service),
     ffmpeg_service: FFmpegService = Depends(get_ffmpeg_service),
@@ -312,21 +418,31 @@ async def get_context(
     browse_file_service: BrowseFileService = Depends(get_browse_file_service),
     batch_operation_service: BatchOperationService = Depends(get_batch_operation_service),
     catalog_service: CatalogService = Depends(get_catalog_service),
+    library_service: LibraryService = Depends(get_library_service),
     migration_service: MigrationService = Depends(get_migration_service),
     migration_batch_service: MigrationBatchService = Depends(get_migration_batch_service),
     migration_dispatcher: TaskDispatcher = Depends(get_migration_dispatcher),
     progress_bus: ProgressBus = Depends(get_progress_bus),
     progress_publisher: ProgressPublisher = Depends(get_progress_publisher),
+    account_service: AccountService = Depends(get_account_service),
+    session_store: SessionStore = Depends(get_session_store),
+    request_auth: RequestAuth = Depends(get_request_auth),
 ):
     """
     Build the GraphQL context of one request: every service, keyed by ContextEnum.
 
-    Each parameter is one service, injected by FastAPI through its ``get_*`` provider;
-    the providers decide which services are per process and which per request.
+    Each parameter but ``connection`` is one service, injected by FastAPI through its
+    ``get_*`` provider; the providers decide which services are per process and which per
+    request. ``connection`` is the HTTP request or WebSocket itself, whose Origin is checked.
 
     :return: ContextEnum key to service.
     :rtype: dict[ContextEnum, Any]
+    :raises WebSocketException: A WebSocket handshake from a page of another site.
     """
+    if connection.scope["type"] == "websocket" and not websocket_origin_allowed(
+        connection.headers.get("origin"), connection.headers.get("host", "")
+    ):
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION)
     return {
         ContextEnum.SETTINGS: settings,
         ContextEnum.RESOURCE_HANDLER_SERVICE: resource_handler_service,
@@ -338,11 +454,15 @@ async def get_context(
         ContextEnum.BROWSE_FILE_SERVICE: browse_file_service,
         ContextEnum.BATCH_OPERATION_SERVICE: batch_operation_service,
         ContextEnum.CATALOG_SERVICE: catalog_service,
+        ContextEnum.LIBRARY_SERVICE: library_service,
         ContextEnum.MIGRATION_SERVICE: migration_service,
         ContextEnum.MIGRATION_BATCH_SERVICE: migration_batch_service,
         ContextEnum.MIGRATION_DISPATCHER: migration_dispatcher,
         ContextEnum.PROGRESS_BUS: progress_bus,
         ContextEnum.PROGRESS_PUBLISHER: progress_publisher,
+        ContextEnum.ACCOUNT_SERVICE: account_service,
+        ContextEnum.SESSION_STORE: session_store,
+        ContextEnum.REQUEST_AUTH: request_auth,
     }
 
 def get_context_value(info: strawberry.Info, key: ContextEnum):

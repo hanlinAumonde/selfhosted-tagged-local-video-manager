@@ -10,8 +10,9 @@ import { MockInstance } from 'vitest';
 import { VideoPlayer } from './video-player';
 import {
   GetVideoByIdDocument,
+  MeDocument,
   RecordVideoViewDocument,
-  UpdateVideoMetadataDocument,
+  SetVideoLovedDocument,
 } from '../../core/graphql/generated/graphql';
 import { HttpClientService } from '../../services/Http-client-service/Http-client.service';
 import { PageStateService } from '../../services/Page-state-service/page-state.service';
@@ -23,6 +24,8 @@ import { VideoEditPanel } from '../../shared/components/video-edit-panel/video-e
 import { apolloAsInTheApp } from '../../../testing/apollo-testing';
 import { FakeThumbnails, fakeBlobUrls } from '../../../testing/thumbnail-fixtures';
 import { aVideoDetail } from '../../../testing/video-fixtures';
+import { anAdmin, aUser, logInAs } from '../../../testing/auth-testing';
+import { AuthUser } from '../../core/graphql/generated/graphql';
 
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));
 const loaded = (video: VideoDetail): ResultState<VideoDetail | null> => ({ loading: false, error: null, data: video });
@@ -36,7 +39,7 @@ describe('VideoPlayer', () => {
   let closed: Subject<unknown>;
   let resolved: ResultState<VideoDetail | null>;
 
-  async function openPage(state: ResultState<VideoDetail | null>) {
+  async function openPage(state: ResultState<VideoDetail | null>, user: AuthUser = anAdmin()) {
     resolved = state;
     fakeBlobUrls();
     closed = new Subject();
@@ -55,12 +58,14 @@ describe('VideoPlayer', () => {
     });
     apollo = apolloAsInTheApp();
     toast = vi.spyOn(TestBed.inject(ToastService), 'emitNewToast').mockImplementation(() => {});
+    await logInAs(user);
     harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(`/video/${state.data?.id ?? 'v1'}`);
     await settle();
   }
 
-  const openVideo = (overrides: Partial<VideoDetail> = {}) => openPage(loaded(aVideoDetail({ id: 'v1', ...overrides })));
+  const openVideo = (overrides: Partial<VideoDetail> = {}, user?: AuthUser) =>
+    openPage(loaded(aVideoDetail({ id: 'v1', ...overrides })), user);
 
   afterEach(() => {
     sessionStorage.clear();
@@ -86,21 +91,16 @@ describe('VideoPlayer', () => {
   const page = () => harness.routeNativeElement!;
   const text = () => page().textContent!.replace(/\s+/g, ' ');
   const heart = () => page().querySelector<HTMLButtonElement>('#love-icon')!;
+  const lovedCount = () => page().querySelector('#loved-count')!.textContent!.trim();
   const linkTo = (label: string) =>
     [...page().querySelectorAll<HTMLAnchorElement>('a')].find(a => a.textContent!.trim() === label)!;
 
-  function answerUpdate(video: Partial<VideoDetail> | null) {
-    apollo.expectOne(UpdateVideoMetadataDocument).flushData({
-      updateVideoMetadata: {
-        __typename: 'VideoMutationResult',
-        success: !!video,
-        video: video && {
-          __typename: 'Video', id: 'v1', name: 'Trip', author: 'bob', loved: false, introduction: '',
-          seriesName: null, seriesOrder: null, tags: [], ...video,
-        },
-      },
-    });
-    return settle();
+  /** Answers the pending setVideoLoved; returns the variables it was sent with. */
+  async function answerLoved(loved: boolean, count: number) {
+    const op = apollo.expectOne(SetVideoLovedDocument);
+    op.flushData({ setVideoLoved: { __typename: 'VideoLovedResult', id: 'v1', loved, lovedCount: count } });
+    await settle();
+    return op.operation.variables;
   }
 
   it('shows the video it was opened on', async () => {
@@ -154,7 +154,7 @@ describe('VideoPlayer', () => {
     const op = apollo.expectOne(RecordVideoViewDocument);
     expect(op.operation.variables).toEqual({ videoId: 'v1' });
     op.flushData({
-      recordVideoView: { __typename: 'VideoMutationResult', success: true, video: { __typename: 'Video', id: 'v1', viewCount: 5, lastViewTime: 1 } },
+      recordVideoView: { __typename: 'VideoMutationResult', success: true, video: { __typename: 'Video', id: 'v1', viewCount: 5 } },
     });
     await settle();
     expect(text()).toContain('Views: 5');
@@ -181,64 +181,71 @@ describe('VideoPlayer', () => {
     expect(toast).toHaveBeenCalledWith('Failed to record video view', ToastType.Error);
   });
 
-  it('loves the video and tells the other pages', async () => {
+  it('loves the video for this user, shows the new count and tells the other pages', async () => {
     /*
-      Given the page of video "v1", not loved, tagged "beach"
+      Given the page of video "v1", not loved by this user, loved by 2 users
+      Then the heart is empty with "2" next to it
       When the user clicks the heart
-      Then "v1" is saved as loved with its tag "beach" kept
-      When the backend confirms
-      Then the heart is filled and the update of "v1" is announced
+      Then "v1" is marked loved for this user
+      When the backend answers loved, now by 3 users
+      Then the heart is filled with "3" next to it and the update of "v1" is announced
     */
-    await openVideo({ loved: false, tags: withTags('beach') });
+    await openVideo({ loved: false, lovedCount: 2 });
     const announced = vi.spyOn(TestBed.inject(VideoUpdateEventService), 'emitUpdated').mockImplementation(() => {});
+    expect([heart().textContent!.trim(), lovedCount()]).toEqual(['favorite_border', '2']);
 
     heart().click();
     await settle();
-    const op = apollo.expectOne(UpdateVideoMetadataDocument);
-    expect(op.operation.variables['input']).toMatchObject({ videoId: 'v1', loved: true, tags: ['beach'] });
-    op.flushData({
-      updateVideoMetadata: {
-        __typename: 'VideoMutationResult',
-        success: true,
-        video: {
-          __typename: 'Video', id: 'v1', name: 'v1', author: '', loved: true, introduction: '',
-          seriesName: null, seriesOrder: null, tags: withTags('beach'),
-        },
-      },
-    });
-    await settle();
+    expect(await answerLoved(true, 3)).toEqual({ videoId: 'v1', loved: true });
 
-    expect(heart().textContent!.trim()).toBe('favorite');
+    expect([heart().textContent!.trim(), lovedCount()]).toEqual(['favorite', '3']);
     expect(announced).toHaveBeenCalledWith(['v1']);
+  });
+
+  it('unloves a video this user loved', async () => {
+    /*
+      Given the page of video "v1", loved by this user only
+      When the user clicks the heart and the backend answers not loved, by 0 users
+      Then "v1" was marked not loved, and the heart is empty with "0" next to it
+    */
+    await openVideo({ loved: true, lovedCount: 1 });
+
+    heart().click();
+    await settle();
+    expect(await answerLoved(false, 0)).toEqual({ videoId: 'v1', loved: false });
+
+    expect([heart().textContent!.trim(), lovedCount()]).toEqual(['favorite_border', '0']);
   });
 
   it('says when loving the video failed', async () => {
     /*
-      Given the page of video "v1", not loved
-      When the user clicks the heart and the backend refuses
-      Then an error toast says so and the heart stays empty
+      Given the page of video "v1", not loved, loved by 2 users
+      When the user clicks the heart and the request fails
+      Then an error toast says so, and the heart stays empty with "2" next to it
     */
-    await openVideo({ loved: false });
+    await openVideo({ loved: false, lovedCount: 2 });
 
     heart().click();
     await settle();
-    await answerUpdate(null);
+    apollo.expectOne(SetVideoLovedDocument).networkError(new Error('down'));
+    await settle();
 
     expect(toast).toHaveBeenCalledWith('Failed to update loved status', ToastType.Error);
-    expect(heart().textContent!.trim()).toBe('favorite_border');
+    expect([heart().textContent!.trim(), lovedCount()]).toEqual(['favorite_border', '2']);
   });
 
   it('shows the edits made in the edit panel', async () => {
     /*
-      Given the page of video "v1" named "Trip"
+      Given the page of video "v1" named "Trip", loved by this user
       When the user opens the edit panel
       Then the panel opens in full mode on "v1"
       When the panel closes having renamed it "Trip 2" and moved it to series "Epic" #1
       Then the page shows "Trip 2" and "Epic #1"
+      And the heart of the loved video stays filled: the panel does not edit loved marks
       When the user opens the panel again and dismisses it
       Then the page still shows "Trip 2"
     */
-    await openVideo({ name: 'Trip' });
+    await openVideo({ name: 'Trip', loved: true });
     const editButton = () => page().querySelector<HTMLButtonElement>('button:has(mat-icon[fonticon="build"])')!;
 
     editButton().click();
@@ -248,12 +255,13 @@ describe('VideoPlayer', () => {
 
     closed.next({
       success: true,
-      video: { id: 'v1', name: 'Trip 2', author: '', loved: false, introduction: '', seriesName: 'Epic', seriesOrder: 1, tags: [] },
+      video: { id: 'v1', name: 'Trip 2', author: '', introduction: '', seriesName: 'Epic', seriesOrder: 1, tags: [] },
     });
     closed.complete();
     await settle();
     expect(page().querySelector('h1')!.textContent).toBe('Trip 2');
     expect(text()).toContain('Epic #1');
+    expect(heart().textContent!.trim()).toBe('favorite');
 
     closed = new Subject();
     editButton().click();
@@ -326,5 +334,45 @@ describe('VideoPlayer', () => {
 
     expect(toast).toHaveBeenCalledWith('The video you are watching has been deleted.', ToastType.Warning);
     expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  it('lets an ordinary user love the video, but not edit it', async () => {
+    /*
+      Given "bob" (user) is logged in on the page of video "v1", not loved
+      Then the heart can be clicked
+      And there is no edit button
+      When "bob" clicks the heart
+      Then "v1" is marked loved for "bob"
+    */
+    await openVideo({ loved: false }, aUser());
+
+    expect(heart().disabled).toBe(false);
+    expect(page().querySelector('mat-icon[fonticon="build"]')).toBeNull();
+
+    heart().click();
+    await settle();
+    expect(await answerLoved(true, 1)).toEqual({ videoId: 'v1', loved: true });
+  });
+
+  it('checks the session when the video fails to load, and leaves for the login page if it is gone', async () => {
+    /*
+      Given "alice" is on the page of video "v1"
+      When the stream fails to load
+      Then the session is checked
+      When the backend says nobody is logged in
+      Then the app is on "/login?returnUrl=/video/v1"
+    */
+    await openVideo();
+    await showPlayer();
+
+    page().querySelector('video')!.dispatchEvent(new Event('error'));
+    await settle();
+    apollo.expectOne(MeDocument).flush({ data: { me: null } });
+    await settle();
+    await settle();
+
+    const url = TestBed.inject(Router).parseUrl(TestBed.inject(Router).url);
+    expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['login']);
+    expect(url.queryParams['returnUrl']).toBe('/video/v1');
   });
 });

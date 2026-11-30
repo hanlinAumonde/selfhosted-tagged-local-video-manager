@@ -1,7 +1,7 @@
-import time
 from dataclasses import dataclass, field
 from enum import Enum
 
+from beanie import UpdateResponse
 from bson import ObjectId
 
 from src.config import Settings
@@ -9,6 +9,7 @@ from src.features.catalog.series_model import SeriesModel
 from src.features.catalog.series_service import SeriesService
 from src.features.catalog.video_model import VideoModel
 from src.features.catalog.video_tag_model import VideoTagModel
+from src.features.library.library_service import LibraryService
 from src.errors import DatabaseOperationError, InputValidationError, VideoNotFoundError
 from src.logger import get_logger
 from src.schema.types.pydantic_types.batch_operation_type import SeriesOrderEntryInputModel
@@ -25,10 +26,8 @@ logger = get_logger("catalog_service")
 
 class VideoSortOption(str, Enum):
     """How a result page is ordered. Published over GraphQL as-is."""
-    Latest = "Latest"
     LastUpdate = "LastUpdate"
     MostViewed = "MostViewed"
-    Loved = "Loved"
     Longest = "Longest"
 
 
@@ -43,10 +42,8 @@ _DEFAULT_SORT = [("lastModifyTime", -1)]
 
 #: Sort specification per option. Anything unrecognised falls back to newest on disk.
 _SORT_BY_OPTION = {
-    VideoSortOption.Latest.value: [("lastViewTime", -1)],
     VideoSortOption.LastUpdate.value: _DEFAULT_SORT,
-    VideoSortOption.MostViewed.value: [("viewCount", -1), ("lastViewTime", -1)],
-    VideoSortOption.Loved.value: [("loved", -1), ("lastViewTime", -1)],
+    VideoSortOption.MostViewed.value: [("viewCount", -1), ("lastModifyTime", -1)],
     VideoSortOption.Longest.value: [("duration", -1)],
 }
 
@@ -64,7 +61,7 @@ class VideoSearchCriteria:
     title_keyword: str | None = None
     author: str | None = None
     tags: list[str] = field(default_factory=list)
-    sort_by: str = VideoSortOption.Latest.value
+    sort_by: str = VideoSortOption.LastUpdate.value
 
 
 @dataclass(slots=True)
@@ -100,9 +97,11 @@ class CatalogService:
         ffmpeg_service: FFmpegService,
         path_locks: PathLockRegistry,
         series_service: SeriesService,
+        library_service: LibraryService,
     ):
         self.settings = settings
         self.seriesService = series_service
+        self.libraryService = library_service
         self.tagOperationService = tag_operation_service
         self.dirMetadataService = dir_metadata_service
         self.resourceHandlerService = resource_handler_service
@@ -140,8 +139,6 @@ class CatalogService:
             query_filters["author"] = {"$regex": criteria.author, "$options": "i"}
         if criteria.tags:
             query_filters["tags"] = {"$all": criteria.tags}
-        if criteria.sort_by == VideoSortOption.Loved.value:
-            query_filters["loved"] = True
 
         sort_criteria = _SORT_BY_OPTION.get(criteria.sort_by, _DEFAULT_SORT)
         skip = (criteria.page_number - 1) * criteria.page_size
@@ -259,8 +256,8 @@ class CatalogService:
             {"$group": {"_id": "$" + db_field}},
             {"$limit": limit},
         ]
-        cursor = await VideoModel.get_pymongo_collection().aggregate(pipeline)
-        return [doc["_id"] async for doc in cursor if doc.get("_id")]
+        rows = await VideoModel.aggregate(pipeline).to_list()
+        return [row["_id"] for row in rows if row["_id"] not in (None, "")]
 
     async def _get_video_for(self, operation: str, video_id: str) -> VideoModel:
         """
@@ -384,16 +381,11 @@ class CatalogService:
             **{tag: (1, False) for tag in old_tags - new_tags},
         }
 
-        if validated_input.name is not None:
-            video.name = validated_input.name
-        if validated_input.introduction is not None:
-            video.introduction = validated_input.introduction
-        if validated_input.author is not None:
-            video.author = validated_input.author
-        if validated_input.loved is not None:
-            video.loved = validated_input.loved
-
-        video.tags = validated_input.tags
+        changes: dict = {"tags": validated_input.tags}
+        for name in ("name", "introduction", "author"):
+            value = getattr(validated_input, name)
+            if value is not None:
+                changes[name] = value
 
         # series: None = no change; clear=True = take this video out of its series;
         # otherwise (name + orders) = place it among the members the panel listed
@@ -417,10 +409,10 @@ class CatalogService:
                     change = await self.seriesService.assign(
                         validated_input.series.name, ordered_ids
                     )
-                # save() writes the whole document, so the in-memory back-reference must
-                # match what the series write just stored or it would be put back.
-                video.seriesId = change.series_id
-            await video.save()
+                changes["seriesId"] = change.series_id
+            # $set of the edited fields only: this copy was read before the awaits above,
+            # and a save() would put back a lovedCount or viewCount moved meanwhile.
+            await video.set(changes)
         except Exception as e:
             logger.exception(f"Database operation error during update video metadata: {e}")
             raise DatabaseOperationError(
@@ -542,7 +534,7 @@ class CatalogService:
 
     async def record_view(self, video_id: str) -> VideoModel:
         """
-        Increment a video's view count and stamp its last-viewed time.
+        Increment a video's global view count. Who watched it is the library's business.
 
         :param video_id: The video's ObjectId, as a string.
         :type video_id: str
@@ -552,16 +544,21 @@ class CatalogService:
         :raises DatabaseOperationError: If the write fails.
         """
         video = await self._get_video_for("record_video_view", video_id)
-        video.viewCount = (video.viewCount or 0) + 1
-        video.lastViewTime = time.time()
-
         try:
-            await video.save()
+            # Incremented in the database, not read-add-save: concurrent viewers would
+            # otherwise count once. $ifNull because older records store a null count,
+            # which $inc refuses.
+            updated = await VideoModel.find_one({"_id": video.id}).update(
+                [{"$set": {"viewCount": {"$add": [{"$ifNull": ["$viewCount", 0]}, 1]}}}],
+                response_type=UpdateResponse.NEW_DOCUMENT,
+            )
         except Exception as e:
             logger.exception(f"Database operation error during record video view: {e}")
             raise DatabaseOperationError("record_video_view", f"videoId-{video_id}")
 
-        return video
+        if updated is None:
+            raise VideoNotFoundError(str(video_id))
+        return updated
 
     async def delete_video(self, video_id: str) -> None:
         """
@@ -592,6 +589,7 @@ class CatalogService:
         try:
             await video.delete()
             await self.seriesService.detach([video_id])
+            await self.libraryService.forget([video_id])
             await self.tagOperationService.update_tag_counts(
                 update_tags={tag: (1, False) for tag in old_tags}
             )
@@ -632,5 +630,7 @@ class CatalogService:
         fs_path = AbsolutePath.from_existing_path(
             path=video.path, category=video.category, handler=handler
         ).FS_format_path()
-        video.duration = await self.ffmpegService.get_video_duration(handler, fs_path)
-        await video.save()
+        duration = await self.ffmpegService.get_video_duration(handler, fs_path)
+        # $set alone: the probe is slow, and a save() of this copy would put back any
+        # counter moved while it ran.
+        await video.set({"duration": duration})

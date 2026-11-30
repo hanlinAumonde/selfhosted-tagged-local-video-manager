@@ -1,6 +1,9 @@
 from beanie import init_beanie
 from pymongo import AsyncMongoClient
 from src.features.catalog.video_model import VideoModel
+from src.features.accounts.user_model import UserModel
+from src.features.library.user_loved_model import UserLovedModel
+from src.features.library.view_history_model import ViewHistoryModel
 from src.features.catalog.series_model import SeriesModel
 from src.features.catalog.video_tag_model import VideoTagModel
 from src.features.browsing.dir_metadata_model import DirMetadataModel
@@ -38,7 +41,10 @@ async def setup_mongo(mongo_config: MongoConfig):
             DirMetadataModel, 
             MigrationTaskModel, 
             MigrationBatchModel, 
-            SeriesModel
+            SeriesModel,
+            UserModel,
+            UserLovedModel,
+            ViewHistoryModel,
         ]
     )
     logger.info("MongoDB setup complete")

@@ -7,6 +7,7 @@ from src.errors import InputValidationError
 from src.features.browsing.browse_file_service import BrowseEntry, DirectoryEntry, VideoEntry
 from src.features.catalog.catalog_service import CatalogService
 from src.features.catalog.series_service import SeriesPlacement, SeriesService
+from src.features.catalog.video_model import VideoModel
 from src.features.migration.migration_batch import MigrationBatchService
 from src.platform.storage.absolute_path import AbsolutePath
 from src.platform.storage.resource_handler_service import ResourceHandlerService
@@ -109,9 +110,8 @@ async def to_browse_nodes(entries: list[BrowseEntry], info: strawberry.Info) -> 
     :type info: strawberry.Info
     :rtype: list[FileBrowseNode]
     """
-    positions = await series_positions(
-        info, [e.document for e in entries if isinstance(e, VideoEntry)]
-    )
+    documents = [e.document for e in entries if isinstance(e, VideoEntry)]
+    positions = await series_positions(info, documents)
     return [await to_browse_node(entry, positions) for entry in entries]
 
 
@@ -143,11 +143,10 @@ async def to_browse_node(
                 size=entry.size,
             )
         )
-
+    
     return FileBrowseNode(
-        node=await Video.from_mongoDB(
+        node=Video.from_mongoDB(
             entry.document,
-            getTagsCount=False,
             isLocked=entry.is_locked,
             # Empty means "in the directory that was asked about", which is every row of
             # an ordinary listing — published as null rather than as an empty string.
@@ -156,7 +155,7 @@ async def to_browse_node(
         )
     )
 
-async def to_video(video_model, info: strawberry.Info) -> Video:
+async def to_video(video_model: VideoModel, info: strawberry.Info) -> Video:
     """
     Present one video document, with its series placement.
 
@@ -168,4 +167,7 @@ async def to_video(video_model, info: strawberry.Info) -> Video:
     """
     seriesService: SeriesService = get_context_value(info, ContextEnum.SERIES_SERVICE)
     positions = await seriesService.positions_of([video_model])
-    return await Video.from_mongoDB(video_model, series=positions.get(str(video_model.id)))
+    return Video.from_mongoDB(
+        video_model,
+        series=positions.get(str(video_model.id)),
+    )

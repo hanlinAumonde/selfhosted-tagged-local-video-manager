@@ -361,4 +361,25 @@ describe('GqlService', () => {
       expect(byDirectory.directoryDeletion).toBe(DirectoryDeletionStrategy.DeleteFolder);
     });
   });
+
+  describe('auth errors', () => {
+    it('leaves auth failures to the auth error link rather than toasting them again', async () => {
+      /*
+        Given a query fails with code UNAUTHENTICATED, another with FORBIDDEN, another with AUTH_UNAVAILABLE
+        Then each result reports its error
+        And GqlService shows no toast of its own for any of them
+      */
+      const results = [];
+      for (const code of ['UNAUTHENTICATED', 'FORBIDDEN', 'AUTH_UNAVAILABLE']) {
+        const tasks = record(service.getMigrationTasksQuery({ page: 1, pageSize: 10 }));
+        await tick();
+        apollo.expectOne(GetMigrationTasksDocument).flush({ data: null, errors: [{ message: code, extensions: { code } }] });
+        await tick();
+        results.push(tasks.results.at(-1));
+      }
+
+      expect(results.map(r => r?.error)).toEqual(['UNAUTHENTICATED', 'FORBIDDEN', 'AUTH_UNAVAILABLE']);
+      expect(toast).not.toHaveBeenCalled();
+    });
+  });
 });

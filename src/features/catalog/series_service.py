@@ -58,7 +58,7 @@ class SeriesService:
         if keyword:
             query["name"] = {"$regex": re.escape(keyword), "$options": "i"}
 
-        names = sorted(await SeriesModel.get_pymongo_collection().distinct("name", query))
+        names = sorted(await SeriesModel.distinct("name", query))
         if not keyword:
             return names[:limit]
 
@@ -159,15 +159,13 @@ class SeriesService:
             target = SeriesModel(name=target_series_name, videoIds=new_ids)
             await target.insert()
         elif changed:
-            await SeriesModel.get_pymongo_collection().update_one(
-                {"_id": target.id}, {"$set": {"videoIds": new_ids}}
-            )
+            await target.set({"videoIds": new_ids})
 
         joining = [v.id for v in selected if v.seriesId != target.id]
         if joining:
             await self._pull(joining, keep=target.id)
-            await VideoModel.get_pymongo_collection().update_many(
-                {"_id": {"$in": joining}}, {"$set": {"seriesId": target.id}}
+            await VideoModel.find({"_id": {"$in": joining}}).update(
+                {"$set": {"seriesId": target.id}}
             )
             changed = True
 
@@ -188,8 +186,8 @@ class SeriesService:
 
         referencing = [v.id for v in selected if v.seriesId is not None]
         if referencing:
-            await VideoModel.get_pymongo_collection().update_many(
-                {"_id": {"$in": referencing}}, {"$set": {"seriesId": None}}
+            await VideoModel.find({"_id": {"$in": referencing}}).update(
+                {"$set": {"seriesId": None}}
             )
         return SeriesChange(None, pulled or bool(referencing))
 
@@ -235,14 +233,13 @@ class SeriesService:
         if keep is not None:
             scope["_id"] = {"$ne": keep}
 
-        collection = SeriesModel.get_pymongo_collection()
-        affected = await collection.distinct("_id", scope)
-        if not affected:
+        affected = await SeriesModel.distinct("_id", scope)
+        if len(affected) == 0:
             return False
-        await collection.update_many(
-            {"_id": {"$in": affected}}, {"$pull": {"videoIds": {"$in": video_ids}}}
+        await SeriesModel.find({"_id": {"$in": affected}}).update(
+            {"$pull": {"videoIds": {"$in": video_ids}}}
         )
-        await collection.delete_many({"_id": {"$in": affected}, "videoIds": {"$size": 0}})
+        await SeriesModel.find({"_id": {"$in": affected}, "videoIds": {"$size": 0}}).delete()
         return True
 
     @staticmethod

@@ -1,0 +1,5 @@
+{
+  "/graphql": { "target": "http://localhost:12000", "ws": true },
+  "/video/stream": { "target": "http://localhost:12000" },
+  "/video/thumbnail": { "target": "http://localhost:12000" }
+}

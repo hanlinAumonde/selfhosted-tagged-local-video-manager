@@ -17,6 +17,7 @@ import {
     MigrationPreflightMutation,
     MigrationProgressSubscription,
     RecordVideoViewMutation,
+    SetVideoLovedMutation,
     SearchVideosQuery,
     UpdateVideoMetadataMutation
 } from "../../core/graphql/generated/graphql";
@@ -37,6 +38,8 @@ export type SearchedVideo = SearchVideosQuery['SearchVideos']['videos'][0];
 export type VideoMutationDetail = UpdateVideoMetadataMutation['updateVideoMetadata'];
 
 export type VideoRecordViewDetail = RecordVideoViewMutation['recordVideoView'];
+
+export type VideoLovedDetail = SetVideoLovedMutation['setVideoLoved'];
 
 export type BrowseDirectoryDetail = BrowseDirectoryQuery['browseDirectory'];
 export type FileBrowseNode = BrowseDirectoryQuery['browseDirectory'][0];

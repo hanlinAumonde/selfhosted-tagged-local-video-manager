@@ -38,6 +38,24 @@ redis:
   socket_timeout: 1.0
   key_prefix: video-app
 
+# Login sessions, kept in the Redis above. No account lives here: the first admin is
+# created by `python -m src.scripts.accounts ensure-admin` (the init-admin compose service).
+auth:
+  cookie_name: video_app_session
+  # Browsers drop Secure cookies over plain HTTP; set true only behind HTTPS.
+  cookie_secure: $AUTH_COOKIE_SECURE|false
+  # Seconds a session may sit idle: without remember-me (12h) and with it (15d).
+  session_ttl: 43200
+  remember_me_ttl: 1296000
+  # Resolution of the sliding expiry: a session's TTL is pushed back at most this often.
+  renew_interval: 3600
+  # A remember-me cookie is never re-sent, so it outlives its session; the session decides.
+  remember_cookie_max_age: 31536000
+
+library:
+  # Rows of view history kept per user; the oldest are dropped beyond this.
+  view_history_limit: 1000
+
 cache_config:
   # Seconds an entry lives, per purpose; each caller passes its own value on write.
   ttl:
@@ -77,6 +95,11 @@ validation:
   series_name_max_length: 100
   migration_batch_max_size: 500
   migration_page_size_max: 100
+  # Accounts: a username is trimmed, then must fit these lengths with no whitespace.
+  username_min_length: 3
+  username_max_length: 32
+  password_min_length: 8
+  password_max_length: 128
 
 # Background tasks (run by the worker processes, see src/workers/worker_migration.py)
 tasks:

@@ -3,7 +3,7 @@ import strawberry
 
 from src.features.catalog.series_service import SeriesPlacement
 from src.features.catalog.video_model import VideoModel
-from src.features.catalog.video_tag_model import VideoTagModel
+from src.schema.loaders import is_loved_by_requester
 from src.schema.types.pydantic_types.batch_operation_type import SeriesOrderEntryInputModel
 from src.schema.types.pydantic_types.video_type import (
     SeriesFieldInputModel,
@@ -20,12 +20,12 @@ class Video:
     id: strawberry.ID
     isDir: bool
     viewCount: int
-    lastViewTime: float
     lastModifyTime: float
     name: str
     introduction: str
     author: str
-    loved: bool
+    # How many users loved it; whether the requesting user did is the ``loved`` field.
+    lovedCount: int
     size: float
     tags: list[VideoTag]
     duration: float
@@ -45,11 +45,20 @@ class Video:
     # which may come from any depth below it.
     relativePath: Optional[str] = None
 
+    @strawberry.field
+    async def loved(self, info: strawberry.Info) -> bool:
+        """
+        Whether the requesting user loved it. Resolved only when a query asks for it, and
+        batched across the response: only the player shows it.
+        """
+        if self.isDir:
+            return False
+        return await is_loved_by_requester(info, str(self.id))
+
     @classmethod
-    async def from_mongoDB(
+    def from_mongoDB(
         cls,
         videoModel: VideoModel,
-        getTagsCount: bool = False,
         isLocked: bool = False,
         relativePath: Optional[str] = None,
         series: Optional[SeriesPlacement] = None,
@@ -59,8 +68,6 @@ class Video:
 
         :param videoModel: The source document.
         :type videoModel: VideoModel
-        :param getTagsCount: Whether to look up reference counts for the video's tags.
-        :type getTagsCount: bool
         :param isLocked: Whether a migration task currently holds this file. Passed in
             rather than queried here, so a list of videos costs one lookup instead of N —
             see ``find_locked_paths``.
@@ -75,29 +82,18 @@ class Video:
         :return: The GraphQL representation.
         :rtype: Video
         """
-        tag_names = videoModel.tags or []
-
-        if tag_names and getTagsCount:
-            tag_models = await VideoTagModel.find({"name": {"$in": tag_names}}).to_list()
-            tag_dict = {tag.name: tag.tag_count for tag in tag_models}
-        else:
-            tag_dict = {}
-
         return cls(
             id=str(videoModel.id),
             isDir=videoModel.isDir,
             viewCount=videoModel.viewCount or 0,
-            lastViewTime=videoModel.lastViewTime or 0.0,
             lastModifyTime=videoModel.lastModifyTime,
             name=videoModel.name,
             introduction=videoModel.introduction or "",
             author=videoModel.author or "Unknown",
-            loved=videoModel.loved or False,
+            lovedCount=videoModel.lovedCount,
             size=int(videoModel.size),
-            tags=[
-                VideoTag(name=tag_name, count=tag_dict.get(tag_name, 0))
-                for tag_name in tag_names
-            ],
+            # A video's tags carry no count: how many videos use a tag is getTopTags' answer.
+            tags=[VideoTag(name=tag_name, count=0) for tag_name in videoModel.tags or []],
             thumbnail=videoModel.thumbnail,
             duration=videoModel.duration or 0.0,
             seriesName=series.series_name if series else None,
@@ -130,12 +126,11 @@ class Video:
             id=id,
             isDir=isDir,
             viewCount=0,
-            lastViewTime=0.0,
             lastModifyTime=lastModifyTime,
             name=name,
             introduction="",
             author="Unknown",
-            loved=False,
+            lovedCount=0,
             size=size,
             tags=[],
             thumbnail=None,
@@ -143,6 +138,13 @@ class Video:
             seriesName=None,
             seriesOrder=None,
         )
+
+
+@strawberry.type
+class VideoLovedResult:
+    id: strawberry.ID
+    loved: bool
+    lovedCount: int
 
 
 @strawberry.experimental.pydantic.input(model=SeriesOrderEntryInputModel)
@@ -165,5 +167,4 @@ class UpdateVideoMetadataInput:
     introduction: strawberry.auto
     author: strawberry.auto
     tags: strawberry.auto
-    loved: strawberry.auto
     series: Optional[SeriesFieldInput] = None

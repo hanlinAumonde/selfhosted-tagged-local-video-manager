@@ -55,11 +55,11 @@ query GetVideoById($videoId: ID!) {
     name
     isDir
     viewCount
-    lastViewTime
     lastModifyTime
     introduction
     author
     loved
+    lovedCount
     size
     duration
     seriesName
@@ -81,6 +81,7 @@ query SearchVideos($input: VideoSearchInput!) {
       name
       author
       loved
+      lovedCount
       duration
       tags { name count }
     }
@@ -106,7 +107,16 @@ query GetSuggestions($input: SuggestionInput!) {
 BROWSE_DIRECTORY = """
 query BrowseDirectory($input: RelativePathInput!) {
   browseDirectory(input: $input) {
-    node { id name isDir size lastModifyTime }
+    node { id name isDir size lastModifyTime loved }
+  }
+}
+"""
+
+# What the file browser asks for: no loved mark, which only the player shows.
+BROWSE_DIRECTORY_WITHOUT_LOVED = """
+query BrowseDirectory($input: RelativePathInput!) {
+  browseDirectory(input: $input) {
+    node { id name isDir }
   }
 }
 """
@@ -143,6 +153,7 @@ query GetSeriesVideos($name: String!) {
   getSeriesVideos(name: $name) {
     id
     name
+    loved
     seriesName
     seriesOrder
   }
@@ -177,8 +188,15 @@ RECORD_VIDEO_VIEW = """
 mutation RecordVideoView($videoId: ID!) {
   recordVideoView(videoId: $videoId) {
     success
-    video { id viewCount lastViewTime }
+    video { id viewCount }
   }
+}
+"""
+
+
+SET_VIDEO_LOVED = """
+mutation SetVideoLoved($videoId: ID!, $loved: Boolean!) {
+  setVideoLoved(videoId: $videoId, loved: $loved) { id loved lovedCount }
 }
 """
 
@@ -237,7 +255,7 @@ def make_search_input(**overrides: Any) -> dict:
         "titleKeyword": {"keyWord": None},
         "author": {"keyWord": None},
         "tags": [],
-        "sortBy": "Latest",
+        "sortBy": "LastUpdate",
         "fromPage": "SearchPage",
         "currentPageNumber": 1,
     }
@@ -471,3 +489,62 @@ def make_batch_input(
         "author": author,
         "directoryDeletion": directory_deletion,
     }
+
+
+# -----------------------------------------------------------------------
+# ------------------------- Account documents ---------------------------
+# -----------------------------------------------------------------------
+
+ME = """
+query Me {
+  me { id username role }
+}
+"""
+
+
+LOGIN = """
+mutation Login($username: String!, $password: String!, $rememberMe: Boolean!) {
+  login(username: $username, password: $password, rememberMe: $rememberMe) { id username role }
+}
+"""
+
+
+LOGOUT = """
+mutation Logout {
+  logout
+}
+"""
+
+
+CHANGE_PASSWORD = """
+mutation ChangePassword($currentPassword: String!, $newPassword: String!) {
+  changePassword(currentPassword: $currentPassword, newPassword: $newPassword)
+}
+"""
+
+
+CHANGE_USERNAME = """
+mutation ChangeUsername($username: String!) {
+  changeUsername(username: $username) { id username role }
+}
+"""
+
+
+MY_LOVED_VIDEOS = """
+query MyLovedVideos($input: LibraryPageInput!) {
+  myLovedVideos(input: $input) {
+    pagination { size totalCount currentPageNumber }
+    videos { id name loved lovedCount isLocked seriesName seriesOrder }
+  }
+}
+"""
+
+
+MY_VIEW_HISTORY = """
+query MyViewHistory($input: LibraryPageInput!) {
+  myViewHistory(input: $input) {
+    pagination { size totalCount currentPageNumber }
+    videos { id name loved lovedCount isLocked }
+  }
+}
+"""

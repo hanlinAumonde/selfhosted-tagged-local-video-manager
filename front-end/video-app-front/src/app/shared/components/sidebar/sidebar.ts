@@ -1,15 +1,17 @@
-import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { PageStateService } from '../../../services/Page-state-service/page-state.service';
 import { environment } from '../../../../environments/environment';
+import { AuthService } from '../../../services/auth-service/auth.service';
 
 interface NavItem {
   path: string;
   label: string;
   icon: string;
+  adminOnly?: boolean;
 }
 
 @Component({
@@ -20,10 +22,11 @@ interface NavItem {
 })
 export class Sidebar {
   private stateService = inject(PageStateService);
+  private auth = inject(AuthService);
 
   isExpanded = signal(false);
 
-  navItems: NavItem[] = [
+  private allNavItems: NavItem[] = [
     {
       path: '/home',
       label: 'HomePage',
@@ -38,13 +41,18 @@ export class Sidebar {
       path: '/file-browser',
       label: 'File Browser',
       icon: 'folder',
+      adminOnly: true,
     },
     {
       path: '/management',
       label: 'Management',
       icon: 'settings',
+      adminOnly: true,
     },
   ];
+
+  // The pages refuse anyone else too (authGuard); hiding the links just spares the detour.
+  navItems = computed(() => this.allNavItems.filter(item => !item.adminOnly || this.auth.isAdmin()));
 
   onNavItemClick() {
     this.stateService.clearAllTabStates();

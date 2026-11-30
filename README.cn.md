@@ -33,8 +33,6 @@ features/              catalog · browsing · playback · migration
 platform/              storage · media · redis · jobs（可复用内核，不认识任何 feature）
 ```
 
-**这个方向是被钉死的，不只是写在文档里。** `tests/unit/test_architecture.py` 扫描每个模块的 import，只要 feature 引入了 strawberry 或 GraphQL 类型、resolver 引入了文档模型、或 `platform/` 引入了 feature，构建就会失败。另有两条把 Redis 收在一处：只有 `platform/redis/` 能 import `redis`，只有 `src/workers/` 能 import `taskiq_redis`。反向依赖在 code review 和绿色测试里都是隐形的——它只会在很久之后，以「这个服务没法复用」和「测个目录遍历还得建 GraphQL schema」的形式暴露。
-
 <!-- TODO: 架构图 -->
 
 ## 技术栈
@@ -190,8 +188,12 @@ REDIS_URL=redis://localhost:6379/0
 
 ```bash
 uv sync
+# 新数据库只需执行一次：创建第一个管理员（交互输入两次密码）
+uv run -m src.scripts.accounts ensure-admin
 uv run main.py
 ```
+
+所有页面和接口都需要登录。应用本身不会创建任何账户：没有执行 `ensure-admin` 时应用照常启动，但没有人能登录。
 
 后端服务启动于 `http://localhost:12000`。需要 Redis（`REDIS_URL`）：缓存、任务队列和任务进度都在里面。
 
@@ -271,6 +273,8 @@ Docker Compose 编排了 Angular 前端（Nginx）、FastAPI 后端、迁移 wor
 
 ### 3. 启动
 
+首次启动前在 `.env` 中设置 `ADMIN_PASSWORD`（8–128 个字符；可选 `ADMIN_USERNAME`，缺省为 `AppAdmin`）。一次性服务 `init-admin` 会在 backend 启动前，在空库上创建这个管理员；之后每次启动它发现已有管理员就直接退出，不再读取密码，所以首次启动成功后可以把 `ADMIN_PASSWORD` 从 `.env` 删掉。
+
 ```bash
 docker-compose up -d
 ```
@@ -305,6 +309,12 @@ docker-compose watch
 
 # 停止并移除服务（bind mount 的数据保留）
 docker-compose down
+
+# 忘记密码：设置新密码（交互输入两次），并结束该用户的全部会话
+docker-compose exec backend python -m src.scripts.accounts reset-password --username AppAdmin
+
+# 新增账户（角色 user 或 admin）
+docker-compose exec backend python -m src.scripts.accounts create-user --username alice --role user
 
 # 清理构建产生的中间层镜像
 docker image prune -f

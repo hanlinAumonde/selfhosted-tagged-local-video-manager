@@ -11,7 +11,6 @@ export const UPDATE_VIDEO_METADATA = gql`
           name
         }
         author
-        loved
         introduction
         seriesName
         seriesOrder
@@ -27,8 +26,17 @@ export const RECORD_VIDEO_VIEW = gql`
       video {
         id
         viewCount
-        lastViewTime
       }
+    }
+  }
+`;
+
+export const SET_VIDEO_LOVED = gql`
+  mutation SetVideoLoved($videoId: ID!, $loved: Boolean!) {
+    setVideoLoved(videoId: $videoId, loved: $loved) {
+      id
+      loved
+      lovedCount
     }
   }
 `;

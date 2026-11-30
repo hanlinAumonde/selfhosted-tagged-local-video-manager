@@ -7,11 +7,13 @@ import { Toast, ToastType } from '../../shared/models/toast.model';
 })
 export class ToastService {
   private counter = 0;
+  private errorMutes = 0;
 
   private _toasts = signal<Toast[]>([]);
   toasts = this._toasts.asReadonly();
 
   emitNewToast(message: string, type: ToastType) {
+    if (type === ToastType.Error && this.errorMutes > 0) return;
     const id = ++this.counter;
 
     const updateFn = this._toasts.update;
@@ -31,6 +33,19 @@ export class ToastService {
 
     // close automatically after a delay
     setTimeout(() => this.dismiss(id), environment.ERROR_TOAST_SETTINGS.AUTO_DISMISS_MS);
+  }
+
+  /*
+    While the app leaves for the login page, every request failing for want of a session
+    would report it; muting here spares each component its own check.
+  */
+  async muteErrorsUntil(done: Promise<unknown>): Promise<void> {
+    this.errorMutes++;
+    try {
+      await done;
+    } finally {
+      this.errorMutes--;
+    }
   }
 
   dismiss(id: number) {

@@ -14,7 +14,7 @@ SEARCH_VIDEOS = """
 query SearchVideos($input: VideoSearchInput!) {
   SearchVideos(input: $input) {
     pagination { size totalCount currentPageNumber }
-    videos { id name author loved duration tags { name count } seriesName seriesOrder }
+    videos { id name author loved lovedCount duration tags { name count } seriesName seriesOrder }
   }
 }
 """
@@ -22,8 +22,8 @@ query SearchVideos($input: VideoSearchInput!) {
 GET_VIDEO_BY_ID = """
 query GetVideoById($videoId: ID!) {
   getVideoById(videoId: $videoId) {
-    id name author loved introduction tags { name count }
-    viewCount lastViewTime duration seriesName seriesOrder isLocked
+    id name author loved lovedCount introduction tags { name count }
+    viewCount duration seriesName seriesOrder isLocked
   }
 }
 """
@@ -41,9 +41,29 @@ RECORD_VIDEO_VIEW = """
 mutation RecordVideoView($videoId: ID!) {
   recordVideoView(videoId: $videoId) {
     success
-    video { id viewCount lastViewTime }
+    video { id viewCount }
   }
 }
+"""
+
+SET_VIDEO_LOVED = """
+mutation SetVideoLoved($videoId: ID!, $loved: Boolean!) {
+  setVideoLoved(videoId: $videoId, loved: $loved) { id loved lovedCount }
+}
+"""
+
+_LIBRARY_PAGE_FIELDS = "pagination { totalCount currentPageNumber } videos { name loved }"
+
+MY_LOVED_VIDEOS = f"""
+query MyLovedVideos($input: LibraryPageInput!) {{
+  myLovedVideos(input: $input) {{ {_LIBRARY_PAGE_FIELDS} }}
+}}
+"""
+
+MY_VIEW_HISTORY = f"""
+query MyViewHistory($input: LibraryPageInput!) {{
+  myViewHistory(input: $input) {{ {_LIBRARY_PAGE_FIELDS} }}
+}}
 """
 
 DELETE_VIDEO = """
@@ -174,5 +194,30 @@ query SearchInDirectory($input: SearchInDirectoryInput!) {
   searchInDirectory(input: $input) {
     node { id name isDir relativePath }
   }
+}
+"""
+
+
+# -----------------------------------------------------------------------
+# Accounts
+# -----------------------------------------------------------------------
+
+ME = """
+query Me { me { id username role } }
+"""
+
+LOGIN = """
+mutation Login($username: String!, $password: String!, $rememberMe: Boolean!) {
+  login(username: $username, password: $password, rememberMe: $rememberMe) { id username role }
+}
+"""
+
+LOGOUT = """
+mutation Logout { logout }
+"""
+
+CHANGE_PASSWORD = """
+mutation ChangePassword($currentPassword: String!, $newPassword: String!) {
+  changePassword(currentPassword: $currentPassword, newPassword: $newPassword)
 }
 """

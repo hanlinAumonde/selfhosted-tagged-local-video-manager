@@ -66,7 +66,6 @@ export class VideoEditPanel {
   protected model = signal({
     name: this.data.video?.name ?? '',
     author: this.data.video?.author ?? '',
-    loved: this.data.video?.loved ?? false,
     introduction: this.data.video?.introduction ?? '',
     tags: this.data.mode === 'full'
       ? (this.data.video?.tags.map(tag => tag.name) ?? [])
@@ -182,10 +181,6 @@ export class VideoEditPanel {
     this.loadSeriesMembers(name);
   }
 
-  protected toggleLoved() {
-    this.model.update(current => ({ ...current, loved: !current.loved }));
-  }
-
   protected selectAuthorSuggestion(author: string) {
     this.model.update(current => ({ ...current, author }));
   }
@@ -289,7 +284,6 @@ export class VideoEditPanel {
       const result = await firstValueFrom(
         this.gqlService.updateVideoMetadataMutation(
           this.video()!.id,
-          draft.loved,
           draft.tags,
           draft.name,
           draft.introduction,

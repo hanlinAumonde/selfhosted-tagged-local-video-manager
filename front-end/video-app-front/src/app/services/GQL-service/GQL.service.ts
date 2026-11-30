@@ -1,11 +1,14 @@
 import { inject, Injectable } from '@angular/core';
 import {
+  MyLovedVideosGQL,
+  MyViewHistoryGQL,
   GetSuggestionsGQL,
   GetTopTagsAsSuggestionGQL,
   GetTopTagsGQL,
   GetVideoByIdGQL,
   SearchVideosGQL,
   RecordVideoViewGQL,
+  SetVideoLovedGQL,
   QueryGetSuggestionsArgs,
   SearchField,
   UpdateVideoMetadataGQL,
@@ -75,13 +78,16 @@ import {
   SearchVideosDetail,
   SeriesVideosDetail,
   VideoDetail,
+  VideoLovedDetail,
   VideoMutationDetail,
   VideoRecordViewDetail
 } from '../../shared/models/GQL-result.model';
+import { LibraryListKind } from '../../shared/models/search.model';
 import { Apollo } from 'apollo-angular';
 import { ValidationService } from '../validation-service/validation.service';
 import { ToastService } from '../toast-service/toast.service';
 import { ToastType } from '../../shared/models/toast.model';
+import { authErrorCode } from '../../core/graphql/auth-error-link';
 
 @Injectable({
   providedIn: 'root',
@@ -92,7 +98,10 @@ export class GqlService {
   private getTopTagsGQL = inject(GetTopTagsGQL)
   private getVideoByIdGQL = inject(GetVideoByIdGQL)
   private searchVideosGQL = inject(SearchVideosGQL)
+  private myLovedVideosGQL = inject(MyLovedVideosGQL)
+  private myViewHistoryGQL = inject(MyViewHistoryGQL)
   private recordVideoViewGQL = inject(RecordVideoViewGQL)
+  private setVideoLovedGQL = inject(SetVideoLovedGQL)
   private updateVideoMetadataGQL = inject(UpdateVideoMetadataGQL)
   private browseDirectoryGQL = inject(BrowseDirectoryGQL)
   private searchInDirectoryGQL = inject(SearchInDirectoryGQL)
@@ -135,25 +144,25 @@ export class GqlService {
     isWatchQuery: boolean = true,
   ): Observable<ResultState<TResult>> {
     return gqlObservable.pipe(
+        tap(result => {
+          // The auth error link has already dealt with these: a redirect or its own toast.
+          if (result.error && !authErrorCode(result.error)) this.reportError(result.error.message);
+        }),
         map(result => ({
           loading: isWatchQuery? (result.loading ?? true) : false,
           error: result.error?.message ?? null,
           data: result.data ? dataExtractor(result.data) : null
         })),
         catchError((error) => {
-          return of<ResultState<TResult>>({
-            loading: false,
-            error: error.message ?? 'An unknown error occurred',
-            data: null
-          });
+          const message = error.message ?? 'An unknown error occurred';
+          this.reportError(message);
+          return of<ResultState<TResult>>({ loading: false, error: message, data: null });
         }),
-        tap(result => {
-          if(result.error){
-            this.toastService.emitNewToast(`Failed GraphQL request: ${result.error}`, ToastType.Error);
-          }
-        })
-        
       )
+  }
+
+  private reportError(message: string) {
+    this.toastService.emitNewToast(`Failed GraphQL request: ${message}`, ToastType.Error);
   }
 
   // ----------------------------Query----------------------------
@@ -228,6 +237,18 @@ export class GqlService {
         videos: this.filterUndefinedResult(data.SearchVideos?.videos ?? [])
       } as SearchVideosDetail)
     )
+  }
+
+  /** One page of the current user's loved videos or watch history, in a search result's shape. */
+  myLibraryQuery(list: LibraryListKind, page: number): Observable<ResultState<SearchVideosDetail>> {
+    const variables = { input: { page } };
+    const toDetail = (result: DeepPartial<SearchVideosDetail> | undefined) => ({
+      pagination: result?.pagination ?? { size: 0, currentPageNumber: 0, totalCount: 0 },
+      videos: this.filterUndefinedResult(result?.videos ?? []),
+    } as SearchVideosDetail);
+    return list === 'loved'
+      ? this.toResultStateObservable(this.myLovedVideosGQL.watch({ variables }).valueChanges, data => toDetail(data.myLovedVideos))
+      : this.toResultStateObservable(this.myViewHistoryGQL.watch({ variables }).valueChanges, data => toDetail(data.myViewHistory));
   }
 
   getVideoByIdQuery(videoId: string): Observable<ResultState<VideoDetail | null>> {
@@ -320,6 +341,14 @@ export class GqlService {
     )
   }
 
+  setVideoLovedMutation(videoId: string, loved: boolean): Observable<ResultState<VideoLovedDetail>> {
+    return this.toResultStateObservable(
+      this.setVideoLovedGQL.mutate({ variables: { videoId, loved } }),
+      (data) => (data.setVideoLoved ?? null) as VideoLovedDetail | null,
+      false
+    )
+  }
+
   deleteVideoMutation(videoId: string): Observable<ResultState<DeleteVideoDetail>> {
     return this.toResultStateObservable(
       this.deleteVideoGQL.mutate({ variables: { videoId } }),
@@ -345,7 +374,7 @@ export class GqlService {
     )
   }
 
-  updateVideoMetadataMutation(videoID: string,loved: boolean = false,tags?: string[],
+  updateVideoMetadataMutation(videoID: string,tags?: string[],
                               title?: string,description?: string,author?: string,
                               series?: SeriesFieldInput): Observable<ResultState<VideoMutationDetail>>{
     return this.toResultStateObservable(this.updateVideoMetadataGQL.mutate({
@@ -356,7 +385,6 @@ export class GqlService {
               introduction: description,
               tags: tags ?? [],
               author: author,
-              loved: loved,
               series: series,
             }
           }

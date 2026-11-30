@@ -1,3 +1,5 @@
 /node_modules
 /test-results
 /playwright-report
+# Session cookies global-setup.ts writes on each run.
+/.auth

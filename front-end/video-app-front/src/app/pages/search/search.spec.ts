@@ -29,7 +29,9 @@ describe('Search', () => {
   let dialog: { open: ReturnType<typeof vi.fn> };
   let closed: Subject<unknown>;
 
-  async function openSearch(options: { page?: number; state?: SearchPageParam; handedOver?: SearchPageParam } = {}) {
+  async function openSearch(
+    options: { page?: number; state?: SearchPageParam; handedOver?: SearchPageParam; keptByThisTab?: SearchPageParam } = {},
+  ) {
     fakeBlobUrls();
     closed = new Subject();
     dialog = { open: vi.fn(() => ({ afterClosed: () => closed })) };
@@ -43,6 +45,7 @@ describe('Search', () => {
     });
     apollo = apolloAsInTheApp();
     if (options.handedOver) TestBed.inject(PageStateService).setState('/search', options.handedOver, true);
+    if (options.keptByThisTab) TestBed.inject(PageStateService).setState('/search_refresh_key', options.keptByThisTab, false);
     harness = await RouterTestingHarness.create();
     await TestBed.inject(Router).navigate(['/search'], {
       queryParams: options.page ? { currentPageNumber: options.page } : {},
@@ -124,7 +127,7 @@ describe('Search', () => {
     /*
       Given the search page is opened
       When the user types title "cat" and creator "bob" and clicks search
-      Then page 1 is opened and videos titled "cat" by "bob" are searched, latest viewed first
+      Then page 1 is opened and videos titled "cat" by "bob" are searched, last updated first
       When 25 videos match, 10 per page, and the first page holds "a" and "b"
       Then "a" and "b" are shown with 3 pages to pick from
     */
@@ -142,7 +145,7 @@ describe('Search', () => {
       titleKeyword: { keyWord: 'cat' },
       author: { keyWord: 'bob' },
       currentPageNumber: 1,
-      sortBy: VideoSortOption.Latest,
+      sortBy: VideoSortOption.LastUpdate,
       fromPage: SearchFrom.SearchPage,
       tags: [],
     });
@@ -229,13 +232,25 @@ describe('Search', () => {
     expect(await answer([])).toMatchObject({ tags: ['cats', 'dogs'], currentPageNumber: 1 });
   });
 
-  it('sorts the results, back to the first page when the sort can change how many match', async () => {
+  it('offers only the global sorts', async () => {
+    /*
+      Given the search page is opened
+      Then the sort options are "Last Updated", "Most Viewed" and "Longest", "Last Updated" chosen
+    */
+    await openSearch();
+    const select = page().querySelector('select')!;
+
+    expect([...select.options].map(o => o.textContent!.trim())).toEqual(['Last Updated', 'Most Viewed', 'Longest']);
+    expect(select.value).toBe(VideoSortOption.LastUpdate);
+  });
+
+  it('sorts the results on the page on screen, since a sort never changes how many match', async () => {
     /*
       Given a search showing page 2
       When the user sorts by most viewed
       Then most viewed is searched, still on page 2
-      When the user sorts by loved
-      Then loved is searched from page 1
+      When the user sorts by longest
+      Then longest is searched, still on page 2
     */
     await openSearch({ page: 2, state: { title: 'cat' } });
     await answer([aSearchedVideo()], { totalCount: 30 });
@@ -244,10 +259,34 @@ describe('Search', () => {
     expect(url()).toBe('/search?currentPageNumber=2');
     expect(await answer([aSearchedVideo()], { totalCount: 30 })).toMatchObject({ sortBy: VideoSortOption.MostViewed, currentPageNumber: 2 });
 
-    await sortBy(VideoSortOption.Loved);
-    expect(url()).toBe('/search?currentPageNumber=1');
-    expect(await answer([])).toMatchObject({ sortBy: VideoSortOption.Loved, currentPageNumber: 1 });
+    await sortBy(VideoSortOption.Longest);
+    expect(url()).toBe('/search?currentPageNumber=2');
+    expect(await answer([aSearchedVideo()], { totalCount: 30 })).toMatchObject({ sortBy: VideoSortOption.Longest, currentPageNumber: 2 });
   });
+
+  // "Latest" and "Loved" were removed with the global loved / last viewed fields, but a
+  // tab, a link or another tab may still hold them; the backend would refuse them.
+  for (const removed of ['Latest', 'Loved']) {
+    for (const [source, options] of [
+      ['kept by this tab across a refresh', { keptByThisTab: { title: 'cat', sortBy: removed as VideoSortOption } }],
+      ['handed over by the navigation', { state: { title: 'cat', sortBy: removed as VideoSortOption } }],
+      ['handed over by another tab', { handedOver: { title: 'cat', sortBy: removed as VideoSortOption } }],
+    ] as const) {
+      it(`searches last updated first when the sort "${removed}" is ${source}`, async () => {
+        /*
+          Given a search for "cat" sorted by a sort that no longer exists, restored from one of
+            the three places a search is restored from
+          When the search page opens
+          Then "cat" is searched, last updated first
+          And the sort shows "Last Updated"
+        */
+        await openSearch({ page: 1, ...options });
+
+        expect(await answer([])).toMatchObject({ titleKeyword: { keyWord: 'cat' }, sortBy: VideoSortOption.LastUpdate });
+        expect(page().querySelector('select')!.value).toBe(VideoSortOption.LastUpdate);
+      });
+    }
+  }
 
   it('says when nothing matched or the search failed', async () => {
     /*
@@ -284,16 +323,16 @@ describe('Search', () => {
 
   it('searches again when any video changes, since what matches may have changed', async () => {
     /*
-      Given a search sorted by loved, holding "a"
-      When another video "x" is loved elsewhere
+      Given a search sorted by most viewed, holding "a"
+      When another video "x" is changed elsewhere
       Then the search runs again
     */
-    await openSearch({ page: 1, state: { sortBy: VideoSortOption.Loved } });
+    await openSearch({ page: 1, state: { sortBy: VideoSortOption.MostViewed } });
     await answer([aSearchedVideo({ id: 'a' })]);
 
     TestBed.inject(VideoUpdateEventService).emitUpdated(['x']);
 
-    expect(await answer([aSearchedVideo({ id: 'a' }), aSearchedVideo({ id: 'x' })])).toMatchObject({ sortBy: VideoSortOption.Loved });
+    expect(await answer([aSearchedVideo({ id: 'a' }), aSearchedVideo({ id: 'x' })])).toMatchObject({ sortBy: VideoSortOption.MostViewed });
   });
 
   it('moves back to the last page when the results shrink below the one on screen', async () => {

@@ -4,14 +4,28 @@ import { provideRouter } from '@angular/router';
 import { Sidebar } from './sidebar';
 import { PageStateService } from '../../../services/Page-state-service/page-state.service';
 import { environment } from '../../../../environments/environment';
+import { ApolloTestingModule } from 'apollo-angular/testing';
+import { AuthUser } from '../../../core/graphql/generated/graphql';
+import { apolloAsInTheApp } from '../../../../testing/apollo-testing';
+import { anAdmin, aUser, logInAs } from '../../../../testing/auth-testing';
 
 describe('Sidebar', () => {
   let fixture: ComponentFixture<Sidebar>;
 
-  beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }])] });
+  async function showSidebar(user: AuthUser) {
+    TestBed.configureTestingModule({
+      imports: [ApolloTestingModule],
+      providers: [provideRouter([{ path: '**', children: [] }])],
+    });
+    apolloAsInTheApp();
+    await logInAs(user);
     fixture = TestBed.createComponent(Sidebar);
     await fixture.whenStable();
+  }
+
+  beforeEach(async () => {
+    // Most of these are about what an admin sees; an ordinary user's sidebar has its own case.
+    await showSidebar(anAdmin());
   });
 
   afterEach(() => {
@@ -62,5 +76,45 @@ describe('Sidebar', () => {
 
     expect(main.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     main.remove();
+  });
+
+  it('shows an ordinary user only the pages anyone may open', async () => {
+    /*
+      Given "bob" (user) is logged in
+      Then the sidebar links to "/home" and "/search" only
+    */
+    TestBed.resetTestingModule();
+    await showSidebar(aUser());
+
+    expect(links().map(a => a.getAttribute('href'))).toEqual(['/home', '/search']);
+  });
+
+  const profileLink = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a[aria-label="My page"]');
+
+  it.each([['an admin', anAdmin()], ['an ordinary user', aUser()]])('links %s to their own page', async (_, user) => {
+    /*
+      Given the user is logged in, whatever their role
+      Then the sidebar links to "/me", apart from the page links
+    */
+    TestBed.resetTestingModule();
+    await showSidebar(user);
+
+    expect(profileLink()!.getAttribute('href')).toBe('/me');
+    expect(links()).not.toContain(profileLink());
+  });
+
+  it('forgets the state this tab kept when the user opens their own page', async () => {
+    /*
+      Given this tab kept the search page state
+      When the user clicks the link to their own page
+      Then the state this tab kept is gone
+    */
+    const states = TestBed.inject(PageStateService);
+    states.setState('search', { title: 'cat' }, false);
+
+    profileLink()!.click();
+    await fixture.whenStable();
+
+    expect(states.getState('search', false)).toBeUndefined();
   });
 });

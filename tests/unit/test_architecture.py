@@ -31,6 +31,7 @@ PRESENTATION_MODULES = {
     "src.schema.types.search_type",
     "src.schema.types.migration_type",
     "src.schema.types.scalars",
+    "src.schema.types.account_type",
 }
 
 
@@ -83,24 +84,47 @@ class TestServicesDoNotDependOnGraphQL:
         assert offenders == {}, f"services importing GraphQL types: {offenders}"
 
 
-class TestResolversDoNotQueryTheDatabase:
-    """A resolver's job is validate → delegate → map. Query logic that lives here cannot
-    be reused by the REST router or a background task, and can only be exercised by going
-    through GraphQL."""
+def _document_classes_queried(path: Path) -> list[str]:
+    """
+    Every ``Document.method(...)`` call in a file on a class imported from a document
+    module: ``VideoModel.find(...)``, ``UserModel.get(...)`` and the like. Every method
+    called on the class itself reaches the database.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    documents = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module and _is_document_module(node.module)
+        for alias in node.names
+    }
+    return sorted(
+        f"{node.func.value.id}.{node.func.attr}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id in documents
+    )
 
-    def test_no_resolver_imports_a_document_model(self):
+
+class TestTheGraphQLLayerDoesNotQueryTheDatabase:
+    """Services may hand documents to the GraphQL layer, and a mapping like
+    ``Video.from_mongoDB`` may name the class to annotate them, but only to read fields:
+    a query written in a type or a resolver is one no service can reuse. This catches a
+    query on the class; a write through a document instance (``video.save()``) cannot be
+    told apart from other method calls statically and is left to review."""
+
+    def test_no_resolver_or_schema_module_queries_a_document_class(self):
         offenders = {}
-        for path in sorted((SRC / "resolvers").rglob("*.py")):
-            if "__pycache__" in path.parts:
-                continue
-            leaked = sorted(
-                name for name in _imported_modules(path)
-                if name.startswith("src.features") and _is_document_module(name)
-            )
-            if leaked:
-                offenders[_relative(path)] = leaked
+        for layer in ("resolvers", "schema"):
+            for path in sorted((SRC / layer).rglob("*.py")):
+                if "__pycache__" in path.parts:
+                    continue
+                queried = _document_classes_queried(path)
+                if queried:
+                    offenders[_relative(path)] = queried
 
-        assert offenders == {}, f"resolvers importing ODM documents: {offenders}"
+        assert offenders == {}, f"GraphQL layer querying documents: {offenders}"
 
 
 #: Features whose job is to run background work over what the other features own. They
@@ -210,6 +234,61 @@ class TestRedisHasOneOwner:
         offenders = _modules_importing("taskiq_redis", allowed_under=SRC / "workers")
 
         assert offenders == [], f"modules importing taskiq_redis outside src/workers: {offenders}"
+
+
+class TestScriptsAreLeaves:
+    """Operator scripts (``python -m src.scripts.<name>``) call into the application; the
+    application never calls them. "Make sure there is an admin" is a deployment step, and a
+    startup path that quietly runs it again is exactly what this guard exists to catch."""
+
+    # Scenario: no application module imports a script
+    #   Given every module under src/
+    #   When their imports are scanned
+    #   Then the only modules importing src.scripts are under src/scripts
+    def test_no_application_module_imports_a_script(self):
+        offenders = _modules_importing("src.scripts", allowed_under=SRC / "scripts")
+
+        assert offenders == [], f"modules importing src.scripts outside src/scripts: {offenders}"
+
+
+RAW_COLLECTION_ACCESSORS = {"get_pymongo_collection", "get_motor_collection"}
+
+#: Modules allowed to reach for the raw pymongo collection, each with the reason Beanie
+#: cannot express what it does. Keep it empty unless there is no ODM way at all.
+RAW_COLLECTION_ALLOWED: dict[str, str] = {}
+
+
+def _raw_collection_calls(path: Path) -> list[int]:
+    """Line numbers where a module calls one of the raw collection accessors."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in RAW_COLLECTION_ACCESSORS
+    ]
+
+
+class TestDatabaseAccessGoesThroughBeanie:
+    """Beanie is the one way the application talks to MongoDB. The raw collection skips
+    its encoders and model parsing, so field aliases and ObjectId handling have to be
+    redone by hand at every call site — and each one is a place that drifts."""
+
+    # Scenario: no application module reaches for the raw collection
+    #   Given every module under src/
+    #   When their ASTs are scanned for get_pymongo_collection() / get_motor_collection()
+    #   Then no module outside RAW_COLLECTION_ALLOWED calls either of them
+    def test_no_application_module_reaches_for_the_raw_collection(self):
+        offenders = {
+            _relative(path): lines
+            for path in sorted(SRC.rglob("*.py"))
+            if "__pycache__" not in path.parts
+            and _relative(path) not in RAW_COLLECTION_ALLOWED
+            and (lines := _raw_collection_calls(path))
+        }
+
+        assert offenders == {}, f"modules using the raw pymongo collection: {offenders}"
 
 
 def _modules_importing(package: str, allowed_under: Path) -> list[str]:

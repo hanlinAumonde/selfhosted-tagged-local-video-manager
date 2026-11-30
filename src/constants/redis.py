@@ -4,6 +4,9 @@ CACHE_NAMESPACE = "cache"
 TASK_NAMESPACE = "task"
 BATCH_NAMESPACE = "batch"
 QUEUE_NAMESPACE = "queue"
+SESSION_NAMESPACE = "session"
+#: A set per user listing their session keys, so they can all be revoked at once.
+USER_SESSIONS_NAMESPACE = "user-sessions"
 
 #: Last segment of a task's or batch's progress channel, and of a task's latest frame.
 PROGRESS_CHANNEL = "progress"

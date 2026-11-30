@@ -35,6 +35,7 @@ import { VideoUpdateEventService } from '../../services/video-update-event-servi
 import { VideoUpdateType } from '../../shared/models/events.model';
 import { switchMap, EMPTY } from 'rxjs';
 import { ToastType } from '../../shared/models/toast.model';
+import { AuthService } from '../../services/auth-service/auth.service';
 
 @Component({
   selector: 'app-video-player',
@@ -60,6 +61,7 @@ export class VideoPlayer {
   private videoUpdateEventService = inject(VideoUpdateEventService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
+  protected auth = inject(AuthService);
   private hasRecordedView = signal<boolean>(false);
   private videoDataLoaded = toSignal(this.route.data)
 
@@ -144,20 +146,16 @@ export class VideoPlayer {
     const videoData = this.video().data;
     if (!videoData) return;
 
-    this.gqlService.updateVideoMetadataMutation(
-      videoData.id,
-      !videoData.loved,
-      videoData.tags.map(tag => tag.name),
-    )
+    this.gqlService.setVideoLovedMutation(videoData.id, !videoData.loved)
     .pipe(take(1), takeUntilDestroyed(this.destroyRef))
     .subscribe({
       next: (result) => {
-        if (result.data?.success && result.data.video) {
+        const loved = result.data;
+        if (loved) {
           this.videoUpdateEventService.emitUpdated([videoData.id]);
-          this.video.update(current => {
-            if (!current.data) return current;
-            return this.toVideoDetailResultState(result.data!, current);
-          })
+          this.video.update(current => current.data
+            ? { ...current, data: { ...current.data, loved: loved.loved, lovedCount: loved.lovedCount } }
+            : current);
         }else{
           this.toastService.emitNewToast('Failed to update loved status', ToastType.Error);
         }
@@ -216,7 +214,6 @@ export class VideoPlayer {
         data: {
           ...currentData.data!,
           viewCount: updatedData.video!.viewCount!,
-          lastViewTime: updatedData.video!.lastViewTime!,
         }
       }
     }else{
@@ -224,7 +221,6 @@ export class VideoPlayer {
         ...currentData,
         data: {
           ...currentData.data!,
-          loved: updatedData.video!.loved!,
           name: updatedData.video!.name!,
           introduction: updatedData.video!.introduction!,
           author: updatedData.video!.author!,

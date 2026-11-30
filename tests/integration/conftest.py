@@ -26,6 +26,7 @@ from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.platform.media.ffmpeg_service import FFmpegService
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 from src.features.catalog.series_service import SeriesService
+from src.features.library.library_service import LibraryService
 from src.features.migration.migration_batch import MigrationBatchService
 from src.constants.tasks import MIGRATION_EXECUTOR_KEY
 from src.features.migration.migration_service import MigrationService
@@ -35,6 +36,11 @@ from src.platform.jobs.path_locks import PathLockRegistry
 from src.platform.jobs.progress_bus import ProgressBus, ProgressPublisher
 from src.features.catalog.tag_operation_service import TagOperationService
 from src.features.playback.thumbnail_service import ThumbnailService
+from src.features.accounts.account_service import AccountService
+from src.features.accounts.request_auth import RequestAuth
+from src.features.accounts.session_store import SessionStore
+from src.features.accounts.user_model import Role
+from starlette.responses import Response
 from tests.broker_helpers import RecordingBroker
 from tests.integration.helpers import build_integration_settings
 
@@ -130,6 +136,11 @@ def real_tag_operation_service(integration_settings: Settings) -> TagOperationSe
 
 
 @pytest.fixture
+def real_library_service(integration_settings: Settings) -> LibraryService:
+    return LibraryService(view_history_limit=integration_settings.library.view_history_limit)
+
+
+@pytest.fixture
 def real_series_service() -> SeriesService:
     return SeriesService()
 
@@ -154,6 +165,7 @@ def mock_thumbnail_service() -> MagicMock:
 
 @pytest.fixture
 def real_migration_service(
+    real_library_service: LibraryService,
     integration_settings: Settings,
     real_resource_handler_service: ResourceHandlerService,
     real_dir_metadata_service: DirMetadataService,
@@ -165,6 +177,7 @@ def real_migration_service(
         resource_handler_service=real_resource_handler_service,
         dir_metadata_service=real_dir_metadata_service,
         series_service=real_series_service,
+        library_service=real_library_service,
         progress_flush_interval=integration_settings.tasks.progress_flush_interval,
     )
 
@@ -197,6 +210,7 @@ def real_browse_file_service(
 
 @pytest.fixture
 def real_batch_operation_service(
+    real_library_service: LibraryService,
     real_dir_metadata_service: DirMetadataService,
     real_tag_operation_service: TagOperationService,
     mock_thumbnail_service: MagicMock,
@@ -210,11 +224,13 @@ def real_batch_operation_service(
         resource_handler_service=real_resource_handler_service,
         ffmpeg_service=mock_ffmpeg_service,
         series_service=SeriesService(),
+        library_service=real_library_service,
     )
 
 
 @pytest.fixture
 def real_catalog_service(
+    real_library_service: LibraryService,
     integration_settings: Settings,
     real_tag_operation_service: TagOperationService,
     real_dir_metadata_service: DirMetadataService,
@@ -230,6 +246,7 @@ def real_catalog_service(
         ffmpeg_service=mock_ffmpeg_service,
         path_locks=real_path_lock_registry,
         series_service=SeriesService(),
+        library_service=real_library_service,
     )
 
 
@@ -258,6 +275,55 @@ async def real_progress_bus(
 
 
 # -----------------------------------------------------------------------
+# ----------------------- Accounts ---------------------------------------
+# -----------------------------------------------------------------------
+
+#: The user behind the default admin session; journeys about other features act as it.
+INTEGRATION_ADMIN_ID = "f0f0f0f0f0f0f0f0f0f0f0f0"
+
+
+@pytest.fixture
+def real_account_service(integration_settings: Settings) -> AccountService:
+    return AccountService(validation=integration_settings.validation)
+
+
+@pytest.fixture
+def real_session_store(redis_service: RedisService, integration_settings: Settings) -> SessionStore:
+    return SessionStore(redis_service, integration_settings.auth)
+
+
+@pytest.fixture
+def http_response() -> Response:
+    """The sub-response strawberry merges into an HTTP reply: where Set-Cookie lands."""
+    return Response()
+
+
+@pytest_asyncio.fixture
+async def admin_request_auth(
+    real_session_store: SessionStore, integration_settings: Settings, http_response: Response
+) -> RequestAuth:
+    token = await real_session_store.create(INTEGRATION_ADMIN_ID, Role.ADMIN, remember=False)
+    return RequestAuth(real_session_store, integration_settings.auth, token, http_response, reuse_answer=True)
+
+
+@pytest.fixture
+def act_as(integration_context, real_session_store: SessionStore, integration_settings: Settings, http_response: Response) -> Callable:
+    """Make the following requests some other user's: a journey about whose marks are
+    whose needs more than the default admin.
+
+    Usage::
+
+        await act_as(USER_ID, Role.USER)
+    """
+    async def _act_as(user_id: str, role: Role) -> None:
+        token = await real_session_store.create(user_id, role, remember=False)
+        integration_context[ContextEnum.REQUEST_AUTH] = RequestAuth(
+            real_session_store, integration_settings.auth, token, http_response, reuse_answer=True
+        )
+    return _act_as
+
+
+# -----------------------------------------------------------------------
 # ----------------------- GraphQL context --------------------------------
 # -----------------------------------------------------------------------
 
@@ -273,11 +339,18 @@ def integration_context(
     real_browse_file_service: BrowseFileService,
     real_batch_operation_service: BatchOperationService,
     real_catalog_service: CatalogService,
+    real_library_service: LibraryService,
     real_migration_service: MigrationService,
     migration_broker: RecordingBroker,
     real_progress_bus: ProgressBus,
     redis_service: RedisService,
+    real_account_service: AccountService,
+    real_session_store: SessionStore,
+    admin_request_auth: RequestAuth,
+    http_response: Response,
 ) -> dict[ContextEnum, Any]:
+    """Every request is an admin's: what the journeys outside accounts/ are about is the
+    feature, not who may call it (that is tests/graphql/test_permissions.py)."""
     context = {
         ContextEnum.SETTINGS: integration_settings,
         ContextEnum.RESOURCE_HANDLER_SERVICE: real_resource_handler_service,
@@ -289,6 +362,7 @@ def integration_context(
         ContextEnum.BROWSE_FILE_SERVICE: real_browse_file_service,
         ContextEnum.BATCH_OPERATION_SERVICE: real_batch_operation_service,
         ContextEnum.CATALOG_SERVICE: real_catalog_service,
+        ContextEnum.LIBRARY_SERVICE: real_library_service,
         ContextEnum.MIGRATION_SERVICE: real_migration_service,
         ContextEnum.MIGRATION_BATCH_SERVICE: MigrationBatchService(real_migration_service),
         ContextEnum.MIGRATION_DISPATCHER: TaskDispatcher(migration_broker, MigrationTaskModel),
@@ -296,6 +370,10 @@ def integration_context(
         ContextEnum.PROGRESS_PUBLISHER: ProgressPublisher(
             redis_service, integration_settings.tasks.latest_frame_ttl
         ),
+        ContextEnum.ACCOUNT_SERVICE: real_account_service,
+        ContextEnum.SESSION_STORE: real_session_store,
+        ContextEnum.REQUEST_AUTH: admin_request_auth,
+        "response": http_response,
     }
     # A key the composition root hands the resolvers but this context lacks would only
     # surface as a KeyError inside whichever resolver first asks for it.

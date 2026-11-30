@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Sidebar } from './shared/components/sidebar/sidebar';
 import { Header } from './shared/components/header/header';
@@ -20,7 +20,8 @@ export class App {
 
   rootMainContainerId = environment.containerIds.rootMainContainerId;
 
-  headerTitle = toSignal(
+  /** The data of the page the router is on, its innermost route. */
+  private pageData = toSignal(
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd),
       map(() => {
@@ -28,12 +29,24 @@ export class App {
         while (route.firstChild) {
           route = route.firstChild;
         }
-        if(route.snapshot.data['video']){
-          return "Video Player";
-        }
-        return route.snapshot.data['headerTitle'] ?? 'Loading...';
+        return route.snapshot.data;
       })
     ),
-    { initialValue: 'Loading...' }
   );
+
+  /*
+    The sidebar and the header frame every page but those drawn on their own (the login
+    page). Until the first navigation ends the page is unknown, so they stay hidden rather
+    than flash up on the login page.
+  */
+  framed = computed(() => {
+    const data = this.pageData();
+    return !!data && !data['bare'];
+  });
+
+  headerTitle = computed(() => {
+    const data = this.pageData();
+    if (!data) return 'Loading...';
+    return data['video'] ? 'Video Player' : (data['headerTitle'] ?? 'Loading...');
+  });
 }

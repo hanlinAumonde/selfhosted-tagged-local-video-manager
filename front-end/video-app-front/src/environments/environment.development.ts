@@ -1,9 +1,12 @@
 export const environment = {
     production: false,
-    backend_api: "http://localhost:12000",
-    backend_ws_api: `ws://localhost:12000`,
+    // Same origin as in production: ng serve proxies these paths to the backend
+    // (proxy.conf.json), so the session cookie behaves exactly as behind nginx.
+    backend_api: "",
+    backend_ws_api: `ws://${window.location.host}`,
     video_stream_api: "/video/stream/",
     homepage_api: "/home",
+    loginpage_api: "/login",
     searchpage_api: "/search",
     management_api: "/management",
     videopage_api: "/video",
@@ -12,6 +15,7 @@ export const environment = {
     refreshKey: "_refresh_key",
     scrollKey: "_scroll_position",
     videoUpdateChannel: "video-updates",
+    authChannel: "video-app-auth",
     VIEW_MODE_STORAGE_KEY: "file-browser-view-mode",
     containerIds: {
         rootMainContainerId: "root-main-container"
@@ -26,6 +30,11 @@ export const environment = {
         PAGE_NUMBER_MIN: 1,
         PAGE_NUMBER_MAX: 10000,
         SERIES_NAME_MAX_LENGTH: 100,
+        // Mirrors validation.username_* / password_* in the backend's config.yaml.
+        USERNAME_MIN_LENGTH: 3,
+        USERNAME_MAX_LENGTH: 32,
+        PASSWORD_MIN_LENGTH: 8,
+        PASSWORD_MAX_LENGTH: 128,
     },
     ERROR_TOAST_SETTINGS: {
         MAX_TOASTS: 4,

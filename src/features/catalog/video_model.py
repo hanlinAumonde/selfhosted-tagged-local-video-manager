@@ -15,9 +15,10 @@ class VideoModel(Document):
 
     author: Optional[str] = "Unknown"
     introduction: Optional[str] = ""
-    loved: Optional[bool] = False
     viewCount: Optional[int] = 0
-    lastViewTime: Optional[float] = 0.0
+    # How many users loved it. Moved only by LibraryService with $inc, so writes here
+    # that hold a copy across an await must $set the fields they change, not save().
+    lovedCount: int = 0
     thumbnail: Optional[str] = None
     duration: Optional[float] = 0.0
 
@@ -37,13 +38,9 @@ class VideoModel(Document):
             [("category", pymongo.ASCENDING)],
             [("tags", pymongo.ASCENDING)],
             [("viewCount", pymongo.DESCENDING)],
-            [("lastViewTime", pymongo.DESCENDING)],
-            [("loved", pymongo.DESCENDING)],
             [("author", pymongo.ASCENDING)],
-            # compound index: loved + lastViewTime (used for loved videos)
-            [("loved", pymongo.DESCENDING), ("lastViewTime", pymongo.DESCENDING)],
-            # compound index: viewCount + lastViewTime (used for popular videos)
-            [("viewCount", pymongo.DESCENDING), ("lastViewTime", pymongo.DESCENDING)],
+            # Most Viewed: view count, then newest on disk
+            [("viewCount", pymongo.DESCENDING), ("lastModifyTime", pymongo.DESCENDING)],
             [("duration", pymongo.DESCENDING)],
             [("seriesId", pymongo.ASCENDING)],
         ]

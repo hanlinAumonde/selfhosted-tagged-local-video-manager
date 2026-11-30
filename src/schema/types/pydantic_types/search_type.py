@@ -50,6 +50,22 @@ def validate_tag_list(v: list[str]) -> list[str]:
     return v
 
 
+def validate_page_number(v: int) -> int:
+    """
+    Check a page number against the configured range, shared by every paged video list.
+
+    :param v: The 1-based page number asked for.
+    :type v: int
+    :raises ValueError: If it falls outside ``page_number_min`` .. ``page_number_max``.
+    :return: The page number, unchanged.
+    :rtype: int
+    """
+    validation = get_settings().validation
+    if v < validation.page_number_min or v > validation.page_number_max:
+        raise ValueError(f"Page number must be between {validation.page_number_min} and {validation.page_number_max}")
+    return v
+
+
 class SuggestionInputModel(BaseModel):
     keyword: SearchKeywordModel
     suggestionType: str  
@@ -71,10 +87,13 @@ class VideoSearchInputModel(BaseModel):
     @field_validator("currentPageNumber", mode="after")
     @classmethod
     def validate_page_number(cls, v: Optional[int]) -> Optional[int]:
-        if v is None:
-            return 1
-        settings = get_settings()
-        validation = settings.validation
-        if v < validation.page_number_min or v > validation.page_number_max:
-            raise ValueError(f"Page number must be between {validation.page_number_min} and {validation.page_number_max}")
-        return v
+        return 1 if v is None else validate_page_number(v)
+
+
+class LibraryPageInputModel(BaseModel):
+    page: int = 1
+
+    @field_validator("page", mode="after")
+    @classmethod
+    def validate_page(cls, v: int) -> int:
+        return validate_page_number(v)

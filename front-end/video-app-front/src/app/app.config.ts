@@ -1,4 +1,4 @@
-import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import {
   HTTP_INTERCEPTORS,
@@ -12,7 +12,9 @@ import { HttpLink } from 'apollo-angular/http';
 import { ApolloLink, InMemoryCache } from '@apollo/client';
 import { APOLLO_DEFAULT_OPTIONS } from './core/graphql/apollo-default-options';
 import { ImageRequestInterceptor } from './shared/interceptor/ImageRequest.interceptor';
-import { createClient } from 'graphql-ws';
+import { authErrorLink } from './core/graphql/auth-error-link';
+import { GRAPHQL_WS_CLIENT } from './core/graphql/ws-client';
+import { AuthService } from './services/auth-service/auth.service';
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { Kind, OperationTypeNode } from 'graphql';
@@ -31,11 +33,7 @@ export const appConfig: ApplicationConfig = {
     provideApollo(() => {
       const httpLink = inject(HttpLink)
       const http = httpLink.create({ uri: environment.backend_api + "/graphql" });
-      const ws = new GraphQLWsLink(
-        createClient({
-          url: environment.backend_ws_api +  "/graphql",
-        }),
-      );
+      const ws = new GraphQLWsLink(inject(GRAPHQL_WS_CLIENT));
       const link = ApolloLink.split(
         ({ query }) => {
           const definition = getMainDefinition(query);
@@ -46,7 +44,8 @@ export const appConfig: ApplicationConfig = {
         }, ws, http
       )
       return {
-        link: link,
+        // In front of the split, so subscriptions failing for want of a session redirect too.
+        link: authErrorLink().concat(link),
         cache: new InMemoryCache({
           typePolicies: {
             Query: {
@@ -65,5 +64,7 @@ export const appConfig: ApplicationConfig = {
         defaultOptions: APOLLO_DEFAULT_OPTIONS,
       };
     }),
+    // Guards read the current user synchronously, so it must be known before the first navigation.
+    provideAppInitializer(() => inject(AuthService).load()),
   ],
 };

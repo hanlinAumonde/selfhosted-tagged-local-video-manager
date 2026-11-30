@@ -1,6 +1,13 @@
 from fastapi import status
 
-from src.errors import InputValidationError, InvalidRangeError, VideoFileNotFoundError, VideoNotFoundError
+from src.errors import (
+    AuthUnavailableError,
+    InputValidationError,
+    InvalidRangeError,
+    NotAuthenticatedError,
+    VideoFileNotFoundError,
+    VideoNotFoundError,
+)
 
 #: The status each error in src/errors.py is answered with when it escapes a REST route.
 ERROR_STATUS_CODES: dict[type[Exception], int] = {
@@ -8,6 +15,8 @@ ERROR_STATUS_CODES: dict[type[Exception], int] = {
     VideoFileNotFoundError: status.HTTP_404_NOT_FOUND,
     InputValidationError: status.HTTP_400_BAD_REQUEST,
     InvalidRangeError: status.HTTP_416_RANGE_NOT_SATISFIABLE,
+    NotAuthenticatedError: status.HTTP_401_UNAUTHORIZED,
+    AuthUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 #: Detail of a 500, which must not reveal the error that caused it.

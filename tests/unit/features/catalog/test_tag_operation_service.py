@@ -3,6 +3,7 @@
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from beanie.odm.bulk import BulkWriter
 from pymongo.errors import BulkWriteError
 
 from src.features.catalog.video_tag_model import VideoTagModel
@@ -132,17 +133,11 @@ async def test_get_top_tags_returns_empty_when_no_categories(init_db):
 async def test_update_tag_counts_bulk_write_error_is_swallowed(test_settings, init_db):
     svc = TagOperationService(settings=test_settings)
     bwe = BulkWriteError({"writeErrors": [{"errmsg": "test"}]})
-    with patch.object(
-        VideoTagModel, "get_pymongo_collection",
-        return_value=AsyncMock(bulk_write=AsyncMock(side_effect=bwe)),
-    ):
+    with patch.object(BulkWriter, "commit", AsyncMock(side_effect=bwe)):
         await svc.update_tag_counts({"action": (1, True)})
 
 
 async def test_update_tag_counts_general_exception_is_swallowed(test_settings, init_db):
     svc = TagOperationService(settings=test_settings)
-    with patch.object(
-        VideoTagModel, "get_pymongo_collection",
-        return_value=AsyncMock(bulk_write=AsyncMock(side_effect=RuntimeError("fail"))),
-    ):
+    with patch.object(BulkWriter, "commit", AsyncMock(side_effect=RuntimeError("fail"))):
         await svc.update_tag_counts({"action": (1, True)})
