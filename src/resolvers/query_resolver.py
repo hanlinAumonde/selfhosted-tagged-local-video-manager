@@ -13,6 +13,7 @@ from src.schema.types.fileBrowse_type import (
 from src.schema.types.search_type import (
     DirectoryMetadataResult,
     LibraryPageInput,
+    RandomVideosInput,
     SearchFrom,
     SuggestionInput,
     VideoSearchInput,
@@ -79,6 +80,37 @@ async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) 
             for video in page.videos
         ],
     )
+
+async def resolve_random_videos(input: RandomVideosInput, info: strawberry.Info) -> list[Video]:
+    """
+    One random batch for the homepage's Random Picks rail. The batch size is the homepage
+    rail size, not something the client chooses.
+
+    :param input: The pick tags.
+    :type input: RandomVideosInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: The batch, videos carrying every pick tag first.
+    :rtype: list[Video]
+    """
+    validated_input = validate_input(input, logger, "RandomVideosInput")
+
+    settings: Settings = get_context_value(info, ContextEnum.SETTINGS)
+    catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+
+    picks = await catalogService.random_videos(
+        tags=validated_input.tags, size=settings.page_size_default.homepage_videos,
+    )
+
+    positions = await series_positions(info, picks.videos)
+    return [
+        Video.from_mongoDB(
+            video,
+            isLocked=video.path in picks.locked_paths,
+            series=positions.get(str(video.id)),
+        )
+        for video in picks.videos
+    ]
 
 async def resolve_my_loved_videos(input: LibraryPageInput, info: strawberry.Info) -> VideoSearchResult:
     """

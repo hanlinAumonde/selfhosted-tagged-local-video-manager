@@ -7,6 +7,7 @@ import {
   GetTopTagsGQL,
   GetVideoByIdGQL,
   SearchVideosGQL,
+  RandomVideosGQL,
   RecordVideoViewGQL,
   SetVideoLovedGQL,
   QueryGetSuggestionsArgs,
@@ -76,6 +77,7 @@ import {
   MigrationTaskListDetail,
   ResultState,
   SearchVideosDetail,
+  SearchedVideo,
   SeriesVideosDetail,
   VideoDetail,
   VideoLovedDetail,
@@ -98,6 +100,7 @@ export class GqlService {
   private getTopTagsGQL = inject(GetTopTagsGQL)
   private getVideoByIdGQL = inject(GetVideoByIdGQL)
   private searchVideosGQL = inject(SearchVideosGQL)
+  private randomVideosGQL = inject(RandomVideosGQL)
   private myLovedVideosGQL = inject(MyLovedVideosGQL)
   private myViewHistoryGQL = inject(MyViewHistoryGQL)
   private recordVideoViewGQL = inject(RecordVideoViewGQL)
@@ -236,6 +239,20 @@ export class GqlService {
         pagination: data.SearchVideos?.pagination ?? { size: 0, currentPageNumber: 0, totalCount: 0 },
         videos: this.filterUndefinedResult(data.SearchVideos?.videos ?? [])
       } as SearchVideosDetail)
+    )
+  }
+
+  /**
+   * One random batch for the Random Picks rail.
+   *
+   * A no-cache fetch rather than a watch query: every draw is meant to be a new one, so a
+   * batch is never worth keeping, and a cached one would first show the batch it replaces.
+   */
+  randomVideosQuery(tags: string[]): Observable<ResultState<SearchedVideo[]>> {
+    return this.toResultStateObservable(
+      this.randomVideosGQL.fetch({ variables: { input: { tags } }, fetchPolicy: 'no-cache' }),
+      (data) => this.filterUndefinedResult(data.randomVideos ?? []) as SearchedVideo[],
+      false
     )
   }
 

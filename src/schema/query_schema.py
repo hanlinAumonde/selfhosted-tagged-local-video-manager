@@ -15,6 +15,8 @@ from src.schema.types.video_type import Video, VideoTag
 class Query:
     SearchVideos: VideoSearchResult = strawberry.field(resolver=query_resolver.resolve_search_videos, permission_classes=[IsAuthenticated])
 
+    randomVideos: list[Video] = strawberry.field(resolver=query_resolver.resolve_random_videos, permission_classes=[IsAuthenticated])
+
     getTopTags: list[VideoTag] = strawberry.field(resolver=query_resolver.resolve_get_top_tags, permission_classes=[IsAuthenticated])
 
     getSuggestions: list[str] = strawberry.field(resolver=query_resolver.resolve_get_suggestions, permission_classes=[IsAuthenticated])

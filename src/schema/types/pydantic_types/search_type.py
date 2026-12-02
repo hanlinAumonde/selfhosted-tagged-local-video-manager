@@ -90,6 +90,15 @@ class VideoSearchInputModel(BaseModel):
         return 1 if v is None else validate_page_number(v)
 
 
+class RandomVideosInputModel(BaseModel):
+    tags: list[str] = []
+
+    @field_validator("tags", mode="after")
+    @classmethod
+    def validate_tags(cls, v: list[str]) -> list[str]:
+        return validate_tag_list(v)
+
+
 class LibraryPageInputModel(BaseModel):
     page: int = 1
 

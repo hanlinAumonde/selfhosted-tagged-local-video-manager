@@ -75,6 +75,12 @@ mutation DeleteVideo($videoId: ID!) {
 }
 """
 
+RANDOM_VIDEOS = """
+query RandomVideos($input: RandomVideosInput!) {
+  randomVideos(input: $input) { name isLocked }
+}
+"""
+
 GET_TOP_TAGS = """
 query GetTopTags {
   getTopTags { name count }

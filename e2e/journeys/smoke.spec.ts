@@ -52,3 +52,23 @@ test('a seeded video can be found in the file browser and played', async ({ page
     .toBeGreaterThan(0);
   await expect(views).toHaveText('1');
 });
+
+test('the home page shows random picks from the catalogue', async ({ page }) => {
+  /*
+    Given the seeded "smoke" directory has been browsed, so its videos are catalogued
+    When the user opens the home page
+    Then the first section is "Random Picks"
+    And it shows between 1 and 10 video cards
+    (which videos is random, so none is named)
+  */
+  await openDirectory(page, 'Local-resource', 'Resource-1', 'smoke');
+  await expect(content(page).getByText('first', { exact: true })).toBeVisible();
+
+  await page.goto('/home');
+  await expect(content(page).locator('section h2').first()).toHaveText('Random Picks');
+  const randomPicks = content(page).locator('section').first();
+  // Only a loaded card has a title; the placeholders shown while drawing do not.
+  const titles = randomPicks.locator('app-video-card p.font-semibold');
+  await expect(titles.first()).toBeVisible();
+  expect(await titles.count()).toBeLessThanOrEqual(10);
+});

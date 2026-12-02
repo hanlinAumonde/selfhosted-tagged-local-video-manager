@@ -548,3 +548,13 @@ query MyViewHistory($input: LibraryPageInput!) {
   }
 }
 """
+
+
+RANDOM_VIDEOS = """
+query RandomVideos($input: RandomVideosInput!) {
+  randomVideos(input: $input) {
+    id name author duration loved lovedCount isLocked seriesName seriesOrder
+    tags { name count }
+  }
+}
+"""

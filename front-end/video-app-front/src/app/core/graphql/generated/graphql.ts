@@ -335,6 +335,7 @@ export type Query = {
   me?: Maybe<AuthUser>;
   myLovedVideos: VideoSearchResult;
   myViewHistory: VideoSearchResult;
+  randomVideos: Array<Video>;
   searchInDirectory: Array<FileBrowseNode>;
   searchSeriesByPrefix: Array<Scalars['String']['output']>;
 };
@@ -385,6 +386,11 @@ export type QueryMyViewHistoryArgs = {
 };
 
 
+export type QueryRandomVideosArgs = {
+  input: RandomVideosInput;
+};
+
+
 export type QuerySearchInDirectoryArgs = {
   input: SearchInDirectoryInput;
 };
@@ -393,6 +399,10 @@ export type QuerySearchInDirectoryArgs = {
 export type QuerySearchSeriesByPrefixArgs = {
   limit: Scalars['Int']['input'];
   prefix: Scalars['String']['input'];
+};
+
+export type RandomVideosInput = {
+  tags?: Array<Scalars['String']['input']>;
 };
 
 export type RelativePathInput = {
@@ -748,6 +758,13 @@ export type SearchVideosQueryVariables = Exact<{
 
 
 export type SearchVideosQuery = { __typename?: 'Query', SearchVideos: { __typename?: 'VideoSearchResult', pagination: { __typename?: 'Pagination', size: number, totalCount: number, currentPageNumber: number }, videos: Array<{ __typename?: 'Video', id: string, name: string, author: string, viewCount: number, lovedCount: number, lastModifyTime: number, thumbnail?: string | null, duration: number, isLocked: boolean }> } };
+
+export type RandomVideosQueryVariables = Exact<{
+  input: RandomVideosInput;
+}>;
+
+
+export type RandomVideosQuery = { __typename?: 'Query', randomVideos: Array<{ __typename?: 'Video', id: string, name: string, author: string, viewCount: number, lovedCount: number, lastModifyTime: number, thumbnail?: string | null, duration: number, isLocked: boolean }> };
 
 export type GetTopTagsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -1106,6 +1123,18 @@ export const SearchVideosDocument = {"kind":"Document","definitions":[{"kind":"O
   })
   export class SearchVideosGQL extends Apollo.Query<SearchVideosQuery, SearchVideosQueryVariables> {
     override document = SearchVideosDocument;
+    
+    constructor(apollo: Apollo.Apollo) {
+      super(apollo);
+    }
+  }
+export const RandomVideosDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"RandomVideos"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"RandomVideosInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"randomVideos"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"author"}},{"kind":"Field","name":{"kind":"Name","value":"viewCount"}},{"kind":"Field","name":{"kind":"Name","value":"lovedCount"}},{"kind":"Field","name":{"kind":"Name","value":"lastModifyTime"}},{"kind":"Field","name":{"kind":"Name","value":"thumbnail"}},{"kind":"Field","name":{"kind":"Name","value":"duration"}},{"kind":"Field","name":{"kind":"Name","value":"isLocked"}}]}}]}}]} as unknown as DocumentNode;
+
+  @Injectable({
+    providedIn: 'root'
+  })
+  export class RandomVideosGQL extends Apollo.Query<RandomVideosQuery, RandomVideosQueryVariables> {
+    override document = RandomVideosDocument;
     
     constructor(apollo: Apollo.Apollo) {
       super(apollo);
