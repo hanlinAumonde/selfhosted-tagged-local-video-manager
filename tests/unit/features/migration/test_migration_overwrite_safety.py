@@ -4,17 +4,19 @@ Removing the replaced video's record belongs to the second phase. A migration th
 during the first phase never gets there, so its file has to survive too.
 """
 
-import asyncio
 from functools import partial
 from pathlib import Path
 
 import pytest
-from beanie.operators import Set
 
 from src.features.catalog.video_model import VideoModel
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.platform.storage.base_resource_handler import BaseResourceHandler
+from tests.unit.features.migration.cancel_helpers import (
+    cancel_and_wait_for_the_worker_to_notice,
+    raise_cancel_flag,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -27,12 +29,6 @@ EXISTING = b"existing video"
 async def _drain(gen) -> None:
     async for _ in gen:
         pass
-
-
-async def _raise_cancel_flag(task: MigrationTaskModel) -> None:
-    await MigrationTaskModel.find_one(MigrationTaskModel.id == task.id).update(
-        Set({MigrationTaskModel.cancel_requested: True})
-    )
 
 
 def _staging_file(directory: Path, task: MigrationTaskModel) -> Path:
@@ -70,12 +66,9 @@ def _interrupt_reading_after_first_chunk(handler, monkeypatch, interrupt) -> Non
 
 
 def _cancel_mid_copy(svc, handler, task, monkeypatch) -> None:
-    async def cancel_and_wait_for_the_worker_to_notice():
-        await _raise_cancel_flag(task)
-        while not svc._cancel_requested.get(str(task.id)):
-            await asyncio.sleep(0.01)
-
-    _interrupt_reading_after_first_chunk(handler, monkeypatch, cancel_and_wait_for_the_worker_to_notice)
+    _interrupt_reading_after_first_chunk(
+        handler, monkeypatch, cancel_and_wait_for_the_worker_to_notice(svc, task, monkeypatch)
+    )
 
 
 class TestLocalStorageKeepsTheReplacedFile:
@@ -142,7 +135,7 @@ class TestLocalStorageKeepsTheReplacedFile:
 
         async def write_then_cancel(path, chunks):
             written = await write_file_streaming(path, chunks)
-            await _raise_cancel_flag(overwrite_task)
+            await raise_cancel_flag(overwrite_task)
             return written
 
         monkeypatch.setattr(target_handler, "write_file_streaming", write_then_cancel)
@@ -172,7 +165,7 @@ class TestLocalStorageKeepsTheReplacedFile:
         assert (target_dir / "movie_a.mp4").read_bytes() == EXISTING
 
     # Scenario: a worker that dies after the copy still publishes it
-    #   Given a task stored as PROCESS_DONE with strategy "overwrite"
+    #   Given a task stored as COMMITTING with strategy "overwrite", as a finished copy leaves it
     #   And a complete staging file and video "existing" at the target path
     #   When recovery plans the task and the worker runs it
     #   Then the stored status is COMPLETED
@@ -181,7 +174,7 @@ class TestLocalStorageKeepsTheReplacedFile:
     async def test_a_crash_after_the_copy_still_publishes_the_staged_file(
         self, two_cat_migration_svc, overwrite_task, target_dir,
     ):
-        await overwrite_task.set({MigrationTaskModel.status: TaskStatus.PROCESS_DONE})
+        await overwrite_task.set({MigrationTaskModel.status: TaskStatus.COMMITTING})
         _staging_file(target_dir, overwrite_task).write_bytes(INCOMING)
 
         await two_cat_migration_svc.plan_recovery()
@@ -282,7 +275,7 @@ def _cancel_right_after_the_upload(handler, task, monkeypatch) -> None:
 
     async def write_then_cancel(path, chunks):
         written = await write_file_streaming(path, chunks)
-        await _raise_cancel_flag(task)
+        await raise_cancel_flag(task)
         return written
 
     monkeypatch.setattr(handler, "write_file_streaming", write_then_cancel)

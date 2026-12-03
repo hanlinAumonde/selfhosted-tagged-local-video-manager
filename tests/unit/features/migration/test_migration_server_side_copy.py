@@ -5,15 +5,14 @@ holds its slots, still reports progress, can still be cancelled, and the source 
 key until the third phase.
 """
 
-import asyncio
 from pathlib import Path
 
 import pytest
-from beanie.operators import Set
 
 from src.features.catalog.video_model import VideoModel
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
+from tests.unit.features.migration.cancel_helpers import cancel_and_wait_for_the_worker_to_notice
 
 pytestmark = pytest.mark.unit
 
@@ -60,17 +59,6 @@ def _forbid_reading_through_the_worker(handler, monkeypatch) -> None:
         yield
 
     monkeypatch.setattr(handler, "read_file_streaming", refuse)
-
-
-def _cancel_and_wait_for_the_worker_to_notice(svc, task):
-    async def cancel():
-        await MigrationTaskModel.find_one(MigrationTaskModel.id == task.id).update(
-            Set({MigrationTaskModel.cancel_requested: True})
-        )
-        while not svc._cancel_requested.get(str(task.id)):
-            await asyncio.sleep(0.01)
-
-    return cancel
 
 
 @pytest.fixture
@@ -177,8 +165,8 @@ class TestStoppingAServerSideCopy:
     ):
         reported = _copies_by_itself(
             bucket, monkeypatch,
-            after_first_part=_cancel_and_wait_for_the_worker_to_notice(
-                two_cat_migration_svc, shelving_task
+            after_first_part=cancel_and_wait_for_the_worker_to_notice(
+                two_cat_migration_svc, shelving_task, monkeypatch
             ),
         )
 
@@ -233,7 +221,9 @@ class TestStoppingAServerSideCopy:
         monkeypatch.setattr(bucket, "writes_atomically", True)
         _copies_by_itself(
             bucket, monkeypatch,
-            after_first_part=_cancel_and_wait_for_the_worker_to_notice(two_cat_migration_svc, task),
+            after_first_part=cancel_and_wait_for_the_worker_to_notice(
+                two_cat_migration_svc, task, monkeypatch
+            ),
         )
 
         await _drain(two_cat_migration_svc.run_task(str(task.id)))

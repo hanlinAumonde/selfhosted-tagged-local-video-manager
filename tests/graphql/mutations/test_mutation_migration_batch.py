@@ -15,7 +15,6 @@ from src.features.migration.migration_batch import (
     BatchCreation,
     BatchPreflightResult,
     BatchSummary,
-    MigrationBatchModel,
     SkippedSource,
 )
 from src.features.migration.migration_service import MigrationPreflightResult
@@ -47,16 +46,6 @@ def _preflight(size: int) -> MigrationPreflightResult:
         space_sufficient=True,
         already_migrating=False,
         same_location=False,
-    )
-
-
-def _batch() -> MigrationBatchModel:
-    return MigrationBatchModel(
-        id=PydanticObjectId(BATCH_ID),
-        target_dir="Target-category/Target-resource",
-        target_category="Target-category",
-        conflict_strategy=None,
-        created_at=time.time(),
     )
 
 
@@ -155,7 +144,7 @@ class TestCreateMigrationBatch:
         videos = [await video_factory(name=n) for n in ("movie_a", "movie_b", "movie_c")]
         children = [_child(n) for n in ("movie_a", "movie_b", "movie_c")]
         mock_migration_batch_service.create_batch = AsyncMock(
-            return_value=BatchCreation(batch=_batch(), tasks=children, skipped=[])
+            return_value=BatchCreation(batch_id=BATCH_ID, tasks=children, skipped=[])
         )
 
         result = await execute_gql(CREATE_MIGRATION_BATCH, {"input": {
@@ -187,7 +176,7 @@ class TestCreateMigrationBatch:
         movie_b = await video_factory(name="movie_b")
         reason = "the file already has an active migration task"
         mock_migration_batch_service.create_batch = AsyncMock(return_value=BatchCreation(
-            batch=_batch(),
+            batch_id=BATCH_ID,
             tasks=[_child("movie_a")],
             skipped=[SkippedSource(source_path=movie_b.path, reason=reason)],
         ))
@@ -216,7 +205,7 @@ class TestCreateMigrationBatch:
         movie_a = await video_factory(name="movie_a")
         movie_b = await video_factory(name="movie_b")
         mock_migration_batch_service.create_batch = AsyncMock(return_value=BatchCreation(
-            batch=None,
+            batch_id=None,
             tasks=[],
             skipped=[
                 SkippedSource(source_path=movie_a.path, reason="busy"),

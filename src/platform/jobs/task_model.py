@@ -13,14 +13,15 @@ class TaskStatus(str, Enum):
     does the work and stays reversible, because a cancel can still land on it. COMMITTING
     is the point of no return: whatever cannot be taken back belongs there, and it must be
     idempotent because recovery replays it. CLEANING_UP is best-effort tidying.
+
+    A task is stored in the stage it is in, or about to start: each stage hands the task
+    straight to the next, so the stage it was interrupted in is the stage to rerun.
     """
 
     # Normal flow
     PENDING = "PENDING"
     PROCESSING = "PROCESSING"
-    PROCESS_DONE = "PROCESS_DONE"
     COMMITTING = "COMMITTING"
-    COMMITTED = "COMMITTED"
     CLEANING_UP = "CLEANING_UP"
     COMPLETED = "COMPLETED"
 

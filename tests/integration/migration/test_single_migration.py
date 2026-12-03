@@ -9,6 +9,7 @@ from tests.integration.graphql_documents import (
     GET_MIGRATION_TASKS,
     GET_VIDEO_BY_ID,
     MIGRATION_PROGRESS_SUBSCRIPTION,
+    RETRY_MIGRATION_TASK,
     UPDATE_VIDEO_METADATA,
 )
 from tests.integration.helpers import assert_no_errors, browse_nodes, collect_stream
@@ -79,6 +80,46 @@ class TestMigratedVideoFollowsItsFile:
         assert (last["status"], last["bytesTransferred"], last["totalBytes"]) == (
             "COMPLETED", "1000", "1000",
         )
+
+
+class TestRetryingAFailedMigration:
+    async def test_a_failed_migration_retried_through_graphql_completes(
+        self, execute_gql, stream_gql, create_migration, drain_queue,
+        integration_resource_dir, target_resource_dir,
+    ):
+        """
+        Given a migration of alpha.mp4 created through GraphQL
+        And the source file is missing when the worker runs the task, so the task FAILS
+        When the source file is back and retryMigrationTask is called for the task
+        Then the mutation returns the task as PENDING
+        When the web side subscribes to its progress while the worker runs the task again
+        Then the subscription opens on PENDING and its last frame is COMPLETED
+        And alpha.mp4 exists in the target directory and no longer in the source directory
+        And the task list reports the task as COMPLETED
+        """
+        alpha_id = (await browse_nodes(execute_gql, SOURCE_DIR))["alpha"]["id"]
+        task_id = await create_migration(alpha_id)
+        source = integration_resource_dir / "alpha.mp4"
+        hidden = integration_resource_dir.parent / "alpha.hidden"
+        source.rename(hidden)
+        await drain_queue()
+        assert await _listed_tasks(execute_gql) == [(task_id, "FAILED")]
+        hidden.rename(source)
+
+        retry = await execute_gql(RETRY_MIGRATION_TASK, {"input": {"taskId": task_id}})
+        assert_no_errors(retry)
+        assert retry.data["retryMigrationTask"]["task"]["status"] == "PENDING"
+
+        stream = await stream_gql(MIGRATION_PROGRESS_SUBSCRIPTION, {"input": {"taskId": task_id}})
+        opening = await anext(stream)
+        assert opening.data["migrationProgressSubscription"]["status"] == "PENDING"
+        await drain_queue()
+        events = await asyncio.wait_for(collect_stream(stream), timeout=SUBSCRIPTION_TIMEOUT)
+
+        assert events[-1].data["migrationProgressSubscription"]["status"] == "COMPLETED"
+        assert (target_resource_dir / "alpha.mp4").read_bytes() == b"a" * 1000
+        assert not source.exists()
+        assert await _listed_tasks(execute_gql) == [(task_id, "COMPLETED")]
 
 
 class TestMigrationLocksTheVideo:

@@ -19,7 +19,6 @@ import pytest_asyncio
 
 from src.config import Settings
 from src.context import ContextEnum
-from src.platform.jobs.task_model import TaskStatus
 from src.schema.strawberry_schema import schema as gql_schema
 from src.features.browsing.batch_operation_service import BatchOperationService
 from src.features.browsing.browse_file_service import BrowseFileService
@@ -170,7 +169,6 @@ def mock_migration_service() -> MagicMock:
     # so the real implementation is bound on: these tests assert against real documents.
     svc.list_tasks = MigrationService.list_tasks.__get__(svc, MigrationService)
     svc.is_file_locked = AsyncMock(return_value=False)
-    svc.prepare_retry = AsyncMock(return_value=TaskStatus.PROCESSING)
     svc.build_snapshot = AsyncMock(return_value=None)
     return svc
 
@@ -241,6 +239,7 @@ def real_path_lock_registry(
             dir_metadata_service=mock_dir_metadata_service,
             series_service=SeriesService(),
             library_service=LibraryService(view_history_limit=1000),
+            progress_flush_interval=1.0,
         ),
     )
     return registry

@@ -3,6 +3,7 @@ import {
     BrowseDirectoryQuery,
     CancelMigrationBatchMutation,
     CancelMigrationTaskMutation,
+    RetryMigrationTaskMutation,
     CreateMigrationBatchMutation,
     CreateDirectoryMutation,
     CreateMigrationTaskMutation,
@@ -59,6 +60,7 @@ export type SeriesVideoItem = GetSeriesVideosQuery['getSeriesVideos'][0];
 export type MigrationPreflightDetail = MigrationPreflightMutation['migrationPreflight'];
 export type CreateMigrationTaskDetail = CreateMigrationTaskMutation['createMigrationTask'];
 export type CancelMigrationTaskDetail = CancelMigrationTaskMutation['cancelMigrationTask'];
+export type RetryMigrationTaskDetail = RetryMigrationTaskMutation['retryMigrationTask'];
 export type MigrationTaskListDetail = GetMigrationTasksQuery['getMigrationTasks'];
 export type MigrationTaskItem = MigrationTaskListDetail['tasks'][0];
 export type MigrationProgressDetail = MigrationProgressSubscription['migrationProgressSubscription'];

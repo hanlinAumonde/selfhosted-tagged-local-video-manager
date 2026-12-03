@@ -12,7 +12,6 @@ import pytest
 
 from src import config
 from src.features.browsing.dir_metadata_model import DirMetadataModel
-from src.features.migration.migration_batch_model import MigrationBatchModel
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.config import RedisConfig, Settings
@@ -131,7 +130,7 @@ async def init_db(mock_get_settings, test_settings: Settings):
         mongo_uri += mongo_host_port
     print(f"Connecting to MongoDB at {mongo_uri}")
     client = AsyncMongoClient(mongo_uri)
-    await init_beanie(database=client.get_database(mongo_config.database), document_models=[VideoModel, VideoTagModel, DirMetadataModel, MigrationTaskModel, MigrationBatchModel, SeriesModel, UserModel, UserLovedModel, ViewHistoryModel])
+    await init_beanie(database=client.get_database(mongo_config.database), document_models=[VideoModel, VideoTagModel, DirMetadataModel, MigrationTaskModel, SeriesModel, UserModel, UserLovedModel, ViewHistoryModel])
 
     yield
     await SeriesModel.delete_all()
@@ -139,7 +138,6 @@ async def init_db(mock_get_settings, test_settings: Settings):
     await VideoTagModel.delete_all()
     await DirMetadataModel.delete_all()
     await MigrationTaskModel.delete_all()
-    await MigrationBatchModel.delete_all()
     await UserModel.delete_all()
     await UserLovedModel.delete_all()
     await ViewHistoryModel.delete_all()

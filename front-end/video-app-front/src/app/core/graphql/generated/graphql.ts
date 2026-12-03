@@ -160,13 +160,11 @@ export type MigrationProgressStatus = {
 export enum MigrationStatusEnum {
   Cancelled = 'CANCELLED',
   CleaningUp = 'CLEANING_UP',
-  Committed = 'COMMITTED',
   Committing = 'COMMITTING',
   Completed = 'COMPLETED',
   Failed = 'FAILED',
   Pending = 'PENDING',
-  Processing = 'PROCESSING',
-  ProcessDone = 'PROCESS_DONE'
+  Processing = 'PROCESSING'
 }
 
 export type MigrationTask = {
@@ -232,6 +230,7 @@ export type Mutation = {
   migrationPreflight: MigrationPreflightResult;
   recordVideoView: VideoMutationResult;
   retryMigrationBatch: MigrationBatchSummary;
+  retryMigrationTask: MigrationTaskMutationResult;
   setVideoLoved: VideoLovedResult;
   updateVideoMetadata: VideoMutationResult;
 };
@@ -302,6 +301,11 @@ export type MutationRecordVideoViewArgs = {
 
 export type MutationRetryMigrationBatchArgs = {
   input: MigrationBatchActionInput;
+};
+
+
+export type MutationRetryMigrationTaskArgs = {
+  input: MigrationTaskActionInput;
 };
 
 
@@ -468,7 +472,6 @@ export type Subscription = {
   batchUpdateSubscription: BatchOperationStatus;
   migrationBatchProgress: MigrationBatchProgress;
   migrationProgressSubscription: MigrationProgressStatus;
-  migrationRetrySubscription: MigrationProgressStatus;
 };
 
 
@@ -488,11 +491,6 @@ export type SubscriptionMigrationBatchProgressArgs = {
 
 
 export type SubscriptionMigrationProgressSubscriptionArgs = {
-  input: MigrationTaskActionInput;
-};
-
-
-export type SubscriptionMigrationRetrySubscriptionArgs = {
   input: MigrationTaskActionInput;
 };
 
@@ -674,12 +672,12 @@ export type MigrationProgressSubscriptionVariables = Exact<{
 
 export type MigrationProgressSubscription = { __typename?: 'Subscription', migrationProgressSubscription: { __typename?: 'MigrationProgressStatus', taskId: string, status: MigrationStatusEnum, bytesTransferred: string, totalBytes: string, progressPercentage: number, message?: string | null } };
 
-export type MigrationRetrySubscriptionVariables = Exact<{
+export type RetryMigrationTaskMutationVariables = Exact<{
   input: MigrationTaskActionInput;
 }>;
 
 
-export type MigrationRetrySubscription = { __typename?: 'Subscription', migrationRetrySubscription: { __typename?: 'MigrationProgressStatus', taskId: string, status: MigrationStatusEnum, bytesTransferred: string, totalBytes: string, progressPercentage: number, message?: string | null } };
+export type RetryMigrationTaskMutation = { __typename?: 'Mutation', retryMigrationTask: { __typename?: 'MigrationTaskMutationResult', success: boolean, errorMessage?: string | null, task?: { __typename?: 'MigrationTask', id: string, status: MigrationStatusEnum } | null } };
 
 export type MigrationBatchPreflightMutationVariables = Exact<{
   input: MigrationBatchPreflightInput;
@@ -984,13 +982,13 @@ export const MigrationProgressDocument = {"kind":"Document","definitions":[{"kin
       super(apollo);
     }
   }
-export const MigrationRetryDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"subscription","name":{"kind":"Name","value":"MigrationRetry"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"MigrationTaskActionInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"migrationRetrySubscription"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"taskId"}},{"kind":"Field","name":{"kind":"Name","value":"status"}},{"kind":"Field","name":{"kind":"Name","value":"bytesTransferred"}},{"kind":"Field","name":{"kind":"Name","value":"totalBytes"}},{"kind":"Field","name":{"kind":"Name","value":"progressPercentage"}},{"kind":"Field","name":{"kind":"Name","value":"message"}}]}}]}}]} as unknown as DocumentNode;
+export const RetryMigrationTaskDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"RetryMigrationTask"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"MigrationTaskActionInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"retryMigrationTask"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"success"}},{"kind":"Field","name":{"kind":"Name","value":"errorMessage"}},{"kind":"Field","name":{"kind":"Name","value":"task"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"status"}}]}}]}}]}}]} as unknown as DocumentNode;
 
   @Injectable({
     providedIn: 'root'
   })
-  export class MigrationRetryGQL extends Apollo.Subscription<MigrationRetrySubscription, MigrationRetrySubscriptionVariables> {
-    override document = MigrationRetryDocument;
+  export class RetryMigrationTaskGQL extends Apollo.Mutation<RetryMigrationTaskMutation, RetryMigrationTaskMutationVariables> {
+    override document = RetryMigrationTaskDocument;
     
     constructor(apollo: Apollo.Apollo) {
       super(apollo);

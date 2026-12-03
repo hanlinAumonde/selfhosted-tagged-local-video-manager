@@ -101,15 +101,15 @@ export const MIGRATION_PROGRESS = gql`
   }
 `;
 
-export const MIGRATION_RETRY = gql`
-  subscription MigrationRetry($input: MigrationTaskActionInput!) {
-    migrationRetrySubscription(input: $input) {
-      taskId
-      status
-      bytesTransferred
-      totalBytes
-      progressPercentage
-      message
+export const RETRY_MIGRATION_TASK = gql`
+  mutation RetryMigrationTask($input: MigrationTaskActionInput!) {
+    retryMigrationTask(input: $input) {
+      success
+      errorMessage
+      task {
+        id
+        status
+      }
     }
   }
 `;

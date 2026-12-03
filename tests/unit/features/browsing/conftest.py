@@ -65,6 +65,7 @@ def migration_path_locks(
             dir_metadata_service=dir_meta_svc,
             series_service=SeriesService(),
             library_service=LibraryService(view_history_limit=1000),
+            progress_flush_interval=1.0,
         ),
     )
     return registry

@@ -90,7 +90,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
         dir_metadata_service: DirMetadataService,
         series_service: SeriesService,
         library_service: LibraryService,
-        progress_flush_interval: float = 3.0,
+        progress_flush_interval: float,
         copy_slots: DeviceSlots | None = None,
     ):
         """
@@ -299,7 +299,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
 
         return await MigrationTaskModel.get(oid)
 
-    async def prepare_retry(self, task_id: str) -> TaskStatus:
+    async def prepare_retry(self, task_id: str) -> MigrationTaskModel:
         """
         Validate a retry request and reset the task so it can be queued again.
 
@@ -313,9 +313,10 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
 
         :param task_id: String form of the task's ObjectId.
         :type task_id: str
-        :return: The phase the task will resume at. Falls back to PROCESSING if
-            ``failed_step`` is absent or unparsable.
-        :rtype: TaskStatus
+        :return: The reset task: PENDING, with the phase it will resume at in
+            ``resume_from``. That phase falls back to PROCESSING if ``failed_step`` is
+            absent or unparsable.
+        :rtype: MigrationTaskModel
         :raises InputValidationError: If the task does not exist or is not FAILED.
         """
         task = await MigrationTaskModel.get(ObjectId(task_id))
@@ -327,9 +328,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
         start_from = TaskStatus.PROCESSING
         if task.failed_step:
             try:
-                start_from = TaskStateMachine._RESUME_POINT_BY_STATUS.get(
-                    TaskStatus(task.failed_step), TaskStatus.PROCESSING
-                )
+                start_from = TaskStatus(task.failed_step)
             except ValueError:
                 logger.warning(f"Task {task_id} has unparsable failed_step '{task.failed_step}', restarting from copy")
 
@@ -348,7 +347,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
             MigrationTaskModel.completed_at: None,
             MigrationTaskModel.updated_at: time.time(),
         })
-        return start_from
+        return task
 
     async def list_tasks(
         self,
@@ -606,7 +605,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
         everything written here safe to discard. A filesystem without hard links renames
         in phase 2 instead, once a cancel can no longer land.
 
-        On success the task moves to PROCESS_DONE. On cancellation or failure the partial
+        On success the task moves to COMMITTING. On cancellation or failure the partial
         copy is removed, since this phase always restarts from the beginning. A copy
         failure is re-raised after that, so the state machine records it as FAILED.
         """
@@ -638,7 +637,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
             # The replaced object went when the upload completed; a cancel can no longer
             # restore it, and stopping now would leave its record pointing at another file.
             await self._update_task_status(
-                task, TaskStatus.PROCESS_DONE, bytes_transferred=task.file_size
+                task, TaskStatus.COMMITTING, bytes_transferred=task.file_size
             )
 
         yield self._make_progress(task, current=task.file_size, message="Copy completed")
@@ -648,14 +647,13 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
     ) -> ProgressFrame:
         await self._discard_partial_copy(route)
         await self._update_task_status(task, TaskStatus.CANCELLED)
-        self._cancel_requested.pop(str(task.id), None)
         return self._make_progress(task, current=current, message="cancelled")
 
     async def _stream_copy(
         self, task: MigrationTaskModel, route: _Route
     ) -> AsyncGenerator[ProgressFrame, None]:
         """
-        Copy the file to ``route.write_fs``, reporting progress each second.
+        Copy the file to ``route.write_fs``, reporting progress every flush interval.
 
         ``write_file_streaming`` consumes its whole iterator inside a single await, which
         would keep this generator's frame suspended for the entire copy and make it unable
@@ -666,13 +664,12 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
         Leaves the task CANCELLED if a cancel stopped the copy; any other failure is
         re-raised after the partial copy is cleaned up.
         """
-        task_id = str(task.id)
         bytes_copied = 0
 
         async def counting_reader():
             nonlocal bytes_copied
             async for chunk in route.source.read_file_streaming(route.source_fs_path):
-                if self._cancel_requested.get(task_id):
+                if task.cancel_requested:
                     raise _MigrationCancelled()
                 bytes_copied += len(chunk)
                 yield chunk
@@ -680,7 +677,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
         def report_copied(copied: int) -> None:
             """Does for a server-side copy what ``counting_reader`` does for a streamed one."""
             nonlocal bytes_copied
-            if self._cancel_requested.get(task_id):
+            if task.cancel_requested:
                 raise _MigrationCancelled()
             bytes_copied = copied
 
@@ -695,7 +692,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
 
         try:
             while not copy_task.done():
-                await asyncio.sleep(1)
+                await asyncio.sleep(self._progress_flush_interval)
                 await self._maybe_flush_progress(task, bytes_copied)
                 yield self._make_progress(task, current=bytes_copied)
         finally:
@@ -740,7 +737,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
             if await VideoModel.find_one({"path": target_path}) is None:
                 raise Exception(f"Source video record not found: {task.source_path}")
             logger.info(f"Task {task.id}: video record already at target, skipping DB update")
-            await self._update_task_status(task, TaskStatus.COMMITTED)
+            await self._update_task_status(task, TaskStatus.CLEANING_UP)
             return
 
         if task.conflict_strategy == "overwrite":
@@ -754,7 +751,7 @@ class MigrationService(TaskStateMachine[MigrationTaskModel]):
         video.category = task.target_category
         await video.save()
 
-        await self._update_task_status(task, TaskStatus.COMMITTED)
+        await self._update_task_status(task, TaskStatus.CLEANING_UP)
 
     @staticmethod
     async def _put_file_at_target(route: _Route, move_by_rename: bool) -> None:

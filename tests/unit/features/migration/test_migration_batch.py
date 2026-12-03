@@ -1,8 +1,9 @@
-"""Batch migration: one batch document over N ordinary migration tasks.
+"""Batch migration: N ordinary migration tasks sharing a ``batch_id``.
 
 Children are plain ``MigrationTaskModel`` documents carrying a ``batch_id``, so path locks,
-duplicate prevention and per-file retry all keep working unchanged. The batch's state is
-never stored; it is counted from its children.
+duplicate prevention and per-file retry all keep working unchanged. Nothing about the batch
+is stored apart from its children: it exists while at least one child carries its id, and
+its state is counted from them.
 
 Fake tree (``local_resource_dir``)::
 
@@ -12,10 +13,10 @@ Fake tree (``local_resource_dir``)::
 """
 
 import pytest
+from beanie import PydanticObjectId
 
 from src.errors import InputValidationError
 from src.features.migration.migration_batch import BatchWindow
-from src.features.migration.migration_batch_model import MigrationBatchModel
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.platform.storage.absolute_path import AbsolutePath
@@ -29,6 +30,14 @@ from tests.unit.features.migration.batch_helpers import (
 pytestmark = pytest.mark.unit
 
 UNKNOWN_BATCH = "507f1f77bcf86cd799439011"
+#: An id nothing can carry, and an id no child carries.
+MISSING_BATCHES = ["not-an-object-id", UNKNOWN_BATCH]
+
+
+async def _stored_batch_documents() -> int:
+    """Documents in the collection batches used to be stored in."""
+    database = MigrationTaskModel.get_pymongo_collection().database
+    return await database["migration_batches"].count_documents({})
 
 
 def _source(handler_service, relative: str) -> AbsolutePath:
@@ -139,38 +148,42 @@ class TestBatchPreflight:
 
 
 class TestCreateBatch:
-    async def test_creates_one_pending_child_per_file_under_one_batch(
-        self, batch_svc, init_db, two_cat_handler_service,
+    async def test_creates_children_sharing_one_batch_id_and_stores_no_batch_document(
+        self, batch_svc, init_db, two_cat_handler_service, task_factory,
     ):
         """
-        Scenario: a batch is created over three files
+        Scenario: a batch over videos in different states is only its children
           Given videos "movie_a.mp4", "movie_b.mp4" and "subdir/movie_c.mp4"
-          And an empty target directory in Target-category
-          When a batch is created for the three files into that directory
-          Then one batch document is stored with that target directory
-          And three PENDING migration tasks are stored, each with that batch's id
-          And their target paths are the target directory plus each file's name
-          And nothing is reported as skipped
+          And "movie_b.mp4" is already the source of a PROCESSING migration outside any batch
+          When a batch is created for the three files into the Target-category directory
+          Then PENDING children are stored for "movie_a.mp4" and "movie_c.mp4"
+          And both carry the batch id returned, and their targets are in that directory
+          And "movie_b.mp4" is reported as skipped with a reason
+          And no batch document is stored
         """
+        await task_factory(
+            source_path=f"{SOURCE_ROOT}/movie_b.mp4",
+            target_path=f"{TARGET_ROOT}/elsewhere/movie_b.mp4",
+            status=TaskStatus.PROCESSING,
+        )
+
         creation = await batch_svc.create_batch(
             _three_sources(two_cat_handler_service), _target_dir(two_cat_handler_service), None
         )
 
-        stored_batches = await MigrationBatchModel.find_all().to_list()
-        assert [b.target_dir for b in stored_batches] == [TARGET_ROOT]
-        assert creation.batch.id == stored_batches[0].id
-
+        assert creation.batch_id is not None
         children = await MigrationTaskModel.find(
-            MigrationTaskModel.batch_id == creation.batch.id
+            MigrationTaskModel.batch_id == PydanticObjectId(creation.batch_id)
         ).to_list()
         assert sorted(c.target_path for c in children) == [
             f"{TARGET_ROOT}/movie_a.mp4",
-            f"{TARGET_ROOT}/movie_b.mp4",
             f"{TARGET_ROOT}/movie_c.mp4",
         ]
         assert {c.status for c in children} == {TaskStatus.PENDING}
-        assert len(creation.tasks) == 3
-        assert creation.skipped == []
+        assert sorted(str(t.id) for t in creation.tasks) == sorted(str(c.id) for c in children)
+        assert [s.source_path for s in creation.skipped] == [f"{SOURCE_ROOT}/movie_b.mp4"]
+        assert creation.skipped[0].reason
+        assert await _stored_batch_documents() == 0
 
     async def test_file_already_migrating_is_skipped_and_the_rest_are_created(
         self, batch_svc, init_db, two_cat_handler_service, task_factory,
@@ -258,8 +271,8 @@ class TestCreateBatch:
           Given videos "movie_a.mp4" and "movie_b.mp4"
           And both are sources of active migration tasks outside any batch
           When a batch is created for both files
-          Then no batch is returned
-          And no batch document is stored
+          Then no batch id is returned
+          And no task carries a batch id, and no batch document is stored
           And both files are reported as skipped
         """
         for name, status in (("movie_a", TaskStatus.PENDING), ("movie_b", TaskStatus.PROCESSING)):
@@ -275,8 +288,9 @@ class TestCreateBatch:
 
         creation = await batch_svc.create_batch(sources, _target_dir(two_cat_handler_service), None)
 
-        assert creation.batch is None
-        assert await MigrationBatchModel.find_all().count() == 0
+        assert creation.batch_id is None
+        assert await MigrationTaskModel.find(MigrationTaskModel.batch_id != None).count() == 0  # noqa: E711
+        assert await _stored_batch_documents() == 0
         assert len(creation.skipped) == 2
 
 
@@ -291,7 +305,7 @@ class TestBatchSummary:
           Then the summary reports total 5, active 2, completed 1, failed 1, cancelled 1
           And the summary is not settled
         """
-        batch = await make_batch()
+        batch = make_batch()
         for name, status in (
             ("a", TaskStatus.PENDING),
             ("b", TaskStatus.PROCESSING),
@@ -319,7 +333,7 @@ class TestBatchSummary:
           Then the summary reports active 0
           And the summary is settled
         """
-        batch = await make_batch()
+        batch = make_batch()
         for name, status in (("a", TaskStatus.COMPLETED), ("b", TaskStatus.FAILED), ("c", TaskStatus.CANCELLED)):
             await add_child(task_factory, batch, name, status)
 
@@ -328,14 +342,20 @@ class TestBatchSummary:
         assert summary.active == 0
         assert summary.settled is True
 
-    async def test_summary_of_an_unknown_batch_is_none(self, batch_svc, init_db):
+    @pytest.mark.parametrize("batch_id", MISSING_BATCHES)
+    async def test_summary_of_a_batch_no_child_carries_is_none(
+        self, batch_svc, init_db, task_factory, batch_id,
+    ):
         """
-        Scenario: summarizing a batch that does not exist
-          Given no batch with id "507f1f77bcf86cd799439011"
+        Scenario: a batch id no child carries is no batch
+          Given a migration task outside any batch
+          And a batch id that is malformed, or that no task carries
           When that batch is summarized
           Then the summary is None
         """
-        assert await batch_svc.summarize(UNKNOWN_BATCH) is None
+        await task_factory()
+
+        assert await batch_svc.summarize(batch_id) is None
 
 
 class TestCancelBatch:
@@ -350,7 +370,7 @@ class TestCancelBatch:
           And "movie_c.mp4" is still COMPLETED
           And the ids of the settled children are reported as ["movie_a.mp4"'s id]
         """
-        batch = await make_batch()
+        batch = make_batch()
         queued = await add_child(task_factory, batch, "movie_a", TaskStatus.PENDING)
         running = await add_child(task_factory, batch, "movie_b", TaskStatus.PROCESSING)
         done = await add_child(task_factory, batch, "movie_c", TaskStatus.COMPLETED, sub_dir="subdir/")
@@ -372,7 +392,7 @@ class TestCancelBatch:
           Then "movie_a.mp4" is still COMMITTING with cancel_requested False
           And "movie_b.mp4" is stored as CANCELLED
         """
-        batch = await make_batch()
+        batch = make_batch()
         committing = await add_child(task_factory, batch, "movie_a", TaskStatus.COMMITTING)
         queued = await add_child(task_factory, batch, "movie_b", TaskStatus.PENDING)
 
@@ -383,15 +403,21 @@ class TestCancelBatch:
         assert stored.cancel_requested is False
         assert (await MigrationTaskModel.get(queued.id)).status == TaskStatus.CANCELLED
 
-    async def test_cancelling_an_unknown_batch_is_rejected(self, batch_svc, init_db):
+    @pytest.mark.parametrize("batch_id", MISSING_BATCHES)
+    async def test_cancelling_a_batch_no_child_carries_is_rejected(
+        self, batch_svc, init_db, task_factory, batch_id,
+    ):
         """
-        Scenario: cancelling a batch that does not exist
-          Given no batch with id "507f1f77bcf86cd799439011"
+        Scenario: cancelling a batch id no child carries
+          Given a migration task outside any batch
+          And a batch id that is malformed, or that no task carries
           When that batch is cancelled
-          Then InputValidationError is raised
+          Then InputValidationError says the batch does not exist
         """
-        with pytest.raises(InputValidationError):
-            await batch_svc.cancel_batch(UNKNOWN_BATCH)
+        await task_factory()
+
+        with pytest.raises(InputValidationError, match="batch does not exist"):
+            await batch_svc.cancel_batch(batch_id)
 
 
 class TestRetryBatch:
@@ -406,7 +432,7 @@ class TestRetryBatch:
           And "movie_c.mp4" is still COMPLETED
           And the ids of "movie_a.mp4" and "movie_b.mp4" are reported as requeued
         """
-        batch = await make_batch()
+        batch = make_batch()
         failed_commit = await add_child(
             task_factory, batch, "movie_a", TaskStatus.FAILED, failed_step=TaskStatus.COMMITTING.value
         )
@@ -424,15 +450,21 @@ class TestRetryBatch:
         assert (await MigrationTaskModel.get(done.id)).status == TaskStatus.COMPLETED
         assert sorted(requeued) == sorted([str(failed_commit.id), str(failed_copy.id)])
 
-    async def test_retrying_an_unknown_batch_is_rejected(self, batch_svc, init_db):
+    @pytest.mark.parametrize("batch_id", MISSING_BATCHES)
+    async def test_retrying_a_batch_no_child_carries_is_rejected(
+        self, batch_svc, init_db, task_factory, batch_id,
+    ):
         """
-        Scenario: retrying a batch that does not exist
-          Given no batch with id "507f1f77bcf86cd799439011"
+        Scenario: retrying a batch id no child carries
+          Given a migration task outside any batch
+          And a batch id that is malformed, or that no task carries
           When that batch is retried
-          Then InputValidationError is raised
+          Then InputValidationError says the batch does not exist
         """
-        with pytest.raises(InputValidationError):
-            await batch_svc.retry_batch(UNKNOWN_BATCH)
+        await task_factory()
+
+        with pytest.raises(InputValidationError, match="batch does not exist"):
+            await batch_svc.retry_batch(batch_id)
 
 
 class TestNextToDispatch:
@@ -445,7 +477,7 @@ class TestNextToDispatch:
           When the next 2 children are requested, excluding "b" which is already held
           Then "c" and "d" are returned, in that order
         """
-        batch = await make_batch()
+        batch = make_batch()
         children = {}
         for name, status in (
             ("a", TaskStatus.COMPLETED),
@@ -479,7 +511,7 @@ class TestDirectoryMetadataSettledOnce:
           And no directory metadata was refreshed
         """
         await video_factory(name="movie_a", path=f"{SOURCE_ROOT}/movie_a.mp4")
-        batch = await make_batch()
+        batch = make_batch()
         child = await add_child(task_factory, batch, "movie_a")
 
         await _drain(two_cat_migration_svc.run_task(str(child.id)))
@@ -522,7 +554,7 @@ class TestDirectoryMetadataSettledOnce:
           Then the Test-resource root, "subdir" and the target directory are each
             refreshed exactly once
         """
-        batch = await make_batch()
+        batch = make_batch()
         await add_child(task_factory, batch, "movie_a", TaskStatus.COMPLETED)
         await add_child(task_factory, batch, "movie_b", TaskStatus.COMPLETED)
         await add_child(task_factory, batch, "movie_c", TaskStatus.COMPLETED, sub_dir="subdir/")
@@ -546,7 +578,7 @@ class TestDirectoryMetadataSettledOnce:
           Then the root and the target directory are refreshed
           And "subdir" is not refreshed
         """
-        batch = await make_batch()
+        batch = make_batch()
         await add_child(task_factory, batch, "movie_a", TaskStatus.COMPLETED)
         await add_child(task_factory, batch, "movie_c", TaskStatus.CANCELLED, sub_dir="subdir/")
 
@@ -566,7 +598,7 @@ class TestDirectoryMetadataSettledOnce:
           When the batch is settled
           Then no directory metadata is refreshed
         """
-        batch = await make_batch()
+        batch = make_batch()
         await add_child(task_factory, batch, "movie_a", TaskStatus.COMPLETED)
         await add_child(task_factory, batch, "movie_b", TaskStatus.PROCESSING)
 

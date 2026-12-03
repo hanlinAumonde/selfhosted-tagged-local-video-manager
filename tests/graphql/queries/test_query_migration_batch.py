@@ -19,8 +19,8 @@ class TestTasksOfABatch:
           When getMigrationTasks is called with batchId "B1"
           Then exactly "movie_a" and "movie_b" are returned
         """
-        b1 = await make_batch()
-        b2 = await make_batch()
+        b1 = make_batch()
+        b2 = make_batch()
         await add_child(task_factory, b1, "movie_a", TaskStatus.PENDING)
         await add_child(task_factory, b1, "movie_b", TaskStatus.FAILED)
         await add_child(task_factory, b2, "movie_c", TaskStatus.PENDING)
@@ -46,7 +46,7 @@ class TestTasksOfABatch:
           Then "movie_a" has batchId "B1"
           And "movie_d" has a null batchId
         """
-        b1 = await make_batch()
+        b1 = make_batch()
         await add_child(task_factory, b1, "movie_a")
         await task_factory(
             source_path="Test-category/Test-resource/movie_d.mp4",

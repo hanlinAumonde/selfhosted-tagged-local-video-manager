@@ -29,6 +29,23 @@ pytestmark = pytest.mark.unit
 # The template is usable without migration
 # =======================================================================
 
+class TestStageTransitions:
+    # Scenario: finishing the processing phase moves the task straight into COMMITTING
+    #   Given a reindex task stored as PROCESSING with no cancel requested
+    #   When the machine finishes its processing phase
+    #   Then the transition is reported as taken
+    #   And the stored and in-memory status are both COMMITTING
+    async def test_finishing_processing_moves_straight_into_committing(self, reindex_task_factory):
+        machine = ReindexStateMachine()
+        task = await reindex_task_factory(status=TaskStatus.PROCESSING)
+
+        moved = await machine._finish_processing(task)
+
+        assert moved is True
+        assert task.status == TaskStatus.COMMITTING
+        assert (await ReindexTaskModel.get(task.id)).status == TaskStatus.COMMITTING
+
+
 class TestGenericTaskType:
     async def test_a_non_migration_task_runs_all_three_phases(self, reindex_task_factory):
         machine = ReindexStateMachine()
@@ -42,9 +59,9 @@ class TestGenericTaskType:
     async def test_template_needs_no_storage_or_metadata_collaborators(self):
         """The base constructor takes nothing migration-shaped; a task type that needs
         handlers injects them into its own subclass."""
-        machine = ReindexStateMachine()
+        machine = ReindexStateMachine(progress_flush_interval=2.0)
 
-        assert machine._progress_flush_interval == 3.0
+        assert machine._progress_flush_interval == 2.0
 
     async def test_progress_frames_carry_the_task_types_own_unit(self, reindex_task_factory):
         task = await reindex_task_factory(documents_total=10)
@@ -119,15 +136,25 @@ class TestModelBinding:
 # =======================================================================
 
 class TestRecoveryCompensation:
-    async def test_plan_recovery_maps_status_to_resume_point(self, reindex_task_factory):
-        task = await reindex_task_factory(status=TaskStatus.COMMITTED)
+    # Scenario: a task resumes at the stage it stopped in
+    #   Given a reindex task left in <stage> by a dead process
+    #   When plan_recovery runs
+    #   Then the task is planned, stored as PENDING with resume_from <stage>
+    #   And the compensation hook is called with <stage>
+    @pytest.mark.parametrize(
+        "stage", [TaskStatus.PROCESSING, TaskStatus.COMMITTING, TaskStatus.CLEANING_UP]
+    )
+    async def test_a_task_resumes_at_the_stage_it_stopped_in(self, reindex_task_factory, stage):
+        machine = CompensatingReindexStateMachine()
+        task = await reindex_task_factory(status=stage)
 
-        plan = await ReindexStateMachine().plan_recovery()
+        plan = await machine.plan_recovery()
 
         assert plan == [str(task.id)]
         stored = await ReindexTaskModel.get(task.id)
         assert stored.status == TaskStatus.PENDING
-        assert stored.resume_from == TaskStatus.CLEANING_UP
+        assert stored.resume_from == stage
+        assert machine.compensated == [(str(task.id), stage)]
 
     async def test_compensation_hook_defaults_to_doing_nothing(self, reindex_task_factory):
         """A task type with no side effects to undo needs no recovery code at all."""

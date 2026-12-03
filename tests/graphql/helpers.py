@@ -393,15 +393,15 @@ subscription MigrationProgress($input: MigrationTaskActionInput!) {
 """
 
 
-MIGRATION_RETRY_SUBSCRIPTION = """
-subscription MigrationRetry($input: MigrationTaskActionInput!) {
-  migrationRetrySubscription(input: $input) {
-    taskId
-    status
-    bytesTransferred
-    totalBytes
-    progressPercentage
-    message
+RETRY_MIGRATION_TASK = """
+mutation RetryMigrationTask($input: MigrationTaskActionInput!) {
+  retryMigrationTask(input: $input) {
+    success
+    task {
+      id
+      status
+      errorMessage
+    }
   }
 }
 """

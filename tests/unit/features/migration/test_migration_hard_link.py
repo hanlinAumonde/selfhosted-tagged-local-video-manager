@@ -198,6 +198,7 @@ def _service(
         ),
         series_service=SeriesService(),
         library_service=LibraryService(view_history_limit=1000),
+        progress_flush_interval=0.05,
         copy_slots=DeviceSlots.from_settings(settings),
     )
 

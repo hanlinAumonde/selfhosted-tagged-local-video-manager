@@ -54,7 +54,7 @@ class MigrationWorker:
             progress_flush_interval=settings.tasks.progress_flush_interval,
             copy_slots=DeviceSlots.from_settings(settings),
         )
-        self.publisher = ProgressPublisher(redis, settings.tasks.latest_frame_ttl)
+        self.publisher = ProgressPublisher(redis)
         self.dispatcher = TaskDispatcher(broker, MigrationTaskModel)
         self.batches = MigrationBatchService(self.service)
         self.window = BatchWindow(settings.tasks.batch_window)

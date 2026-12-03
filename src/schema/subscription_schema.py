@@ -38,13 +38,6 @@ class Subscription:
             yield status
 
     @strawberry.subscription(permission_classes=[IsAdmin])
-    async def migrationRetrySubscription(
-        self, info: strawberry.Info, input: MigrationTaskActionInput
-    ) -> AsyncGenerator[MigrationProgressStatus, None]:
-        async for status in migration_resolver.resolve_migration_retry(input=input, info=info):
-            yield status
-
-    @strawberry.subscription(permission_classes=[IsAdmin])
     async def migrationBatchProgress(
         self, info: strawberry.Info, input: MigrationBatchActionInput
     ) -> AsyncGenerator[MigrationBatchProgress, None]:

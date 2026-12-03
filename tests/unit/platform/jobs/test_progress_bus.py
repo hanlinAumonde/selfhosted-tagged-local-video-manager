@@ -1,11 +1,11 @@
 """Progress frames travelling from a worker process to the web process over Redis.
 
-Runs against the real Redis testcontainer: publishing, the ``latest`` key, the single
-pattern subscription in the web process and the watchdog are all exercised for real.
+Runs against the real Redis testcontainer: publishing, the single pattern subscription
+in the web process, the database snapshot an observer opens with and the watchdog are all
+exercised for real.
 """
 
 import asyncio
-import json
 
 import pytest
 import pytest_asyncio
@@ -19,9 +19,6 @@ from src.platform.jobs.task_model import TaskStatus
 from src.platform.redis.redis_service import RedisService
 
 pytestmark = pytest.mark.unit
-
-LATEST_FRAME_TTL = 60
-
 
 def _frame(task_id: str, status: TaskStatus, current: int = 0, total: int = 100) -> ProgressFrame:
     return ProgressFrame(task_id=task_id, status=status.value, current=current, total=total)
@@ -53,7 +50,7 @@ def prefix(redis_prefix: str) -> str:
 
 @pytest.fixture
 def publisher(redis_service) -> ProgressPublisher:
-    return ProgressPublisher(redis_service, LATEST_FRAME_TTL)
+    return ProgressPublisher(redis_service)
 
 
 @pytest_asyncio.fixture
@@ -71,6 +68,16 @@ async def bus_factory(redis_service):
         await bus.stop()
 
 
+async def _publish_before_anyone_watches(bus, publisher, frame: ProgressFrame) -> None:
+    """Publish a frame and wait until the bus has dispatched it, so an observer attached
+    afterwards cannot receive it."""
+    witness = bus.observe(frame.task_id, _Snapshots(_frame(frame.task_id, TaskStatus.PENDING)))
+    await anext(witness)
+    await publisher.publish(frame)
+    await asyncio.wait_for(anext(witness), timeout=2)
+    await witness.aclose()
+
+
 async def _rest(stream, timeout: float = 2.0) -> list[ProgressFrame]:
     """Consume a stream to its end, failing the test if it does not end in time."""
 
@@ -81,57 +88,41 @@ async def _rest(stream, timeout: float = 2.0) -> list[ProgressFrame]:
 
 
 class TestPublisher:
-    async def test_published_frame_is_stored_as_latest_with_a_short_ttl(
-        self, redis, redis_service, prefix
-    ):
-        # Given a ProgressPublisher on prefix "pfx"
-        publisher = ProgressPublisher(redis_service, LATEST_FRAME_TTL)
-
-        # When it publishes a PROCESSING frame for task "t1" at 40 of 100
+    # Scenario: publishing leaves nothing behind in Redis
+    #   Given a ProgressPublisher on prefix "pfx"
+    #   When it publishes a PROCESSING frame and then a COMPLETED frame for task "t1"
+    #   Then no key exists under "pfx:task:" — the database is the only stored state
+    async def test_publishing_stores_no_key_for_the_task(self, redis, publisher, prefix):
         await publisher.publish(_frame("t1", TaskStatus.PROCESSING, 40))
+        await publisher.publish(_frame("t1", TaskStatus.COMPLETED, 100))
 
-        # Then key "pfx:task:t1:latest" holds that frame
-        stored = json.loads(await redis.get(f"{prefix}:task:t1:latest"))
-        assert stored["status"] == "PROCESSING"
-        assert stored["current"] == 40
-        assert stored["total"] == 100
-        # And the key's remaining TTL is between 1 and 60 seconds
-        assert 0 < await redis.ttl(f"{prefix}:task:t1:latest") <= 60
+        assert [key async for key in redis.scan_iter(match=f"{prefix}:task:*")] == []
 
 
 class TestObserve:
-    async def test_observer_opens_with_the_latest_frame(self, bus_factory, publisher):
-        # Given task "t1" whose latest frame is PROCESSING at 40 of 100
-        bus = await bus_factory()
-        await publisher.publish(_frame("t1", TaskStatus.PROCESSING, 40))
-        snapshots = _Snapshots(_frame("t1", TaskStatus.PENDING))
-
-        # When a client observes "t1"
-        stream = bus.observe("t1", snapshots)
-        first = await anext(stream)
-        await stream.aclose()
-
-        # Then the first frame it receives is that PROCESSING frame at 40
-        assert (first.status, first.current) == ("PROCESSING", 40)
-        # And the DB snapshot function is not called
-        assert snapshots.calls == []
-
-    async def test_observer_opens_with_the_db_snapshot_when_no_latest_frame_exists(
-        self, bus_factory
+    # Scenario: an observer joining mid-run opens with the stored state, then follows live
+    #   Given task "t1" already running, with PROCESSING 40 published before anyone watched
+    #   And a snapshot function that returns PROCESSING at 30 — the last flushed progress
+    #   When a client observes "t1"
+    #   Then the first frame it receives is the PROCESSING snapshot at 30
+    #   And when the publisher then sends PROCESSING 60 and COMPLETED 100
+    #   Then the client receives those frames and the stream ends after COMPLETED
+    async def test_an_observer_joining_mid_run_opens_with_the_snapshot_then_follows(
+        self, bus_factory, publisher
     ):
-        # Given task "t1" with no latest frame in Redis
         bus = await bus_factory()
-        # And a snapshot function that returns a PENDING frame for "t1"
-        snapshots = _Snapshots(_frame("t1", TaskStatus.PENDING))
+        await _publish_before_anyone_watches(bus, publisher, _frame("t1", TaskStatus.PROCESSING, 40))
+        snapshots = _Snapshots(_frame("t1", TaskStatus.PROCESSING, 30))
 
-        # When a client observes "t1"
         stream = bus.observe("t1", snapshots)
         first = await anext(stream)
-        await stream.aclose()
 
-        # Then the first frame it receives is that PENDING frame
-        assert first.status == "PENDING"
+        assert (first.status, first.current) == ("PROCESSING", 30)
         assert snapshots.calls == ["t1"]
+        await publisher.publish(_frame("t1", TaskStatus.PROCESSING, 60))
+        await publisher.publish(_frame("t1", TaskStatus.COMPLETED, 100))
+        rest = await _rest(stream)
+        assert [(f.status, f.current) for f in rest] == [("PROCESSING", 60), ("COMPLETED", 100)]
 
     async def test_observer_follows_live_frames_until_a_terminal_frame(
         self, bus_factory, publisher
@@ -155,7 +146,7 @@ class TestObserve:
         ]
 
     async def test_observing_a_settled_task_yields_its_state_and_ends(self, bus_factory):
-        # Given task "t1" whose snapshot is COMPLETED and no latest frame exists
+        # Given task "t1" whose snapshot is COMPLETED
         bus = await bus_factory()
         snapshots = _Snapshots(_frame("t1", TaskStatus.COMPLETED, 100))
 
@@ -224,7 +215,7 @@ class TestIdleSubscription:
         )
         bus = ProgressBus(service, watchdog_interval=60)
         await bus.start()
-        publisher = ProgressPublisher(service, LATEST_FRAME_TTL)
+        publisher = ProgressPublisher(service)
         try:
             # And a client observing task "t1", which opened with its PENDING snapshot
             stream = bus.observe("t1", _Snapshots(_frame("t1", TaskStatus.PENDING)))
@@ -304,22 +295,19 @@ class TestSlowObserver:
         assert len(frames) < 6
 
 
-class TestStaleLatestFrame:
-    """The latest frame outlives its run by up to a minute, so it can describe a run that
-    has since been superseded — a failed run that was retried straight away."""
-
+class TestRetriedTask:
     # Scenario: a retried task is not reported as still failed
-    #   Given task "t1" whose latest frame is FAILED from an earlier run
+    #   Given task "t1" whose FAILED frame from an earlier run was published
     #   And a snapshot function that returns a PENDING frame for "t1", as after a retry
     #   When a client observes "t1"
     #   Then the first frame it receives is the PENDING snapshot, not the FAILED frame
     #   And when the publisher then sends PROCESSING 50 and COMPLETED 100
     #   Then the client receives those frames and the stream ends after COMPLETED
-    async def test_terminal_latest_frame_contradicted_by_the_store_is_not_reported(
+    async def test_a_retried_task_does_not_open_with_its_previous_failure(
         self, bus_factory, publisher
     ):
         bus = await bus_factory()
-        await publisher.publish(_frame("t1", TaskStatus.FAILED, 30))
+        await _publish_before_anyone_watches(bus, publisher, _frame("t1", TaskStatus.FAILED, 30))
         snapshots = _Snapshots(_frame("t1", TaskStatus.PENDING))
 
         stream = bus.observe("t1", snapshots)
@@ -330,36 +318,3 @@ class TestStaleLatestFrame:
         await publisher.publish(_frame("t1", TaskStatus.COMPLETED, 100))
         rest = await _rest(stream)
         assert [(f.status, f.current) for f in rest] == [("PROCESSING", 50), ("COMPLETED", 100)]
-
-    # Scenario: a terminal latest frame that the store agrees with still ends the stream
-    #   Given task "t1" whose latest frame is COMPLETED at 100
-    #   And a snapshot function that returns a COMPLETED frame for "t1"
-    #   When a client observes "t1"
-    #   Then it receives exactly the COMPLETED frame at 100 and the stream ends
-    async def test_terminal_latest_frame_confirmed_by_the_store_ends_the_stream(
-        self, bus_factory, publisher
-    ):
-        bus = await bus_factory()
-        await publisher.publish(_frame("t1", TaskStatus.COMPLETED, 100))
-        snapshots = _Snapshots(_frame("t1", TaskStatus.COMPLETED, 100))
-
-        frames = await _rest(bus.observe("t1", snapshots))
-
-        assert [(f.status, f.current) for f in frames] == [("COMPLETED", 100)]
-
-
-class TestConfiguredLatestFrameTtl:
-    async def test_the_latest_frame_lives_as_long_as_the_publisher_is_told(
-        self, redis, redis_service, prefix
-    ):
-        """
-        Scenario: how long the latest frame is kept is set by whoever builds the publisher
-          Given a ProgressPublisher built with a latest-frame TTL of 5 seconds
-          When it publishes a PROCESSING frame for task "t1"
-          Then the latest-frame key of "t1" expires within 5 seconds
-        """
-        publisher = ProgressPublisher(redis_service, latest_frame_ttl=5)
-
-        await publisher.publish(_frame("t1", TaskStatus.PROCESSING, 40))
-
-        assert 0 < await redis.ttl(f"{prefix}:task:t1:latest") <= 5

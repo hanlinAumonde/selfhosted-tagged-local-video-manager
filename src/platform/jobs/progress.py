@@ -13,6 +13,10 @@ class ProgressFrame:
 
     Frozen because a single frame is broadcast to every observer of a task; no consumer
     may edit what the others are about to read.
+
+    ``batch_id`` is stamped on by the publisher for a task that belongs to a batch, so one
+    frame on the task's channel can reach the batch's observers too. The state machine
+    never sets it.
     """
 
     task_id: str
@@ -21,6 +25,7 @@ class ProgressFrame:
     total: int
     unit: str = "bytes"
     message: str | None = None
+    batch_id: str | None = None
 
     @property
     def percentage(self) -> float:

@@ -10,6 +10,7 @@ with which parameters — are part of what is asserted, because the number of ro
 is the point of several of these methods.
 """
 
+import asyncio
 import io
 from datetime import datetime, timezone
 
@@ -304,6 +305,31 @@ async def test_write_file_puts_the_object(s3_handler: S3ResourceHandler, stub: S
     stub.add_response("put_object", {}, {"Bucket": BUCKET, "Key": FILE_KEY, "Body": b"data"})
 
     await s3_handler.write_file(FILE_KEY, b"data")
+
+
+# Scenario: a streamed upload interrupted by a worker shutdown aborts the multipart upload
+#   Given a multipart upload created for a key
+#   And a data stream that raises CancelledError before any part is sent — how a worker
+#       shutdown reaches the copy
+#   When write_file_streaming is awaited
+#   Then the multipart upload is aborted, so no invisible parts stay in the bucket
+#   And CancelledError is re-raised unchanged, so the task keeps its state for recovery
+async def test_a_cancelled_streaming_write_aborts_the_upload_and_reraises(
+    s3_handler: S3ResourceHandler, stub: Stubber
+):
+    stub.add_response(
+        "create_multipart_upload", {"UploadId": "upload-1"}, {"Bucket": BUCKET, "Key": FILE_KEY}
+    )
+    stub.add_response(
+        "abort_multipart_upload", {}, {"Bucket": BUCKET, "Key": FILE_KEY, "UploadId": "upload-1"}
+    )
+
+    async def shut_down():
+        yield b"some bytes"
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        await s3_handler.write_file_streaming(FILE_KEY, shut_down())
 
 
 # Scenario: deleting a file is one delete request

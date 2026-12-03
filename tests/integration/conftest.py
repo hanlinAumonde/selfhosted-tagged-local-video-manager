@@ -367,9 +367,7 @@ def integration_context(
         ContextEnum.MIGRATION_BATCH_SERVICE: MigrationBatchService(real_migration_service),
         ContextEnum.MIGRATION_DISPATCHER: TaskDispatcher(migration_broker, MigrationTaskModel),
         ContextEnum.PROGRESS_BUS: real_progress_bus,
-        ContextEnum.PROGRESS_PUBLISHER: ProgressPublisher(
-            redis_service, integration_settings.tasks.latest_frame_ttl
-        ),
+        ContextEnum.PROGRESS_PUBLISHER: ProgressPublisher(redis_service),
         ContextEnum.ACCOUNT_SERVICE: real_account_service,
         ContextEnum.SESSION_STORE: real_session_store,
         ContextEnum.REQUEST_AUTH: admin_request_auth,

@@ -17,9 +17,9 @@ import {
   GetMigrationTasksDocument,
   MigrationBatchProgressDocument,
   MigrationProgressDocument,
-  MigrationRetryDocument,
   MigrationStatusEnum,
   RetryMigrationBatchDocument,
+  RetryMigrationTaskDocument,
 } from '../../../core/graphql/generated/graphql';
 import { aBatchSummary, aMigrationTask, aProgressFrame } from '../../../../testing/migration-fixtures';
 import { apolloAsInTheApp } from '../../../../testing/apollo-testing';
@@ -97,6 +97,20 @@ describe('MigrationTaskList', () => {
 
   async function pushProgress(op: TestOperation, frame: ReturnType<typeof aProgressFrame>) {
     op.flushData({ migrationProgressSubscription: frame });
+    await settle();
+  }
+
+  async function answerRetry() {
+    const op = apollo.expectOne(RetryMigrationTaskDocument);
+    const id = op.operation.variables['input'].taskId;
+    op.flushData({
+      retryMigrationTask: {
+        __typename: 'MigrationTaskMutationResult',
+        success: true,
+        errorMessage: null,
+        task: { __typename: 'MigrationTask', id, status: Pending },
+      },
+    });
     await settle();
   }
 
@@ -315,8 +329,8 @@ describe('MigrationTaskList', () => {
       await tick(RELOAD_DEBOUNCE + 50);
       await list([task('a', { status: Failed })]);
       await clickIn('a.mp4', 'Retry');
-      apollo.expectOne(MigrationRetryDocument).flushData({ migrationRetrySubscription: aProgressFrame('a', Processing, 100) });
-      await settle();
+      await answerRetry();
+      await pushProgress(apollo.expectOne(MigrationProgressDocument), aProgressFrame('a', Processing, 100));
 
       expect(buttonIn('a.mp4', 'Cancelling…')).toBeUndefined();
       expect(buttonIn('a.mp4', 'Cancel')?.disabled).toBe(false);
@@ -352,7 +366,7 @@ describe('MigrationTaskList', () => {
 
       await clickIn('a.mp4', 'Retry');
 
-      expect(apollo.expectOne(MigrationRetryDocument).operation.variables['input']).toEqual({ taskId: 'a' });
+      expect(apollo.expectOne(RetryMigrationTaskDocument).operation.variables['input']).toEqual({ taskId: 'a' });
     });
   });
 

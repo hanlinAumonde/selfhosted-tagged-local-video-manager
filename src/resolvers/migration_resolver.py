@@ -151,18 +151,22 @@ async def resolve_migration_progress(
         yield MigrationProgressStatus.from_service(status)
 
 
-async def resolve_migration_retry(
+async def resolve_retry_migration_task(
     input: MigrationTaskActionInput, info: strawberry.Info
-) -> AsyncGenerator[MigrationProgressStatus, None]:
+) -> MigrationTaskMutationResult:
     """
-    Resolve function to retry a failed migration task and stream its progress.
+    Resolve function to put a failed migration task back in the worker queue.
+
+    A mutation rather than a subscription: a reconnecting WebSocket client re-sends the
+    subscriptions still in flight, which would retry the task a second time. Progress is
+    followed afterwards through ``migrationProgressSubscription``.
 
     :param input: Input containing the task ID.
     :type input: MigrationTaskActionInput
     :param info: Strawberry GraphQL info object.
     :type info: strawberry.Info
-    :yield: Progress frames until the retried task reaches a terminal status.
-    :rtype: AsyncGenerator[MigrationProgressStatus, None]
+    :return: Success flag and the reset task, in PENDING status.
+    :rtype: MigrationTaskMutationResult
     :raises InputValidationError: If the input fails validation, the task does not exist,
         or it is not in FAILED status.
     """
@@ -170,14 +174,15 @@ async def resolve_migration_retry(
 
     service: MigrationService = get_context_value(info, ContextEnum.MIGRATION_SERVICE)
     dispatcher: TaskDispatcher = get_context_value(info, ContextEnum.MIGRATION_DISPATCHER)
-    bus: ProgressBus = get_context_value(info, ContextEnum.PROGRESS_BUS)
 
     # The resume point is stored on the task; the worker reads it when it claims the task.
-    await service.prepare_retry(validated.task_id)
+    task = await service.prepare_retry(validated.task_id)
     await dispatcher.submit(validated.task_id)
 
-    async for status in bus.observe(validated.task_id, service.build_snapshot):
-        yield MigrationProgressStatus.from_service(status)
+    return MigrationTaskMutationResult(
+        success=True,
+        task=MigrationTask.from_model(task),
+    )
 
 
 async def resolve_get_migration_tasks(
@@ -288,7 +293,7 @@ async def resolve_create_migration_batch(
         await dispatcher.submit(str(task.id))
 
     return CreateMigrationBatchResult(
-        batch_id=strawberry.ID(str(creation.batch.id)) if creation.batch else None,
+        batch_id=strawberry.ID(creation.batch_id) if creation.batch_id else None,
         tasks=[MigrationTask.from_model(task) for task in creation.tasks],
         skipped=[
             SkippedMigrationSource(

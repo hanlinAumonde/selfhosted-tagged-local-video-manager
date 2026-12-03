@@ -1,4 +1,4 @@
-"""Progress for a batch of tasks: frames published once more on the batch's channel, and
+"""Progress for a batch of tasks: child frames carry their batch id on the task channel, and
 observers that follow a whole batch rather than one task.
 
 Runs against the real Redis testcontainer. The batch summary is opaque to the bus; the
@@ -55,48 +55,48 @@ async def _messages(pubsub, window: float = 0.5) -> list[dict]:
 
 
 class TestPublishingForABatch:
-    async def test_frame_published_with_a_batch_id_reaches_the_batch_channel(
+    async def test_a_child_frame_travels_on_its_task_channel_carrying_the_batch_id(
         self, redis, prefix, publisher,
     ):
         """
-        Scenario: a child's frame goes to its task channel and to its batch channel
-          Given a subscriber to channel "pfx:batch:B:progress"
-          And a subscriber to channel "pfx:task:t1:progress"
+        Scenario: a child's frame goes out once, on its task's channel, naming its batch
+          Given a subscriber to channel "pfx:task:t1:progress"
+          And a subscriber to pattern "pfx:batch:*"
           When a PROCESSING frame for task "t1" is published with batch id "B"
-          Then both subscribers receive that frame
+          Then the task subscriber receives that frame once, with batch_id "B"
+          And the batch-pattern subscriber receives nothing
         """
-        batch_sub = redis.pubsub(ignore_subscribe_messages=True)
         task_sub = redis.pubsub(ignore_subscribe_messages=True)
-        await batch_sub.subscribe(f"{prefix}:batch:B:progress")
+        batch_sub = redis.pubsub(ignore_subscribe_messages=True)
         await task_sub.subscribe(f"{prefix}:task:t1:progress")
+        await batch_sub.psubscribe(f"{prefix}:batch:*")
         try:
             await publisher.publish(_frame("t1", TaskStatus.PROCESSING, 40), batch_id="B")
 
-            for received in (await _messages(batch_sub), await _messages(task_sub)):
-                assert [(m["task_id"], m["status"], m["current"]) for m in received] == [
-                    ("t1", "PROCESSING", 40)
-                ]
+            received = await _messages(task_sub)
+            assert [(m["task_id"], m["current"], m["batch_id"]) for m in received] == [
+                ("t1", 40, "B")
+            ]
+            assert await _messages(batch_sub) == []
         finally:
-            await batch_sub.aclose()
             await task_sub.aclose()
+            await batch_sub.aclose()
 
-    async def test_frame_published_without_a_batch_id_reaches_no_batch_channel(
-        self, redis, prefix, publisher,
-    ):
+    async def test_a_frame_outside_any_batch_names_no_batch(self, redis, prefix, publisher):
         """
         Scenario: a task outside any batch publishes as before
-          Given a subscriber to pattern "pfx:batch:*:progress"
+          Given a subscriber to channel "pfx:task:t1:progress"
           When a PROCESSING frame for task "t1" is published without a batch id
-          Then the batch subscriber receives nothing
+          Then the subscriber receives that frame with no batch_id
         """
-        batch_sub = redis.pubsub(ignore_subscribe_messages=True)
-        await batch_sub.psubscribe(f"{prefix}:batch:*:progress")
+        task_sub = redis.pubsub(ignore_subscribe_messages=True)
+        await task_sub.subscribe(f"{prefix}:task:t1:progress")
         try:
             await publisher.publish(_frame("t1", TaskStatus.PROCESSING, 40))
 
-            assert await _messages(batch_sub) == []
+            assert [m["batch_id"] for m in await _messages(task_sub)] == [None]
         finally:
-            await batch_sub.aclose()
+            await task_sub.aclose()
 
 
 class TestObservingABatch:
@@ -248,18 +248,38 @@ class TestObservingABatch:
 
         assert [(e.summary, e.frame) for e in rest] == [({"total": 1, "active": 0}, None)]
 
-    async def test_a_task_observer_sees_a_batch_child_frame_once(self, bus_factory, publisher):
+    async def test_each_observer_receives_a_batch_child_frame_once(self, bus_factory, publisher):
         """
-        Scenario: a child's frame travels on two channels but reaches a task observer once
-          Given an observer of task "t1"
-          When a COMPLETED frame for "t1" is published with batch id "B"
-          Then the task observer receives exactly one frame
+        Scenario: one frame, dispatched by its fields to every kind of observer once
+          Given an observer of task "t1", an observer of task "t2" and an observer of batch "B"
+          When a PROCESSING frame for "t1" is published with batch id "B"
+          And a PROCESSING frame for "t2" is published without a batch id
+          And COMPLETED frames for "t1" (batch "B") and "t2" follow
+          Then the observer of "t1" receives its two frames, each once
+          And the observer of "t2" receives its two frames, each once
+          And the observer of "B" receives only the frames of "t1", each once
         """
         bus = await bus_factory()
-        stream = bus.observe("t1", _Snapshots(_frame("t1", TaskStatus.PROCESSING, 10)))
-        await _next(stream)
+        first = bus.observe("t1", _Snapshots(_frame("t1", TaskStatus.PENDING)))
+        second = bus.observe("t2", _Snapshots(_frame("t2", TaskStatus.PENDING)))
+        batch = bus.observe_batch("B", _Summaries({"total": 1, "active": 1}), _settled)
+        await _next(first)
+        await _next(second)
+        await _next(batch)
 
+        await publisher.publish(_frame("t1", TaskStatus.PROCESSING, 10), batch_id="B")
+        await publisher.publish(_frame("t2", TaskStatus.PROCESSING, 20))
         await publisher.publish(_frame("t1", TaskStatus.COMPLETED, 100), batch_id="B")
-        rest = await _rest(stream)
+        await publisher.publish(_frame("t2", TaskStatus.COMPLETED, 100))
+        batch_events = [await _next(batch), await _next(batch)]
+        await batch.aclose()
 
-        assert [(f.task_id, f.status) for f in rest] == [("t1", "COMPLETED")]
+        assert [(f.status, f.current) for f in await _rest(first)] == [
+            ("PROCESSING", 10), ("COMPLETED", 100),
+        ]
+        assert [(f.status, f.current) for f in await _rest(second)] == [
+            ("PROCESSING", 20), ("COMPLETED", 100),
+        ]
+        assert [(e.frame.task_id, e.frame.status) for e in batch_events] == [
+            ("t1", "PROCESSING"), ("t1", "COMPLETED"),
+        ]

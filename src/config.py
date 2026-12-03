@@ -115,8 +115,6 @@ class TaskConfig(BaseModel):
     # Children of one batch a worker runs at once. Device slots already bound the real
     # concurrency; the window only keeps one batch from taking every global slot.
     batch_window: int = 2
-    # Seconds a task's latest progress frame is kept for observers that attach late.
-    latest_frame_ttl: int = 60
 
 
 class S3HandlerConfig(BaseModel):

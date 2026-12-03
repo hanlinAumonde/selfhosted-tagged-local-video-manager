@@ -5,6 +5,8 @@ from pymongo import IndexModel
 
 from src.platform.jobs.task_model import BaseTaskModel
 
+_ACTIVE = {"status": {"$in": ["PENDING", "PROCESSING", "COMMITTING", "CLEANING_UP"]}}
+
 class MigrationTaskModel(BaseTaskModel):
     # Path info (DB format)
     source_path: str
@@ -58,27 +60,18 @@ class MigrationTaskModel(BaseTaskModel):
         indexes = [
             [("status", pymongo.ASCENDING)],
             [("created_at", pymongo.DESCENDING)],
-            [("source_path", pymongo.ASCENDING)],
-            [("target_path", pymongo.ASCENDING)],
             [("batch_id", pymongo.ASCENDING), ("status", pymongo.ASCENDING)],
+            
             IndexModel(
                 [("source_path", pymongo.ASCENDING)],
+                name="source_path_active_unique",
                 unique=True,
-                partialFilterExpression={
-                    "status": {"$in": [
-                        "PENDING", "PROCESSING", "PROCESS_DONE",
-                        "COMMITTING", "COMMITTED", "CLEANING_UP",
-                    ]}
-                },
+                partialFilterExpression=_ACTIVE,
             ),
             IndexModel(
                 [("target_path", pymongo.ASCENDING)],
+                name="target_path_active_unique",
                 unique=True,
-                partialFilterExpression={
-                    "status": {"$in": [
-                        "PENDING", "PROCESSING", "PROCESS_DONE",
-                        "COMMITTING", "COMMITTED", "CLEANING_UP",
-                    ]}
-                },
+                partialFilterExpression=_ACTIVE,
             ),
         ]

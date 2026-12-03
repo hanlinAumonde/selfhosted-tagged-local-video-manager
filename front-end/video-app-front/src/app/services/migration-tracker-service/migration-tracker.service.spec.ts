@@ -5,12 +5,14 @@ import { MockInstance } from 'vitest';
 
 import { MigrationTrackerService } from './migration-tracker.service';
 import { VideoUpdateEventService } from '../video-update-event-service/video-update-event.service';
+import { ToastService } from '../toast-service/toast.service';
+import { ToastType } from '../../shared/models/toast.model';
 import {
   GetMigrationTasksDocument,
   MigrationBatchProgressDocument,
   MigrationProgressDocument,
-  MigrationRetryDocument,
   MigrationStatusEnum,
+  RetryMigrationTaskDocument,
 } from '../../core/graphql/generated/graphql';
 import { MigrationBatchSummaryDetail, MigrationProgressDetail } from '../../shared/models/GQL-result.model';
 import { ACTIVE_MIGRATION_STATUSES } from '../../shared/models/migration.model';
@@ -27,12 +29,14 @@ describe('MigrationTrackerService', () => {
   let apollo: ApolloTestingController;
   let emitMigrated: MockInstance<VideoUpdateEventService['emitMigrated']>;
   let settled: string[];
+  let toast: MockInstance<ToastService['emitNewToast']>;
 
   beforeEach(() => {
     TestBed.configureTestingModule({ imports: [ApolloTestingModule] });
     tracker = TestBed.inject(MigrationTrackerService);
     apollo = apolloAsInTheApp();
     emitMigrated = vi.spyOn(TestBed.inject(VideoUpdateEventService), 'emitMigrated');
+    toast = vi.spyOn(TestBed.inject(ToastService), 'emitNewToast').mockImplementation(() => {});
     settled = [];
     tracker.onTaskSettled().subscribe(id => settled.push(id));
   });
@@ -372,11 +376,54 @@ describe('MigrationTrackerService', () => {
   });
 
   describe('retry', () => {
-    it('opens a single retry subscription even when clicked twice', async () => {
+    async function answerRetry(op: TestOperation, taskId: string) {
+      op.flushData({
+        retryMigrationTask: {
+          __typename: 'MigrationTaskMutationResult',
+          success: true,
+          errorMessage: null,
+          task: { __typename: 'MigrationTask', id: taskId, status: Pending },
+        },
+      });
+      await tick();
+    }
+
+    it('re-queues the task with the retry mutation, then follows it through migrationProgress', async () => {
+      /*
+        Given a failed task moving "local/a/x.mp4" to "local/b/x.mp4"
+        When retry() is called for it
+        Then a RetryMigrationTask mutation is sent for the task, and no subscription yet
+        When the mutation succeeds
+        Then a migrationProgress subscription is opened for the task
+        When the backend pushes a PROCESSING frame and then a COMPLETED frame
+        Then liveProgress holds the COMPLETED frame
+        And onTaskSettled() emits the task id
+        And a Migrated event is emitted for "local/a" and "local/b"
+      */
+      const task = aMigrationTask({ status: Failed, sourcePath: 'local/a/x.mp4', targetPath: 'local/b/x.mp4' });
+
+      tracker.retry(task);
+      await tick();
+      const retryOp = apollo.expectOne(RetryMigrationTaskDocument);
+      expect(retryOp.operation.variables['input']).toEqual({ taskId: task.id });
+      expect(apollo.match(MigrationProgressDocument)).toHaveLength(0);
+
+      await answerRetry(retryOp, task.id);
+      const op = (await opened(MigrationProgressDocument)).get(task.id)!;
+      await pushProgress(op, aProgressFrame(task.id, Processing, 500));
+      const done = aProgressFrame(task.id, Completed, 1000);
+      await pushProgress(op, done);
+
+      expect(tracker.liveProgress().get(task.id)).toEqual(done);
+      expect(settled).toEqual([task.id]);
+      expect(emitMigrated).toHaveBeenCalledExactlyOnceWith('local/a', 'local/b');
+    });
+
+    it('sends a single retry even when clicked twice', async () => {
       /*
         Given a failed task
-        When retry() is called twice for it
-        Then exactly one migrationRetry subscription is opened
+        When retry() is called twice for it before the first retry is answered
+        Then exactly one RetryMigrationTask mutation is sent
       */
       const task = aMigrationTask({ status: Failed });
 
@@ -384,28 +431,35 @@ describe('MigrationTrackerService', () => {
       tracker.retry(task);
 
       await tick();
-      expect(apollo.match(MigrationRetryDocument)).toHaveLength(1);
+      expect(apollo.match(RetryMigrationTaskDocument)).toHaveLength(1);
     });
 
-    it('handles retry frames the same way as tracked tasks', async () => {
+    it('keeps the task failed and says why when the retry is refused', async () => {
       /*
-        Given a failed task moving "local/a/x.mp4" to "local/b/x.mp4" that is being retried
-        When the backend pushes a PROCESSING frame and then a COMPLETED frame
-        Then liveProgress holds the COMPLETED frame
-        And onTaskSettled() emits the task id
-        And a Migrated event is emitted for "local/a" and "local/b"
+        Given a failed task
+        When retry() is called and the backend refuses with "only failed tasks can be retried"
+        Then an error toast carries "only failed tasks can be retried"
+        And no migrationProgress subscription is opened, and liveProgress holds no frame for it
+        And a later retry() sends a new RetryMigrationTask mutation
       */
-      const task = aMigrationTask({ status: Failed, sourcePath: 'local/a/x.mp4', targetPath: 'local/b/x.mp4' });
+      const task = aMigrationTask({ status: Failed });
+
       tracker.retry(task);
-      const op = (await opened(MigrationRetryDocument)).get(task.id)!;
+      await tick();
+      apollo.expectOne(RetryMigrationTaskDocument).graphqlErrors([
+        { message: 'only failed tasks can be retried' } as never,
+      ]);
+      await tick();
 
-      await pushTaskFrame(op, aProgressFrame(task.id, Processing, 500), 'migrationRetrySubscription');
-      const done = aProgressFrame(task.id, Completed, 1000);
-      await pushTaskFrame(op, done, 'migrationRetrySubscription');
+      expect(toast).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('only failed tasks can be retried'), ToastType.Error,
+      );
+      expect(apollo.match(MigrationProgressDocument)).toHaveLength(0);
+      expect(tracker.liveProgress().has(task.id)).toBe(false);
 
-      expect(tracker.liveProgress().get(task.id)).toEqual(done);
-      expect(settled).toEqual([task.id]);
-      expect(emitMigrated).toHaveBeenCalledExactlyOnceWith('local/a', 'local/b');
+      tracker.retry(task);
+      await tick();
+      expect(apollo.match(RetryMigrationTaskDocument)).toHaveLength(1);
     });
   });
 

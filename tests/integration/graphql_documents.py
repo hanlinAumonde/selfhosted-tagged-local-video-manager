@@ -140,6 +140,15 @@ mutation CancelMigrationTask($input: MigrationTaskActionInput!) {
 }
 """
 
+RETRY_MIGRATION_TASK = """
+mutation RetryMigrationTask($input: MigrationTaskActionInput!) {
+  retryMigrationTask(input: $input) {
+    success
+    task { id status }
+  }
+}
+"""
+
 GET_MIGRATION_TASKS = """
 query GetMigrationTasks($input: MigrationTaskQueryInput!) {
   getMigrationTasks(input: $input) {

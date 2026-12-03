@@ -4,6 +4,8 @@ The web process holds no in-memory state shared with the worker, so cancel and r
 must leave everything the worker needs on the task document.
 """
 
+import asyncio
+
 import pytest
 from beanie.operators import Set
 
@@ -11,6 +13,7 @@ from src.errors import InputValidationError
 from src.features.catalog.video_model import VideoModel
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
+from tests.unit.features.migration.cancel_helpers import raise_cancel_flag
 
 pytestmark = pytest.mark.unit
 
@@ -69,6 +72,44 @@ class TestCancel:
             await two_cat_migration_svc.cancel_task(str(task.id))
         # And the stored cancel_requested is still False
         assert (await MigrationTaskModel.get(task.id)).cancel_requested is False
+
+
+    # Scenario: a cancel raised on the document stops a running copy
+    #   Given a PENDING migration of "movie_a.mp4" from Test-category to Target-category
+    #   And a source that arrives in 10-byte chunks, 0.05 seconds apart
+    #   And the web process raises cancel_requested on the document after the first chunk
+    #   When the worker runs the task
+    #   Then the run ends well before the whole file could have been read
+    #   And the stored status is CANCELLED
+    #   And the target file does not exist, and the source file still holds its content
+    async def test_a_cancel_raised_on_the_document_stops_a_running_copy(
+        self, two_cat_migration_svc, init_db, two_cat_handler_service,
+        video_factory, task_factory, local_resource_dir, target_dir, monkeypatch,
+    ):
+        await video_factory(name="movie_a", path=SOURCE_DB)
+        task = await task_factory(source_path=SOURCE_DB, target_path=TARGET_DB)
+        handler = two_cat_handler_service.get_handler("Test-category")
+        read_file_streaming = handler.read_file_streaming
+
+        async def slow_read(path, chunk_size=1024 * 1024):
+            first = True
+            async for chunk in read_file_streaming(path, chunk_size=10):
+                yield chunk
+                if first:
+                    first = False
+                    await raise_cancel_flag(task)
+                await asyncio.sleep(0.05)
+
+        monkeypatch.setattr(handler, "read_file_streaming", slow_read)
+
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        await _drain(two_cat_migration_svc.run_task(str(task.id)))
+
+        assert loop.time() - started < 0.4
+        assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.CANCELLED
+        assert not (target_dir / "movie_a.mp4").exists()
+        assert (local_resource_dir / "movie_a.mp4").read_bytes() == b"a" * 100
 
 
 class TestRetry:

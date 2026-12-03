@@ -128,8 +128,6 @@ tasks:
   reconcile_interval: 300.0
   # Children of one batch run at once; keeps one batch from taking every slot.
   batch_window: 2
-  # Seconds the latest progress frame of a task is kept for late observers.
-  latest_frame_ttl: 60
 
 # Logging config
 logging:

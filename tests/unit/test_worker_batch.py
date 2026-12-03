@@ -84,7 +84,7 @@ class TestBatchWindowInTheWorker:
           And the run for "movie_c.mp4" has returned
         """
         await _videos_for(video_factory, "movie_a.mp4", "movie_b.mp4", "subdir/movie_c.mp4")
-        batch = await make_batch()
+        batch = make_batch()
         a = await add_child(task_factory, batch, "movie_a")
         b = await add_child(task_factory, batch, "movie_b")
         c = await add_child(task_factory, batch, "movie_c", sub_dir="subdir/")
@@ -120,7 +120,7 @@ class TestBatchWindowInTheWorker:
         settings = Settings.model_validate(payload)
         monkeypatch.setattr("src.config._settings", settings)
         await _videos_for(video_factory, "movie_a.mp4", "movie_b.mp4")
-        batch = await make_batch()
+        batch = make_batch()
         a = await add_child(task_factory, batch, "movie_a")
         b = await add_child(task_factory, batch, "movie_b")
         worker = worker_factory(settings)
@@ -148,7 +148,7 @@ class TestBatchWindowInTheWorker:
           Then it runs to COMPLETED
         """
         await _videos_for(video_factory, "movie_a.mp4", "movie_b.mp4", "subdir/movie_c.mp4")
-        batch = await make_batch()
+        batch = make_batch()
         a = await add_child(task_factory, batch, "movie_a")
         c = await add_child(task_factory, batch, "movie_c", sub_dir="subdir/")
         single = await task_factory(
@@ -185,7 +185,7 @@ class TestHandOffToTheNextChild:
           And the id of "movie_b.mp4" is not delivered again
         """
         await _videos_for(video_factory, "movie_a.mp4", "movie_b.mp4", "subdir/movie_c.mp4")
-        batch = await make_batch()
+        batch = make_batch()
         a = await add_child(task_factory, batch, "movie_a")
         b = await add_child(task_factory, batch, "movie_b")
         c = await add_child(task_factory, batch, "movie_c", sub_dir="subdir/")
@@ -216,7 +216,7 @@ class TestHandOffToTheNextChild:
           When the worker receives "movie_a.mp4"
           Then the id of "movie_b.mp4" is delivered to the migration queue
         """
-        batch = await make_batch()
+        batch = make_batch()
         cancelled = await add_child(task_factory, batch, "movie_a", TaskStatus.CANCELLED)
         pending = await add_child(task_factory, batch, "movie_b")
         broker = RecordingBroker()
@@ -227,24 +227,24 @@ class TestHandOffToTheNextChild:
         assert broker.delivered == [str(pending.id)]
 
 
-class TestBatchProgressChannel:
-    async def test_child_frames_are_also_published_on_the_batch_channel(
+class TestBatchProgressFrames:
+    async def test_child_frames_carry_their_batch_id(
         self, worker_factory, redis, video_factory, task_factory,
     ):
         """
-        Scenario: observers of the batch see each child's frames
+        Scenario: a child's frames name its batch, so the batch's observers can be reached
           Given a batch with one PENDING child "movie_a.mp4"
-          And a subscriber to that batch's progress channel
+          And a subscriber to that child's task progress channel
           When the worker runs that child to COMPLETED
-          Then the subscriber receives frames for that child's task id
+          Then every frame the subscriber receives carries the batch's id
           And the last of them is COMPLETED
         """
         await _videos_for(video_factory, "movie_a.mp4")
-        batch = await make_batch()
+        batch = make_batch()
         child = await add_child(task_factory, batch, "movie_a")
         worker = worker_factory()
         pubsub = redis.pubsub(ignore_subscribe_messages=True)
-        await pubsub.subscribe(f"worker-test:batch:{batch.id}:progress")
+        await pubsub.subscribe(f"worker-test:task:{child.id}:progress")
         try:
             await worker.run(str(child.id))
 
@@ -259,7 +259,7 @@ class TestBatchProgressChannel:
             await pubsub.aclose()
 
         assert frames
-        assert {f["task_id"] for f in frames} == {str(child.id)}
+        assert {(f["task_id"], f["batch_id"]) for f in frames} == {(str(child.id), str(batch.id))}
         assert frames[-1]["status"] == "COMPLETED"
 
 
@@ -277,7 +277,7 @@ class TestDirectoryRefreshAtTheEnd:
             refreshed exactly once
         """
         await _videos_for(video_factory, "movie_a.mp4", "subdir/movie_c.mp4")
-        batch = await make_batch()
+        batch = make_batch()
         a = await add_child(task_factory, batch, "movie_a")
         c = await add_child(task_factory, batch, "movie_c", sub_dir="subdir/")
         worker = worker_factory()

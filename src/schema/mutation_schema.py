@@ -31,6 +31,8 @@ class Mutation:
 
     cancelMigrationTask: MigrationTaskMutationResult = strawberry.mutation(resolver=migration_resolver.resolve_cancel_migration_task, permission_classes=[IsAdmin])
 
+    retryMigrationTask: MigrationTaskMutationResult = strawberry.mutation(resolver=migration_resolver.resolve_retry_migration_task, permission_classes=[IsAdmin])
+
     migrationBatchPreflight: MigrationBatchPreflightResult = strawberry.mutation(resolver=migration_resolver.resolve_migration_batch_preflight, permission_classes=[IsAdmin])
 
     createMigrationBatch: CreateMigrationBatchResult = strawberry.mutation(resolver=migration_resolver.resolve_create_migration_batch, permission_classes=[IsAdmin])

@@ -381,7 +381,9 @@ class S3ResourceHandler(BaseResourceHandler):
 
             return total_written
 
-        except Exception:
+        # BaseException, not Exception: a worker shutdown arrives as CancelledError, and
+        # parts left behind by an unaborted upload are invisible yet still billed.
+        except BaseException:
             await asyncio.to_thread(
                 client.abort_multipart_upload,
                 Bucket=bucket,

@@ -374,7 +374,7 @@ async def init_task_infrastructure() -> TaskInfrastructure:
     _task_infrastructure = TaskInfrastructure(
         migration_dispatcher=dispatcher,
         progress_bus=bus,
-        progress_publisher=ProgressPublisher(redis, settings.tasks.latest_frame_ttl),
+        progress_publisher=ProgressPublisher(redis),
     )
     return _task_infrastructure
 

@@ -61,6 +61,7 @@ def migration_svc(
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
         library_service=LibraryService(view_history_limit=1000),
+        progress_flush_interval=0.05,
     )
 
 
@@ -80,6 +81,7 @@ def slotted_migration_svc(
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
         library_service=LibraryService(view_history_limit=1000),
+        progress_flush_interval=0.05,
         copy_slots=DeviceSlots.from_settings(two_category_settings),
     )
 
@@ -100,6 +102,7 @@ def two_cat_migration_svc(
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
         library_service=LibraryService(view_history_limit=1000),
+        progress_flush_interval=0.05,
     )
 
 

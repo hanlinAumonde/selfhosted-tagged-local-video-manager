@@ -163,7 +163,7 @@ class TestNothingMovesWhileACancelCanLand:
 
 class TestRecoveringARename:
     # Scenario: a crash before the rename still moves the file
-    #   Given a task stored as PROCESS_DONE with move_by_rename set
+    #   Given a task stored as COMMITTING with move_by_rename set
     #   And the file is still at the source
     #   When recovery plans the task and the worker runs it
     #   Then the stored status is COMPLETED
@@ -173,7 +173,7 @@ class TestRecoveringARename:
         self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf,
     ):
         await shelving_task.set({
-            MigrationTaskModel.status: TaskStatus.PROCESS_DONE,
+            MigrationTaskModel.status: TaskStatus.COMMITTING,
             MigrationTaskModel.move_by_rename: True,
         })
 
@@ -249,7 +249,7 @@ class TestRecoveringARename:
         assert (shelf / "movie_a.mp4").read_bytes() == CONTENT
 
     # Scenario: a file missing from both ends fails the migration
-    #   Given a task stored as PROCESS_DONE with move_by_rename set
+    #   Given a task stored as COMMITTING with move_by_rename set
     #   And the file exists at neither the source nor the target
     #   When recovery plans the task and the worker runs it
     #   Then the stored status is FAILED
@@ -258,7 +258,7 @@ class TestRecoveringARename:
         self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf,
     ):
         await shelving_task.set({
-            MigrationTaskModel.status: TaskStatus.PROCESS_DONE,
+            MigrationTaskModel.status: TaskStatus.COMMITTING,
             MigrationTaskModel.move_by_rename: True,
         })
         (local_resource_dir / "movie_a.mp4").unlink()

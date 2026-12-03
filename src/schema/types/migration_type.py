@@ -24,9 +24,7 @@ from src.schema.types.pydantic_types.migration_type import (
 class MigrationStatusEnum(Enum):
     PENDING = "PENDING"
     PROCESSING = "PROCESSING"
-    PROCESS_DONE = "PROCESS_DONE"
     COMMITTING = "COMMITTING"
-    COMMITTED = "COMMITTED"
     CLEANING_UP = "CLEANING_UP"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"

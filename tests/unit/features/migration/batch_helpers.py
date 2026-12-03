@@ -1,9 +1,10 @@
 """Building batches and their children directly in the database, and watching which
 directories get refreshed. Shared by the batch service tests and the worker tests."""
 
-import time
+from dataclasses import dataclass, field
 
-from src.features.migration.migration_batch_model import MigrationBatchModel
+from beanie import PydanticObjectId
+
 from src.features.migration.migration_service import MigrationService
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
@@ -13,20 +14,26 @@ SOURCE_ROOT = "Test-category/Test-resource"
 TARGET_ROOT = "Target-category/Target-resource"
 
 
-async def make_batch(target_dir: str = TARGET_ROOT, conflict_strategy: str | None = None) -> MigrationBatchModel:
-    batch = MigrationBatchModel(
-        target_dir=target_dir,
-        target_category=target_dir.split("/", 1)[0],
-        conflict_strategy=conflict_strategy,
-        created_at=time.time(),
-    )
-    await batch.insert()
-    return batch
+@dataclass(frozen=True)
+class Batch:
+    """A batch is only an id its children share; this also says where they move to."""
+
+    target_dir: str = TARGET_ROOT
+    id: PydanticObjectId = field(default_factory=PydanticObjectId)
+
+    @property
+    def target_category(self) -> str:
+        return self.target_dir.split("/", 1)[0]
+
+
+def make_batch(target_dir: str = TARGET_ROOT) -> Batch:
+    """A fresh batch id. Nothing is stored: a batch exists once a child carries its id."""
+    return Batch(target_dir=target_dir)
 
 
 async def add_child(
     task_factory,
-    batch: MigrationBatchModel,
+    batch: Batch,
     name: str,
     status: TaskStatus = TaskStatus.PENDING,
     sub_dir: str = "",

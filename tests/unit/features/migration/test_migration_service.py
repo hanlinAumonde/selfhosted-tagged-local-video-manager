@@ -276,6 +276,39 @@ class TestCancelTask:
 # =======================================================================
 
 class TestRunTask:
+    # Scenario: each stage hands the task straight to the next
+    #   Given a PENDING migration of "movie_a.mp4" from Test-category to Target-category
+    #   When the worker runs it to the end
+    #   Then the commit stage starts on a task stored as COMMITTING
+    #   And the cleanup stage starts on a task stored as CLEANING_UP
+    #   And the stored status ends COMPLETED
+    async def test_each_stage_hands_the_task_straight_to_the_next(
+        self, two_cat_migration_svc, init_db, video_factory, task_factory, monkeypatch,
+    ):
+        svc = two_cat_migration_svc
+        await video_factory(name="movie_a", path="Test-category/Test-resource/movie_a.mp4")
+        task = await task_factory(
+            source_path="Test-category/Test-resource/movie_a.mp4",
+            target_path="Target-category/Target-resource/movie_a.mp4",
+        )
+        stored_on_entry: dict[str, TaskStatus] = {}
+
+        def record_entry(phase: str, run):
+            async def wrapped(running):
+                stored_on_entry[phase] = (await MigrationTaskModel.get(running.id)).status
+                return await run(running)
+            return wrapped
+
+        monkeypatch.setattr(svc, "_execute_commit", record_entry("commit", svc._execute_commit))
+        monkeypatch.setattr(svc, "_execute_cleanup", record_entry("cleanup", svc._execute_cleanup))
+
+        await _collect(svc.run_task(str(task.id)))
+
+        assert stored_on_entry == {
+            "commit": TaskStatus.COMMITTING, "cleanup": TaskStatus.CLEANING_UP,
+        }
+        assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
+
     async def test_full_migration_flow(
         self, two_cat_migration_svc, init_db, two_cat_handler_service,
         video_factory, local_resource_dir, target_dir,
@@ -357,7 +390,7 @@ class TestRunTask:
         target_fs = str(target_dir / "movie_a.mp4").replace("\\", "/")
         target_db = target_handler.convert_to_DB_format_path(target_fs)
 
-        # Simulate a crash right after COMMITTED: target file present, record moved.
+        # Simulate a crash right after the commit: target file present, record moved.
         (target_dir / "movie_a.mp4").write_bytes(b"a" * 100)
         await video_factory(name="movie_a", path=target_db, category="Target-category")
 
@@ -467,8 +500,9 @@ class TestPrepareRetry:
             error_message="previous failure",
         )
 
-        start_from = await svc.prepare_retry(str(task.id))
-        assert start_from == TaskStatus.PROCESSING
+        returned = await svc.prepare_retry(str(task.id))
+        assert returned.status == TaskStatus.PENDING
+        assert returned.resume_from == TaskStatus.PROCESSING
 
         reset = await MigrationTaskModel.get(task.id)
         assert reset.status == TaskStatus.PENDING
@@ -481,21 +515,26 @@ class TestPrepareRetry:
         refreshed = await MigrationTaskModel.get(task.id)
         assert refreshed.status == TaskStatus.COMPLETED
 
-    async def test_retry_resumes_from_recorded_step(
-        self, two_cat_migration_svc, init_db, task_factory,
+    # Scenario: a task that failed in a stage is retried from that stage
+    #   Given a FAILED migration task whose failed_step is <stage>
+    #   When prepare_retry is called
+    #   Then the reset task resumes from <stage>
+    @pytest.mark.parametrize("stage", [TaskStatus.COMMITTING, TaskStatus.CLEANING_UP])
+    async def test_retry_resumes_from_the_stage_that_failed(
+        self, two_cat_migration_svc, init_db, task_factory, stage,
     ):
-        """failed_step must survive the DB round-trip and map onto a resumable phase."""
-        task = await task_factory(
-            status=TaskStatus.FAILED,
-            failed_step=TaskStatus.COMMITTED.value,
-        )
-        assert await two_cat_migration_svc.prepare_retry(str(task.id)) == TaskStatus.CLEANING_UP
+        task = await task_factory(status=TaskStatus.FAILED, failed_step=stage.value)
+
+        reset = await two_cat_migration_svc.prepare_retry(str(task.id))
+
+        assert reset.resume_from == stage
 
     async def test_retry_tolerates_unparsable_failed_step(
         self, two_cat_migration_svc, init_db, task_factory,
     ):
         task = await task_factory(status=TaskStatus.FAILED, failed_step="garbage")
-        assert await two_cat_migration_svc.prepare_retry(str(task.id)) == TaskStatus.PROCESSING
+        reset = await two_cat_migration_svc.prepare_retry(str(task.id))
+        assert reset.resume_from == TaskStatus.PROCESSING
 
     async def test_retry_nonexistent_raises(self, two_cat_migration_svc, init_db):
         from bson import ObjectId
@@ -515,30 +554,41 @@ class TestPrepareRetry:
 # =======================================================================
 
 class TestPlanRecovery:
+    # Scenario: a migration resumes at the stage it stopped in; only a copy is undone
+    #   Given a migration task left in <stage> by a dead worker
+    #   And a file at its target path
+    #   When plan_recovery runs
+    #   Then the task is planned, stored as PENDING with resume_from <stage>
+    #   And the target file is removed only when <stage> is PROCESSING, since only the
+    #       copy can leave something partial behind
     @pytest.mark.parametrize(
-        "interrupted_at,expected_resume",
+        "stage,target_kept",
         [
-            (TaskStatus.PROCESSING, TaskStatus.PROCESSING),
-            (TaskStatus.PROCESS_DONE, TaskStatus.COMMITTING),
-            (TaskStatus.COMMITTING, TaskStatus.COMMITTING),
-            (TaskStatus.COMMITTED, TaskStatus.CLEANING_UP),
-            (TaskStatus.CLEANING_UP, TaskStatus.CLEANING_UP),
+            (TaskStatus.PROCESSING, False),
+            (TaskStatus.COMMITTING, True),
+            (TaskStatus.CLEANING_UP, True),
         ],
     )
-    async def test_resume_point_per_status(
-        self, two_cat_migration_svc, init_db, task_factory,
-        interrupted_at, expected_resume,
+    async def test_a_migration_resumes_at_the_stage_it_stopped_in(
+        self, two_cat_migration_svc, init_db, two_cat_handler_service,
+        target_dir, task_factory, stage, target_kept,
     ):
-        task = await task_factory(status=interrupted_at)
+        target_handler = two_cat_handler_service.get_handler("Target-category")
+        target_fs = str(target_dir / "movie_a.mp4").replace("\\", "/")
+        (target_dir / "movie_a.mp4").write_bytes(b"a" * 100)
+        task = await task_factory(
+            target_path=target_handler.convert_to_DB_format_path(target_fs),
+            target_category="Target-category",
+            status=stage,
+        )
+
         plan = await two_cat_migration_svc.plan_recovery()
 
         assert str(task.id) in plan
-
-        # Every recovered task is handed back to the queue as PENDING, with the phase to
-        # resume at stored for the worker's claim.
         refreshed = await MigrationTaskModel.get(task.id)
         assert refreshed.status == TaskStatus.PENDING
-        assert refreshed.resume_from == expected_resume
+        assert refreshed.resume_from == stage
+        assert (target_dir / "movie_a.mp4").exists() is target_kept
 
     @pytest.mark.parametrize(
         "status", [TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED]

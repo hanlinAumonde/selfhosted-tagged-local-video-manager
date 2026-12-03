@@ -24,6 +24,7 @@ export class MigrationTrackerService {
 
   private watched = new Map<string, MigrationTaskItem>();
   private subscriptions = new Map<string, Subscription>();
+  private retrying = new Set<string>();
 
   private progress = signal<ReadonlyMap<string, MigrationProgressDetail>>(new Map());
   private settled$ = new Subject<string>();
@@ -135,14 +136,23 @@ export class MigrationTrackerService {
   }
 
   /**
-   * Retry a failed task and watch the run it starts. Unlike track(), this is an
-   * action: the subscription is what tells the backend to re-queue the task.
+   * Put a failed task back in the queue, then watch the run it starts. A refused retry
+   * leaves the task failed; GqlService already shows the reason.
    */
   retry(task: MigrationTaskItem): void {
-    // Guards a double-click: the button stays enabled until the first frame lands,
-    // and a second retry subscription would re-queue a task already on its way.
-    if (this.watched.has(task.id)) return;
-    this.watch(task, this.gqlService.migrationRetrySubscription({ taskId: task.id }));
+    // The button stays enabled until the first frame lands; a second click would be
+    // refused by the backend and shown as an error.
+    if (this.retrying.has(task.id) || this.watched.has(task.id)) return;
+    this.retrying.add(task.id);
+
+    this.gqlService.retryMigrationTaskMutation({ taskId: task.id }).subscribe({
+      next: (result) => {
+        this.retrying.delete(task.id);
+        const status = result.data?.task?.status;
+        if (result.data?.success && status) this.track([{ ...task, status }]);
+      },
+      error: () => this.retrying.delete(task.id),
+    });
   }
 
   /**

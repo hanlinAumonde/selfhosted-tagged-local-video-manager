@@ -88,12 +88,12 @@ class TestTargetedWrites:
         await set_stored_fields(created, cancel_requested=True)
 
         # When the machine writes a status change for that task
-        await machine._update_task_status(in_memory, TaskStatus.PROCESS_DONE)
+        await machine._update_task_status(in_memory, TaskStatus.COMMITTING)
 
         # Then the stored document still has cancel_requested=True
         stored = await ReindexTaskModel.get(created.id)
         assert stored.cancel_requested is True
-        assert stored.status == TaskStatus.PROCESS_DONE
+        assert stored.status == TaskStatus.COMMITTING
 
     async def test_progress_flush_keeps_fields_it_does_not_own(self, reindex_task_factory):
         # Given a reindex task loaded into memory with index_name "books"
@@ -137,8 +137,8 @@ class TestRecoveryPlan:
     async def test_orphan_is_reset_to_pending_with_its_resume_point_stored(
         self, reindex_task_factory
     ):
-        # Given a reindex task left in COMMITTED by a dead process
-        task = await reindex_task_factory(status=TaskStatus.COMMITTED)
+        # Given a reindex task left in CLEANING_UP by a dead process
+        task = await reindex_task_factory(status=TaskStatus.CLEANING_UP)
 
         # When plan_recovery runs
         planned = await ReindexStateMachine().plan_recovery()

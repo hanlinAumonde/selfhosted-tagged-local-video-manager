@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-import time
 
 from beanie import PydanticObjectId
 from beanie.operators import NotIn
@@ -7,7 +6,6 @@ from bson import ObjectId
 from bson.errors import InvalidId
 
 from src.errors import InputValidationError
-from src.features.migration.migration_batch_model import MigrationBatchModel
 from src.features.migration.migration_service import MigrationPreflightResult, MigrationService
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.logger import get_logger
@@ -38,8 +36,8 @@ class SkippedSource:
 
 @dataclass
 class BatchCreation:
-    #: None when no file could be added, in which case no batch is stored.
-    batch: MigrationBatchModel | None
+    #: The id the children share; None when no file could be added.
+    batch_id: str | None
     tasks: list[MigrationTaskModel]
     skipped: list[SkippedSource]
 
@@ -137,7 +135,13 @@ def _object_id(batch_id: str) -> ObjectId | None:
 
 
 class MigrationBatchService:
-    """Creates, inspects and steers batches; each child is run by ``MigrationService``."""
+    """
+    Creates, inspects and steers batches; each child is run by ``MigrationService``.
+
+    A batch is only an id its children share. Nothing else about it is stored: it exists
+    while a child carries its id, which is always, since tasks are never deleted and a
+    batch with no child is never handed out.
+    """
 
     def __init__(self, migration_service: MigrationService):
         self._migrations = migration_service
@@ -179,7 +183,7 @@ class MigrationBatchService:
         conflict_strategy: str | None,
     ) -> BatchCreation:
         """
-        Store a batch and one PENDING child per file that can be migrated.
+        Store one PENDING child per file that can be migrated, all under a new batch id.
 
         A file that cannot — already migrating, gone, or in conflict under ``"skip"`` —
         is reported and left out rather than failing the others. Nothing is dispatched.
@@ -190,32 +194,24 @@ class MigrationBatchService:
         :type target_dir: AbsolutePath
         :param conflict_strategy: Applied to every file whose name is taken at the target.
         :type conflict_strategy: str | None
-        :return: The batch, its children, and the files left out with the reason.
+        :return: The batch id, its children, and the files left out with the reason.
         :rtype: BatchCreation
         """
-        batch = MigrationBatchModel(
-            target_dir=target_dir.DB_format_path(),
-            target_category=target_dir.category,
-            conflict_strategy=conflict_strategy,
-            created_at=time.time(),
-        )
-        await batch.insert()
-
+        batch_id = PydanticObjectId()
         tasks: list[MigrationTaskModel] = []
         skipped: list[SkippedSource] = []
         for source in sources:
             try:
                 tasks.append(await self._migrations.create_task(
-                    source, target_dir, conflict_strategy, batch_id=batch.id
+                    source, target_dir, conflict_strategy, batch_id=batch_id
                 ))
             except InputValidationError as e:
                 skipped.append(SkippedSource(source_path=source.DB_format_path(), reason=e.issue))
 
         if not tasks:
-            await batch.delete()
-            return BatchCreation(batch=None, tasks=[], skipped=skipped)
-        logger.info(f"Migration batch created: {batch.id} | {len(tasks)} file(s), {len(skipped)} skipped")
-        return BatchCreation(batch=batch, tasks=tasks, skipped=skipped)
+            return BatchCreation(batch_id=None, tasks=[], skipped=skipped)
+        logger.info(f"Migration batch created: {batch_id} | {len(tasks)} file(s), {len(skipped)} skipped")
+        return BatchCreation(batch_id=str(batch_id), tasks=tasks, skipped=skipped)
 
     async def summarize(self, batch_id: str) -> BatchSummary | None:
         """
@@ -223,17 +219,19 @@ class MigrationBatchService:
 
         :param batch_id: String form of the batch's ObjectId.
         :type batch_id: str
-        :return: The counts, or None if there is no such batch.
+        :return: The counts, or None if no child carries this id.
         :rtype: BatchSummary | None
         """
         oid = _object_id(batch_id)
-        if oid is None or await MigrationBatchModel.get(oid) is None:
+        if oid is None:
             return None
         rows = await MigrationTaskModel.find(MigrationTaskModel.batch_id == oid).aggregate(
             [{"$group": {"_id": "$status", "count": {"$sum": 1}}}]
         ).to_list()
         by_status = {row["_id"]: row["count"] for row in rows}
         total = sum(by_status.values())
+        if total == 0:
+            return None
         completed = by_status.get(TaskStatus.COMPLETED.value, 0)
         failed = by_status.get(TaskStatus.FAILED.value, 0)
         cancelled = by_status.get(TaskStatus.CANCELLED.value, 0)
@@ -340,6 +338,6 @@ class MigrationBatchService:
     @staticmethod
     async def _require(batch_id: str) -> ObjectId:
         oid = _object_id(batch_id)
-        if oid is None or await MigrationBatchModel.get(oid) is None:
+        if oid is None or await MigrationTaskModel.find_one(MigrationTaskModel.batch_id == oid) is None:
             raise InputValidationError(field="batch_id", issue="batch does not exist")
         return oid

@@ -1,11 +1,11 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
 from contextlib import suppress
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 from typing import Any
 
-from src.constants.redis import BATCH_NAMESPACE, LATEST_FRAME, PROGRESS_CHANNEL, TASK_NAMESPACE
+from src.constants.redis import PROGRESS_CHANNEL, TASK_NAMESPACE
 from src.logger import get_logger
 from src.platform.jobs.progress import ProgressFrame
 from src.platform.jobs.state_machine import TaskStateMachine
@@ -13,7 +13,7 @@ from src.platform.redis.redis_service import REDIS_UNAVAILABLE, RedisService
 
 logger = get_logger("progress_bus")
 
-#: Looks up a task's stored state, for observers that have no live frame to start from.
+#: Looks up a task's stored state: what an observer opens with, and what the watchdog checks.
 SnapshotFn = Callable[[str], Awaitable[ProgressFrame | None]]
 
 #: Counts a batch's tasks from the store; None when there is no such batch.
@@ -24,20 +24,6 @@ _END_OF_STREAM = object()
 
 def _progress_channel(redis: RedisService, task_id: str) -> str:
     return redis.key(TASK_NAMESPACE, task_id, PROGRESS_CHANNEL)
-
-
-def _batch_channel(redis: RedisService, batch_id: str) -> str:
-    return redis.key(BATCH_NAMESPACE, batch_id, PROGRESS_CHANNEL)
-
-
-def _batch_id_of(redis: RedisService, channel: str) -> str:
-    """The batch id inside a channel name built by ``_batch_channel``."""
-    head = redis.key(BATCH_NAMESPACE, "")
-    return channel[len(head):-len(f":{PROGRESS_CHANNEL}")]
-
-
-def _latest_key(redis: RedisService, task_id: str) -> str:
-    return redis.key(TASK_NAMESPACE, task_id, LATEST_FRAME)
 
 
 def _encode(frame: ProgressFrame) -> str:
@@ -70,26 +56,23 @@ class ProgressPublisher:
     """
     The worker's side of the bus: sends each frame a task produces to whoever is watching.
 
-    Every frame is published on the task's channel and also stored as the task's latest
-    frame, so an observer that attaches between two frames still opens with fresh numbers
-    rather than with the database's throttled copy.
+    Frames are only published, never stored: the task document is the one stored state,
+    and an observer that attaches mid-run opens with it, at most one flush interval behind.
     """
 
-    def __init__(self, redis: RedisService, latest_frame_ttl: int):
+    def __init__(self, redis: RedisService):
         """
         :param redis: The Redis the web process subscribes to.
         :type redis: RedisService
-        :param latest_frame_ttl: Seconds the latest frame outlives its task's last report.
-            Long enough for a client that reconnects mid-task; short enough that nothing
-            has to clean it up.
-        :type latest_frame_ttl: int
         """
         self._redis = redis
-        self._latest_frame_ttl = latest_frame_ttl
 
     async def publish(self, frame: ProgressFrame, batch_id: str | None = None) -> None:
         """
         Send one frame to the task's observers, and to its batch's when it has one.
+
+        The frame goes out once, on the task's channel, with ``batch_id`` stamped on it;
+        the web process's bus uses that field to reach the batch's observers too.
 
         A Redis failure is logged and swallowed. Progress is advisory: a migration must
         not fail because nobody could be told how far it got, and observers fall back to
@@ -101,14 +84,12 @@ class ProgressPublisher:
         :type batch_id: str | None
         :rtype: None
         """
-        payload = _encode(frame)
+        if batch_id is not None:
+            frame = replace(frame, batch_id=batch_id)
         try:
-            async with self._redis.client.pipeline(transaction=False) as pipe:
-                pipe.publish(_progress_channel(self._redis, frame.task_id), payload)
-                if batch_id is not None:
-                    pipe.publish(_batch_channel(self._redis, batch_id), payload)
-                pipe.set(_latest_key(self._redis, frame.task_id), payload, ex=self._latest_frame_ttl)
-                await pipe.execute()
+            await self._redis.client.publish(
+                _progress_channel(self._redis, frame.task_id), _encode(frame)
+            )
         except REDIS_UNAVAILABLE as e:
             logger.warning(f"Could not publish progress for task {frame.task_id}: {e}")
 
@@ -133,9 +114,9 @@ class ProgressBus:
     The web process's side of the bus: one Redis subscription, fanned out to every client
     watching a task.
 
-    Two pattern subscriptions, one for tasks and one for batches, cover everything, so
-    attaching an observer never costs a Redis round trip of its own and there is no
-    subscribe/unsubscribe race to get wrong.
+    One pattern subscription over every task's channel covers everything, so attaching an
+    observer never costs a Redis round trip of its own and there is no subscribe/unsubscribe
+    race to get wrong. A frame that names a batch is also handed to that batch's observers.
     Frames for tasks nobody watches are simply dropped.
 
     Each observer gets its own bounded channel. A full channel drops its oldest frame:
@@ -176,10 +157,7 @@ class ProgressBus:
         :rtype: None
         """
         self._pubsub = self._redis.client.pubsub(ignore_subscribe_messages=True)
-        await self._pubsub.psubscribe(
-            _progress_channel(self._redis, "*"),
-            _batch_channel(self._redis, "*"),
-        )
+        await self._pubsub.psubscribe(_progress_channel(self._redis, "*"))
         self._reader = asyncio.create_task(self._read_loop(), name="progress-bus-reader")
 
     async def stop(self) -> None:
@@ -208,11 +186,7 @@ class ProgressBus:
         Yield progress frames for a task until it settles.
 
         A pure read: attaching never affects the task. The stream opens with the task's
-        current state — its latest published frame, or the database snapshot when there
-        is none — then follows live frames until a terminal one.
-
-        A terminal latest frame is checked against the database before it is trusted: it
-        may belong to a failed run that has just been retried.
+        stored state, then follows live frames until a terminal one.
 
         The channel is registered *before* the opening state is read, so a frame published
         in between is queued rather than lost. Seeing it twice is harmless.
@@ -228,13 +202,7 @@ class ProgressBus:
         channel: asyncio.Queue = asyncio.Queue(maxsize=self._channel_size)
         self._channels.setdefault(task_id, set()).add(channel)
         try:
-            opening = await self._read_latest(task_id)
-            if opening is None or _is_terminal(opening):
-                # A terminal latest frame outlives its run by up to a minute, so it may
-                # describe a run a retry has since replaced; only the store can tell.
-                stored = await snapshot(task_id)
-                if opening is None or stored is None or not _is_terminal(stored):
-                    opening = stored
+            opening = await snapshot(task_id)
             if opening is None:
                 return
             yield opening
@@ -326,14 +294,6 @@ class ProgressBus:
             if not channels:
                 registry.pop(key, None)
 
-    async def _read_latest(self, task_id: str) -> ProgressFrame | None:
-        try:
-            raw = await self._redis.client.get(_latest_key(self._redis, task_id))
-        except REDIS_UNAVAILABLE as e:
-            logger.warning(f"Could not read latest progress for task {task_id}: {e}")
-            return None
-        return _decode(raw) if raw is not None else None
-
     async def _read_loop(self) -> None:
         """
         Move frames from the subscription into observer channels, for as long as the bus
@@ -360,13 +320,9 @@ class ProgressBus:
             except (TypeError, ValueError) as e:
                 logger.warning(f"Ignoring malformed progress message: {e}")
                 continue
-            # A batch task's frame arrives on both channels; each copy goes only to the
-            # observers of the channel it came in on, so nobody sees it twice.
-            if message.get("pattern") == _batch_channel(self._redis, "*"):
-                batch_id = _batch_id_of(self._redis, message["channel"])
-                self._broadcast(self._batch_channels, batch_id, frame)
-            else:
-                self._broadcast(self._channels, frame.task_id, frame)
+            self._broadcast(self._channels, frame.task_id, frame)
+            if frame.batch_id is not None:
+                self._broadcast(self._batch_channels, frame.batch_id, frame)
 
     def _broadcast(
         self, registry: dict[str, set[asyncio.Queue]], key: str, frame: ProgressFrame
