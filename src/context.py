@@ -14,9 +14,9 @@ from src.features.browsing.browse_file_service import BrowseFileService
 from src.features.catalog.catalog_service import CatalogService
 from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.platform.media.ffmpeg_service import FFmpegService
-from src.features.migration.migration_batch import MigrationBatchService
-from src.constants.tasks import MIGRATION_EXECUTOR_KEY
 from src.features.migration.migration_service import MigrationService
+from src.constants.tasks import MIGRATION_EXECUTOR_KEY
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.workers.dispatch import Queue, TaskDispatcher, open_dispatcher
 from src.platform.jobs.path_locks import PathLockRegistry
@@ -45,8 +45,8 @@ class ContextEnum(Enum):
     CATALOG_SERVICE = CatalogService
     LIBRARY_SERVICE = LibraryService
     BATCH_OPERATION_SERVICE = BatchOperationService
+    MIGRATION_TASK_SERVICE = MigrationTaskService
     MIGRATION_SERVICE = MigrationService
-    MIGRATION_BATCH_SERVICE = MigrationBatchService
     MIGRATION_DISPATCHER = TaskDispatcher
     PROGRESS_BUS = ProgressBus
     PROGRESS_PUBLISHER = ProgressPublisher
@@ -61,7 +61,7 @@ _ffmpeg_service: FFmpegService | None = None
 _tag_operation_service: TagOperationService | None = None
 _series_service: SeriesService | None = None
 _library_service: LibraryService | None = None
-_migration_service: MigrationService | None = None
+_migration_task_service: MigrationTaskService | None = None
 _task_infrastructure: "TaskInfrastructure | None" = None
 _path_lock_registry: PathLockRegistry | None = None
 _thumbnail_service: ThumbnailService | None = None
@@ -250,7 +250,7 @@ def get_path_lock_registry(
         registry = PathLockRegistry()
         registry.register(
             MIGRATION_EXECUTOR_KEY,
-            get_migration_service(
+            get_migration_task_service(
                 resource_handler_service, dir_metadata_service, settings,
                 get_series_service(), get_library_service(settings),
             ),
@@ -314,28 +314,23 @@ def get_catalog_service(
         library_service=library_service,
     )
 
-def get_migration_service(
+def get_migration_task_service(
     resource_handler_service=Depends(get_resource_handler_service),
     dir_metadata_service=Depends(get_dir_metadata_service),
     settings: Settings = Depends(get_settings),
     series_service=Depends(get_series_service),
     library_service=Depends(get_library_service),
-) -> MigrationService | None:
-    global _migration_service
-    if _migration_service is None:
-        _migration_service = MigrationService(
+) -> MigrationTaskService | None:
+    global _migration_task_service
+    if _migration_task_service is None:
+        _migration_task_service = MigrationTaskService(
             resource_handler_service=resource_handler_service,
             dir_metadata_service=dir_metadata_service,
             series_service=series_service,
             library_service=library_service,
             progress_flush_interval=settings.tasks.progress_flush_interval,
         )
-    return _migration_service
-
-def get_migration_batch_service(
-    migration_service=Depends(get_migration_service),
-) -> MigrationBatchService:
-    return MigrationBatchService(migration_service)
+    return _migration_task_service
 
 @dataclass
 class TaskInfrastructure:
@@ -396,6 +391,13 @@ def get_progress_bus() -> ProgressBus:
 def get_progress_publisher() -> ProgressPublisher:
     return _require_task_infrastructure().progress_publisher
 
+
+def get_migration_service(
+    migration_task_service=Depends(get_migration_task_service),
+    progress_publisher=Depends(get_progress_publisher),
+) -> MigrationService:
+    return MigrationService(migration_task_service, progress_publisher)
+
 def get_video_stream_service(
     resource_handler_service = Depends(get_resource_handler_service),
     ffmpeg_service = Depends(get_ffmpeg_service)
@@ -419,8 +421,8 @@ async def get_context(
     batch_operation_service: BatchOperationService = Depends(get_batch_operation_service),
     catalog_service: CatalogService = Depends(get_catalog_service),
     library_service: LibraryService = Depends(get_library_service),
+    migration_task_service: MigrationTaskService = Depends(get_migration_task_service),
     migration_service: MigrationService = Depends(get_migration_service),
-    migration_batch_service: MigrationBatchService = Depends(get_migration_batch_service),
     migration_dispatcher: TaskDispatcher = Depends(get_migration_dispatcher),
     progress_bus: ProgressBus = Depends(get_progress_bus),
     progress_publisher: ProgressPublisher = Depends(get_progress_publisher),
@@ -455,8 +457,8 @@ async def get_context(
         ContextEnum.BATCH_OPERATION_SERVICE: batch_operation_service,
         ContextEnum.CATALOG_SERVICE: catalog_service,
         ContextEnum.LIBRARY_SERVICE: library_service,
+        ContextEnum.MIGRATION_TASK_SERVICE: migration_task_service,
         ContextEnum.MIGRATION_SERVICE: migration_service,
-        ContextEnum.MIGRATION_BATCH_SERVICE: migration_batch_service,
         ContextEnum.MIGRATION_DISPATCHER: migration_dispatcher,
         ContextEnum.PROGRESS_BUS: progress_bus,
         ContextEnum.PROGRESS_PUBLISHER: progress_publisher,

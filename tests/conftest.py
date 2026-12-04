@@ -1,3 +1,4 @@
+from beanie import PydanticObjectId
 import time
 from typing import AsyncGenerator, Callable
 from uuid import uuid4
@@ -214,6 +215,7 @@ def task_factory(init_db) -> Callable:
             "status": TaskStatus.PENDING,
             "created_at": now,
             "updated_at": now,
+            "migration_id": PydanticObjectId(),
         }
         defaults.update(kwargs)
         task = MigrationTaskModel(**defaults)

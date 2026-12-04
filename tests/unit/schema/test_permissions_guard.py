@@ -9,7 +9,6 @@ from src.schema.subscription_schema import Subscription
 
 pytestmark = pytest.mark.unit
 
-#: The only root fields an anonymous client may call (用户系统设计.md §4.5).
 PUBLIC_FIELDS = {"me", "login"}
 
 
@@ -47,9 +46,8 @@ def test_public_fields_exist():
 
 
 @pytest.mark.parametrize("field", [
-    # A representative of each table row in 用户系统设计.md §4.5 that must stay admin-only.
     "browseDirectory", "getMigrationTasks", "updateVideoMetadata", "deleteVideo",
-    "createDirectory", "createMigrationTask", "batchUpdateSubscription", "migrationBatchProgress",
+    "createDirectory", "createMigration", "batchUpdateSubscription", "migrationProgress",
 ])
 def test_admin_fields_require_an_admin(field):
     """

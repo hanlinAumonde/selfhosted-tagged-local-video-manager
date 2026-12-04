@@ -4,12 +4,21 @@ import pytest
 
 from src.config import Settings
 
+from pydantic import ValidationError
+
 from src.schema.types.pydantic_types.migration_type import (
-    CreateMigrationTaskInputModel,
+    CreateMigrationInputModel,
+    MigrationPreflightInputModel,
     MigrationTaskQueryInputModel,
 )
 
 pytestmark = pytest.mark.unit
+
+TARGET = {"relativePath": "Test-category/Test-resource", "parsedPath": None}
+
+
+def _ids(count: int) -> list[str]:
+    return [f"{i:024x}" for i in range(count)]
 
 
 def _use_settings(monkeypatch, test_settings: Settings, section: str, **values) -> None:
@@ -18,23 +27,89 @@ def _use_settings(monkeypatch, test_settings: Settings, section: str, **values) 
     monkeypatch.setattr("src.config._settings", Settings.model_validate(payload))
 
 
-class TestCreateMigrationTaskInputModel:
-    def test_valid_conflict_strategies(self, test_settings):
+class TestSourceVideoIds:
+    def test_an_empty_source_list_is_rejected(self, test_settings):
+        """
+        Scenario: a migration needs at least one file
+          Given a migration input with sourceVideoIds []
+          When it is validated
+          Then a validation error is raised
+        """
+        with pytest.raises(ValidationError):
+            MigrationPreflightInputModel(source_video_ids=[], target_dir_relative_path=TARGET)
+
+    def test_duplicate_source_ids_are_rejected(self, test_settings):
+        """
+        Scenario: the same file listed twice is a client mistake
+          Given a migration input with sourceVideoIds ["v1", "v2", "v1"]
+          When it is validated
+          Then a validation error is raised
+        """
+        with pytest.raises(ValidationError):
+            MigrationPreflightInputModel(
+                source_video_ids=["v1", "v2", "v1"], target_dir_relative_path=TARGET
+            )
+
+    def test_more_than_500_source_ids_are_rejected(self, test_settings):
+        """
+        Scenario: one request cannot create an unbounded migration
+          Given a migration input with 501 distinct sourceVideoIds
+          When it is validated
+          Then a validation error is raised
+          And with exactly 500 distinct ids it is accepted
+        """
+        with pytest.raises(ValidationError):
+            CreateMigrationInputModel(source_video_ids=_ids(501), target_dir_relative_path=TARGET)
+
+        accepted = CreateMigrationInputModel(source_video_ids=_ids(500), target_dir_relative_path=TARGET)
+        assert len(accepted.source_video_ids) == 500
+
+
+class TestConflictStrategy:
+    def test_the_known_strategies_and_none_are_accepted(self, test_settings):
+        """
+        Scenario: overwrite, rename, skip and no strategy are all valid
+          Given a create-migration input for one video with each of those strategies
+          When it is validated
+          Then it is accepted with the strategy unchanged
+        """
         for strategy in ("overwrite", "rename", "skip", None):
-            model = CreateMigrationTaskInputModel(
-                source_video_id="507f1f77bcf86cd799439011",
-                target_dir_relative_path={"relativePath": "Test-category/Test-resource", "parsedPath": None},
-                conflict_strategy=strategy,
+            model = CreateMigrationInputModel(
+                source_video_ids=_ids(1), target_dir_relative_path=TARGET, conflict_strategy=strategy
             )
             assert model.conflict_strategy == strategy
 
-    def test_invalid_conflict_strategy(self, test_settings):
-        with pytest.raises(ValueError, match="conflict_strategy must be"):
-            CreateMigrationTaskInputModel(
-                source_video_id="507f1f77bcf86cd799439011",
-                target_dir_relative_path={"relativePath": "Test-category/Test-resource", "parsedPath": None},
-                conflict_strategy="invalid",
+    def test_an_unknown_conflict_strategy_is_rejected(self, test_settings):
+        """
+        Scenario: only the three known strategies are accepted
+          Given a create-migration input with conflictStrategy "merge"
+          When it is validated
+          Then a validation error is raised
+        """
+        with pytest.raises(ValidationError):
+            CreateMigrationInputModel(
+                source_video_ids=_ids(2), target_dir_relative_path=TARGET, conflict_strategy="merge"
             )
+
+
+class TestConfiguredMigrationSize:
+    def test_the_file_limit_comes_from_the_configuration(self, test_settings, monkeypatch):
+        """
+        Scenario: the most files one migration may hold is a setting
+          Given validation.migration_max_files is 3
+          When a migration input with 4 distinct sourceVideoIds is validated
+          Then a validation error is raised
+          And with exactly 3 distinct ids it is accepted
+        """
+        payload = test_settings.model_dump()
+        payload["validation"]["migration_max_files"] = 3
+        monkeypatch.setattr("src.config._settings", Settings.model_validate(payload))
+
+        with pytest.raises(ValidationError):
+            CreateMigrationInputModel(source_video_ids=_ids(4), target_dir_relative_path=TARGET)
+
+        accepted = CreateMigrationInputModel(source_video_ids=_ids(3), target_dir_relative_path=TARGET)
+        assert len(accepted.source_video_ids) == 3
 
 
 class TestMigrationTaskQueryInputModel:

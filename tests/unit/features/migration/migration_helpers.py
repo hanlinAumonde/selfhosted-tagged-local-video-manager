@@ -1,11 +1,11 @@
-"""Building batches and their children directly in the database, and watching which
-directories get refreshed. Shared by the batch service tests and the worker tests."""
+"""Building migrations and their tasks directly in the database, and watching which
+directories get refreshed. Shared by the migration service tests and the worker tests."""
 
 from dataclasses import dataclass, field
 
 from beanie import PydanticObjectId
 
-from src.features.migration.migration_service import MigrationService
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 
@@ -15,8 +15,8 @@ TARGET_ROOT = "Target-category/Target-resource"
 
 
 @dataclass(frozen=True)
-class Batch:
-    """A batch is only an id its children share; this also says where they move to."""
+class Migration:
+    """A migration is only an id its tasks share; this also says where they move to."""
 
     target_dir: str = TARGET_ROOT
     id: PydanticObjectId = field(default_factory=PydanticObjectId)
@@ -26,32 +26,32 @@ class Batch:
         return self.target_dir.split("/", 1)[0]
 
 
-def make_batch(target_dir: str = TARGET_ROOT) -> Batch:
-    """A fresh batch id. Nothing is stored: a batch exists once a child carries its id."""
-    return Batch(target_dir=target_dir)
+def make_migration(target_dir: str = TARGET_ROOT) -> Migration:
+    """A fresh migration id. Nothing is stored: a migration exists once a task carries its id."""
+    return Migration(target_dir=target_dir)
 
 
-async def add_child(
+async def add_task(
     task_factory,
-    batch: Batch,
+    migration: Migration,
     name: str,
     status: TaskStatus = TaskStatus.PENDING,
     sub_dir: str = "",
     **fields,
 ) -> MigrationTaskModel:
-    """A child moving ``{SOURCE_ROOT}/{sub_dir}{name}.mp4`` into the batch's target dir."""
+    """A task moving ``{SOURCE_ROOT}/{sub_dir}{name}.mp4`` into the migration's target dir."""
     return await task_factory(
         source_path=f"{SOURCE_ROOT}/{sub_dir}{name}.mp4",
-        target_path=f"{batch.target_dir}/{name}.mp4",
-        target_category=batch.target_category,
+        target_path=f"{migration.target_dir}/{name}.mp4",
+        target_category=migration.target_category,
         file_name=name,
         status=status,
-        batch_id=batch.id,
+        migration_id=migration.id,
         **fields,
     )
 
 
-def record_directory_refreshes(service: MigrationService) -> list[tuple[str, str]]:
+def record_directory_refreshes(service: MigrationTaskService) -> list[tuple[str, str]]:
     """Wrap the service's directory refresh so each call is recorded as
     ``(category, DB path)`` and then still performed."""
     calls: list[tuple[str, str]] = []

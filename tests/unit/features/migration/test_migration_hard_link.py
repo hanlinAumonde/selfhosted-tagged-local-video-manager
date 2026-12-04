@@ -18,7 +18,7 @@ from src.features.catalog.series_service import SeriesService
 from src.features.library.library_service import LibraryService
 from src.features.catalog.video_model import VideoModel
 from src.features.migration.device_slots import DeviceSlots, device_of
-from src.features.migration.migration_service import MigrationService
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.platform.redis.redis_cache import RedisCache
@@ -56,11 +56,11 @@ class TestLinkingInsteadOfCopying:
     #   And the video record points at the target path
     #   And the stored bytes_transferred equals the file size
     async def test_a_migration_inside_one_mount_does_not_rewrite_the_file(
-        self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, shelving_task, local_resource_dir, shelf,
     ):
         source_inode = (local_resource_dir / "movie_a.mp4").stat().st_ino
 
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         stored = await MigrationTaskModel.get(shelving_task.id)
         assert stored.status == TaskStatus.COMPLETED
@@ -75,13 +75,13 @@ class TestLinkingInsteadOfCopying:
     #   Then the stored status is COMPLETED
     #   And the target file has a different inode from the one the source had
     async def test_a_migration_between_categories_is_copied(
-        self, two_cat_migration_svc, video_factory, task_factory, local_resource_dir, target_dir,
+        self, two_cat_task_svc, video_factory, task_factory, local_resource_dir, target_dir,
     ):
         await video_factory(name="movie_a", path=SOURCE_DB)
         task = await task_factory(source_path=SOURCE_DB)
         source_inode = (local_resource_dir / "movie_a.mp4").stat().st_ino
 
-        await _drain(two_cat_migration_svc.run_task(str(task.id)))
+        await _drain(two_cat_task_svc.run_task(str(task.id)))
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
         assert (target_dir / "movie_a.mp4").stat().st_ino != source_inode
@@ -94,10 +94,10 @@ class TestLinkingInsteadOfCopying:
     #   And the target file holds the source's content
     #   And the source file no longer exists
     async def test_a_refused_link_and_rename_fall_back_to_copying(
-        self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, shelving_task, local_resource_dir, shelf,
         no_hard_links, no_renames,
     ):
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.COMPLETED
         assert (shelf / "movie_a.mp4").read_bytes() == CONTENT
@@ -114,7 +114,7 @@ class TestTheSourceSurvivesUntilTheLastPhase:
     #   And the source file still holds its content
     #   And the video record still points at the source path
     async def test_a_cancel_accepted_after_the_link_keeps_the_source(
-        self, two_cat_migration_svc, two_cat_handler_service, shelving_task,
+        self, two_cat_task_svc, two_cat_handler_service, shelving_task,
         local_resource_dir, shelf, monkeypatch,
     ):
         handler = two_cat_handler_service.get_handler("Test-category")
@@ -129,7 +129,7 @@ class TestTheSourceSurvivesUntilTheLastPhase:
 
         monkeypatch.setattr(handler, "link_file", link_then_cancel)
 
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.CANCELLED
         assert not (shelf / "movie_a.mp4").exists()
@@ -143,13 +143,13 @@ class TestTheSourceSurvivesUntilTheLastPhase:
     #   And the target file holds the source's content
     #   And the source file no longer exists
     async def test_a_crash_right_after_linking_loses_nothing(
-        self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, shelving_task, local_resource_dir, shelf,
     ):
         await shelving_task.set({MigrationTaskModel.status: TaskStatus.PROCESSING})
         os.link(local_resource_dir / "movie_a.mp4", shelf / "movie_a.mp4")
 
-        await two_cat_migration_svc.plan_recovery()
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await two_cat_task_svc.plan_recovery()
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.COMPLETED
         assert (shelf / "movie_a.mp4").read_bytes() == CONTENT
@@ -163,7 +163,7 @@ class TestTheSourceSurvivesUntilTheLastPhase:
     #   Then the stored status is COMPLETED
     #   And the target file still holds the source's content
     async def test_a_link_recovery_could_not_remove_does_not_empty_the_file(
-        self, two_cat_migration_svc, two_cat_handler_service, shelving_task,
+        self, two_cat_task_svc, two_cat_handler_service, shelving_task,
         local_resource_dir, shelf, monkeypatch,
     ):
         await shelving_task.set({MigrationTaskModel.status: TaskStatus.PROCESSING})
@@ -179,8 +179,8 @@ class TestTheSourceSurvivesUntilTheLastPhase:
 
         monkeypatch.setattr(handler, "delete_file", refuse_to_delete_the_target)
 
-        await two_cat_migration_svc.plan_recovery()
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await two_cat_task_svc.plan_recovery()
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.COMPLETED
         assert (shelf / "movie_a.mp4").read_bytes() == CONTENT
@@ -188,8 +188,8 @@ class TestTheSourceSurvivesUntilTheLastPhase:
 
 def _service(
     settings: Settings, handler_service: ResourceHandlerService, cache: RedisCache
-) -> MigrationService:
-    return MigrationService(
+) -> MigrationTaskService:
+    return MigrationTaskService(
         resource_handler_service=handler_service,
         dir_metadata_service=DirMetadataService(
             settings=settings,
@@ -221,9 +221,9 @@ class TestDeviceSlots:
     #   When its migration runs
     #   Then it reaches COMPLETED while the slot is still held
     async def test_a_link_on_one_device_does_not_wait_for_a_busy_device(
-        self, slotted_migration_svc, two_category_settings, shelving_task,
+        self, slotted_task_svc, two_category_settings, shelving_task,
     ):
-        svc = slotted_migration_svc
+        svc = slotted_task_svc
         device = device_of(two_category_settings, "Test-category", "Test-resource")
 
         async with svc.copy_slots.hold([device]):
@@ -239,10 +239,10 @@ class TestDeviceSlots:
     #   Then the target file is not written while the slot is held
     #   And once the slot is released the stored status becomes COMPLETED
     async def test_a_refused_link_and_rename_wait_for_the_device_before_copying(
-        self, slotted_migration_svc, two_category_settings, shelving_task, shelf,
+        self, slotted_task_svc, two_category_settings, shelving_task, shelf,
         no_hard_links, no_renames,
     ):
-        svc = slotted_migration_svc
+        svc = slotted_task_svc
         device = device_of(two_category_settings, "Test-category", "Test-resource")
 
         async with svc.copy_slots.hold([device]):

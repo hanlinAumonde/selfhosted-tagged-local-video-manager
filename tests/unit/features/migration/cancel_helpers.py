@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 
 from beanie.operators import Set
 
-from src.features.migration.migration_service import MigrationService
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.features.migration.migration_task_model import MigrationTaskModel
 
 
@@ -17,7 +17,7 @@ async def raise_cancel_flag(task: MigrationTaskModel) -> None:
 
 
 def cancel_and_wait_for_the_worker_to_notice(
-    svc: MigrationService, task: MigrationTaskModel, monkeypatch
+    svc: MigrationTaskService, task: MigrationTaskModel, monkeypatch
 ) -> Callable[[], Awaitable[None]]:
     """
     A callback that raises the flag, then returns once a progress flush has read it back

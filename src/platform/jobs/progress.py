@@ -14,9 +14,9 @@ class ProgressFrame:
     Frozen because a single frame is broadcast to every observer of a task; no consumer
     may edit what the others are about to read.
 
-    ``batch_id`` is stamped on by the publisher for a task that belongs to a batch, so one
-    frame on the task's channel can reach the batch's observers too. The state machine
-    never sets it.
+    ``group_id`` is stamped on by the publisher: every task is observed through the group
+    it belongs to, so the web process can hand the frame to that group's observers. The
+    state machine never sets it.
     """
 
     task_id: str
@@ -25,7 +25,7 @@ class ProgressFrame:
     total: int
     unit: str = "bytes"
     message: str | None = None
-    batch_id: str | None = None
+    group_id: str | None = None
 
     @property
     def percentage(self) -> float:
@@ -40,3 +40,17 @@ class ProgressFrame:
         if self.total <= 0:
             return 0.0
         return round(self.current / self.total * 100, 1)
+
+
+@dataclass(frozen=True)
+class GroupEnd:
+    """
+    Announces that a group of tasks has ended and everything done once for the whole group
+    afterwards is finished too, so observers may now rely on its outcome.
+
+    Distinct from a task's terminal frame: the last task's frame only says the task
+    ended, and work that follows it — such as refreshing what the group changed — may
+    still be under way.
+    """
+
+    group_id: str

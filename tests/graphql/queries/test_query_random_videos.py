@@ -6,6 +6,7 @@ the same ``Video`` fields as ``SearchVideos`` so the frontend renders the same c
 import time
 
 import pytest
+from beanie import PydanticObjectId
 
 from src.context import ContextEnum
 from src.features.accounts.user_model import Role
@@ -28,6 +29,7 @@ async def lock(video) -> None:
         file_name=video.name,
         file_size=100,
         status=TaskStatus.PROCESSING,
+        migration_id=PydanticObjectId(),
         created_at=now,
         updated_at=now,
     ).insert()

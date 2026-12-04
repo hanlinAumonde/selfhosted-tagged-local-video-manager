@@ -11,7 +11,7 @@ import pytest
 from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.features.catalog.series_service import SeriesService
 from src.features.library.library_service import LibraryService
-from src.features.migration.migration_service import MigrationService
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.platform.jobs.task_model import TaskStatus
 
 pytestmark = pytest.mark.unit
@@ -34,7 +34,7 @@ async def test_the_copy_loop_samples_at_the_flush_interval(
     init_db, two_category_settings, two_cat_handler_service, redis_cache,
     video_factory, task_factory, target_dir, monkeypatch,
 ):
-    svc = MigrationService(
+    svc = MigrationTaskService(
         resource_handler_service=two_cat_handler_service,
         dir_metadata_service=DirMetadataService(
             settings=two_category_settings,

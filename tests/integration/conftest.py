@@ -27,9 +27,9 @@ from src.platform.media.ffmpeg_service import FFmpegService
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 from src.features.catalog.series_service import SeriesService
 from src.features.library.library_service import LibraryService
-from src.features.migration.migration_batch import MigrationBatchService
-from src.constants.tasks import MIGRATION_EXECUTOR_KEY
 from src.features.migration.migration_service import MigrationService
+from src.constants.tasks import MIGRATION_EXECUTOR_KEY
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.workers.dispatch import TaskDispatcher
 from src.platform.jobs.path_locks import PathLockRegistry
@@ -170,10 +170,10 @@ def real_migration_service(
     real_resource_handler_service: ResourceHandlerService,
     real_dir_metadata_service: DirMetadataService,
     real_series_service: SeriesService,
-) -> MigrationService:
+) -> MigrationTaskService:
     """The web side's migration service: creates, lists, cancels and retries tasks but
     holds no copy slots, because the worker is the one that runs them."""
-    return MigrationService(
+    return MigrationTaskService(
         resource_handler_service=real_resource_handler_service,
         dir_metadata_service=real_dir_metadata_service,
         series_service=real_series_service,
@@ -183,7 +183,7 @@ def real_migration_service(
 
 
 @pytest.fixture
-def real_path_lock_registry(real_migration_service: MigrationService) -> PathLockRegistry:
+def real_path_lock_registry(real_migration_service: MigrationTaskService) -> PathLockRegistry:
     """The registry as the composition root builds it: the same migration service the
     resolvers use is the provider, so lock state comes from real task documents."""
     registry = PathLockRegistry()
@@ -340,7 +340,7 @@ def integration_context(
     real_batch_operation_service: BatchOperationService,
     real_catalog_service: CatalogService,
     real_library_service: LibraryService,
-    real_migration_service: MigrationService,
+    real_migration_service: MigrationTaskService,
     migration_broker: RecordingBroker,
     real_progress_bus: ProgressBus,
     redis_service: RedisService,
@@ -351,6 +351,7 @@ def integration_context(
 ) -> dict[ContextEnum, Any]:
     """Every request is an admin's: what the journeys outside accounts/ are about is the
     feature, not who may call it (that is tests/graphql/test_permissions.py)."""
+    publisher = ProgressPublisher(redis_service)
     context = {
         ContextEnum.SETTINGS: integration_settings,
         ContextEnum.RESOURCE_HANDLER_SERVICE: real_resource_handler_service,
@@ -363,11 +364,11 @@ def integration_context(
         ContextEnum.BATCH_OPERATION_SERVICE: real_batch_operation_service,
         ContextEnum.CATALOG_SERVICE: real_catalog_service,
         ContextEnum.LIBRARY_SERVICE: real_library_service,
-        ContextEnum.MIGRATION_SERVICE: real_migration_service,
-        ContextEnum.MIGRATION_BATCH_SERVICE: MigrationBatchService(real_migration_service),
+        ContextEnum.MIGRATION_TASK_SERVICE: real_migration_service,
+        ContextEnum.MIGRATION_SERVICE: MigrationService(real_migration_service, publisher),
         ContextEnum.MIGRATION_DISPATCHER: TaskDispatcher(migration_broker, MigrationTaskModel),
         ContextEnum.PROGRESS_BUS: real_progress_bus,
-        ContextEnum.PROGRESS_PUBLISHER: ProgressPublisher(redis_service),
+        ContextEnum.PROGRESS_PUBLISHER: publisher,
         ContextEnum.ACCOUNT_SERVICE: real_account_service,
         ContextEnum.SESSION_STORE: real_session_store,
         ContextEnum.REQUEST_AUTH: admin_request_auth,

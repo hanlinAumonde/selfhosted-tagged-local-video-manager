@@ -65,11 +65,11 @@ class TestRenamingInsteadOfCopying:
     #   And the stored bytes_transferred equals the file size
     #   And the last progress message reports no warning
     async def test_a_filesystem_without_hard_links_moves_the_file_by_renaming(
-        self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf, no_hard_links,
+        self, two_cat_task_svc, shelving_task, local_resource_dir, shelf, no_hard_links,
     ):
         source_inode = (local_resource_dir / "movie_a.mp4").stat().st_ino
 
-        frames = [frame async for frame in two_cat_migration_svc.run_task(str(shelving_task.id))]
+        frames = [frame async for frame in two_cat_task_svc.run_task(str(shelving_task.id))]
 
         stored = await MigrationTaskModel.get(shelving_task.id)
         assert stored.status == TaskStatus.COMPLETED
@@ -88,9 +88,9 @@ class TestRenamingInsteadOfCopying:
     #   And the target file holds the source's content
     #   And no staging file is left in the target directory
     async def test_an_overwrite_by_rename_replaces_the_old_file(
-        self, two_cat_migration_svc, overwriting_task, shelf, no_hard_links,
+        self, two_cat_task_svc, overwriting_task, shelf, no_hard_links,
     ):
-        await _drain(two_cat_migration_svc.run_task(str(overwriting_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(overwriting_task.id)))
 
         assert (await MigrationTaskModel.get(overwriting_task.id)).status == TaskStatus.COMPLETED
         assert (shelf / "movie_a.mp4").read_bytes() == CONTENT
@@ -102,13 +102,13 @@ class TestRenamingInsteadOfCopying:
     #   Then the stored status is FAILED
     #   And the source file still exists
     async def test_a_linked_migration_keeps_the_source_through_the_database_phase(
-        self, two_cat_migration_svc, init_db, task_factory, local_resource_dir, shelf,
+        self, two_cat_task_svc, init_db, task_factory, local_resource_dir, shelf,
     ):
         task = await task_factory(
             source_path=SOURCE_DB, target_path=SHELF_DB, target_category="Test-category",
         )
 
-        await _drain(two_cat_migration_svc.run_task(str(task.id)))
+        await _drain(two_cat_task_svc.run_task(str(task.id)))
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.FAILED
         assert (local_resource_dir / "movie_a.mp4").read_bytes() == CONTENT
@@ -125,13 +125,13 @@ class TestNothingMovesWhileACancelCanLand:
     #   And the source file still holds its content
     #   And the video record still points at the source path
     async def test_a_cancel_accepted_before_the_rename_leaves_everything_in_place(
-        self, two_cat_migration_svc, two_cat_handler_service, shelving_task,
+        self, two_cat_task_svc, two_cat_handler_service, shelving_task,
         local_resource_dir, shelf, no_hard_links, monkeypatch,
     ):
         handler = two_cat_handler_service.get_handler("Test-category")
         _cancel_once_rename_is_found_possible(monkeypatch, handler, shelving_task)
 
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.CANCELLED
         assert not (shelf / "movie_a.mp4").exists()
@@ -148,13 +148,13 @@ class TestNothingMovesWhileACancelCanLand:
     #   And the target file still holds its old content
     #   And the source file still holds its content
     async def test_a_cancelled_overwrite_by_rename_keeps_the_old_file(
-        self, two_cat_migration_svc, two_cat_handler_service, overwriting_task,
+        self, two_cat_task_svc, two_cat_handler_service, overwriting_task,
         local_resource_dir, shelf, no_hard_links, monkeypatch,
     ):
         handler = two_cat_handler_service.get_handler("Test-category")
         _cancel_once_rename_is_found_possible(monkeypatch, handler, overwriting_task)
 
-        await _drain(two_cat_migration_svc.run_task(str(overwriting_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(overwriting_task.id)))
 
         assert (await MigrationTaskModel.get(overwriting_task.id)).status == TaskStatus.CANCELLED
         assert (shelf / "movie_a.mp4").read_bytes() == b"old"
@@ -170,15 +170,15 @@ class TestRecoveringARename:
     #   And the target file holds the source's content
     #   And the source file no longer exists
     async def test_a_crash_before_the_rename_still_moves_the_file(
-        self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, shelving_task, local_resource_dir, shelf,
     ):
         await shelving_task.set({
             MigrationTaskModel.status: TaskStatus.COMMITTING,
             MigrationTaskModel.move_by_rename: True,
         })
 
-        await two_cat_migration_svc.plan_recovery()
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await two_cat_task_svc.plan_recovery()
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.COMPLETED
         assert (shelf / "movie_a.mp4").read_bytes() == CONTENT
@@ -193,7 +193,7 @@ class TestRecoveringARename:
     #   And the target file holds its content
     #   And the video record points at the target path
     async def test_a_crash_after_the_rename_does_not_rename_again(
-        self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, shelving_task, local_resource_dir, shelf,
     ):
         await shelving_task.set({
             MigrationTaskModel.status: TaskStatus.COMMITTING,
@@ -201,8 +201,8 @@ class TestRecoveringARename:
         })
         (local_resource_dir / "movie_a.mp4").replace(shelf / "movie_a.mp4")
 
-        await two_cat_migration_svc.plan_recovery()
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await two_cat_task_svc.plan_recovery()
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.COMPLETED
         assert (shelf / "movie_a.mp4").read_bytes() == CONTENT
@@ -218,7 +218,7 @@ class TestRecoveringARename:
     #   And the video record still points at the source path
     #   And retrying the task ends COMPLETED with the file at the target
     async def test_a_rename_refused_while_the_file_is_in_use_can_be_retried(
-        self, two_cat_migration_svc, two_cat_handler_service, shelving_task,
+        self, two_cat_task_svc, two_cat_handler_service, shelving_task,
         local_resource_dir, shelf, no_hard_links, monkeypatch,
     ):
         handler = two_cat_handler_service.get_handler("Test-category")
@@ -234,7 +234,7 @@ class TestRecoveringARename:
         monkeypatch.setattr(handler, "replace_file", in_use_the_first_time)
         task_id = str(shelving_task.id)
 
-        await _drain(two_cat_migration_svc.run_task(task_id))
+        await _drain(two_cat_task_svc.run_task(task_id))
 
         stored = await MigrationTaskModel.get(shelving_task.id)
         assert stored.status == TaskStatus.FAILED
@@ -242,8 +242,8 @@ class TestRecoveringARename:
         assert (local_resource_dir / "movie_a.mp4").read_bytes() == CONTENT
         assert await VideoModel.find_one(VideoModel.path == SOURCE_DB) is not None
 
-        await two_cat_migration_svc.prepare_retry(task_id)
-        await _drain(two_cat_migration_svc.run_task(task_id))
+        await two_cat_task_svc.prepare_retry(task_id)
+        await _drain(two_cat_task_svc.run_task(task_id))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.COMPLETED
         assert (shelf / "movie_a.mp4").read_bytes() == CONTENT
@@ -255,7 +255,7 @@ class TestRecoveringARename:
     #   Then the stored status is FAILED
     #   And the video record still points at the source path
     async def test_a_file_missing_from_both_ends_fails_the_migration(
-        self, two_cat_migration_svc, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, shelving_task, local_resource_dir, shelf,
     ):
         await shelving_task.set({
             MigrationTaskModel.status: TaskStatus.COMMITTING,
@@ -263,8 +263,8 @@ class TestRecoveringARename:
         })
         (local_resource_dir / "movie_a.mp4").unlink()
 
-        await two_cat_migration_svc.plan_recovery()
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await two_cat_task_svc.plan_recovery()
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.FAILED
         assert await VideoModel.find_one(VideoModel.path == SOURCE_DB) is not None
@@ -278,9 +278,9 @@ class TestDeviceSlots:
     #   When its migration runs
     #   Then it reaches COMPLETED while the slot is still held
     async def test_a_rename_on_one_device_does_not_wait_for_a_busy_device(
-        self, slotted_migration_svc, two_category_settings, shelving_task, no_hard_links,
+        self, slotted_task_svc, two_category_settings, shelving_task, no_hard_links,
     ):
-        svc = slotted_migration_svc
+        svc = slotted_task_svc
         device = device_of(two_category_settings, "Test-category", "Test-resource")
 
         async with svc.copy_slots.hold([device]):

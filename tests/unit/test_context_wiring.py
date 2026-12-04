@@ -26,7 +26,7 @@ pytestmark = pytest.mark.unit
 def fresh_singletons(monkeypatch):
     """Each test resolves the wiring from scratch, as a new process would."""
     monkeypatch.setattr(context, "_path_lock_registry", None)
-    monkeypatch.setattr(context, "_migration_service", None)
+    monkeypatch.setattr(context, "_migration_task_service", None)
     monkeypatch.setattr(context, "_thumbnail_service", None)
 
 

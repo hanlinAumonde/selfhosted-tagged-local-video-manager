@@ -56,7 +56,7 @@ class TestRandomPicks:
         assert await _draw(execute_gql, ["picked"]) == [("beta", False), ("charlie", False)]
 
         await act_as(INTEGRATION_ADMIN_ID, Role.ADMIN)
-        task_id = await create_migration(ids["beta"])
+        [task_id] = (await create_migration(ids["beta"])).task_ids
 
         await act_as(USER_ID, Role.USER)
         assert await _draw(execute_gql, ["picked"]) == [("beta", True), ("charlie", False)]

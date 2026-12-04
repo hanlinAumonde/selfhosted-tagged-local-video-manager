@@ -11,8 +11,8 @@ from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.features.catalog.series_service import SeriesService
 from src.features.library.library_service import LibraryService
 from src.features.migration.device_slots import DeviceSlots
-from src.features.migration.migration_batch import BatchWindow, MigrationBatchService
-from src.features.migration.migration_service import MigrationService
+from src.features.migration.migration_service import MigrationWindow, MigrationService
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.logger import get_logger, setup_logger
 from src.constants.tasks import RUN_TASK
@@ -42,7 +42,7 @@ class MigrationWorker:
         :type redis: RedisService
         """
         handler_service = ResourceHandlerService(settings=settings)
-        self.service = MigrationService(
+        self.service = MigrationTaskService(
             resource_handler_service=handler_service,
             dir_metadata_service=DirMetadataService(
                 settings=settings,
@@ -54,10 +54,10 @@ class MigrationWorker:
             progress_flush_interval=settings.tasks.progress_flush_interval,
             copy_slots=DeviceSlots.from_settings(settings),
         )
-        self.publisher = ProgressPublisher(redis)
         self.dispatcher = TaskDispatcher(broker, MigrationTaskModel)
-        self.batches = MigrationBatchService(self.service)
-        self.window = BatchWindow(settings.tasks.batch_window)
+        self.publisher = ProgressPublisher(redis)
+        self.migrations = MigrationService(self.service, self.publisher)
+        self.window = MigrationWindow(settings.tasks.migration_window)
         self._reconcile_interval = settings.tasks.reconcile_interval
         self._reconciler: asyncio.Task | None = None
 
@@ -65,40 +65,40 @@ class MigrationWorker:
         """
         The job behind every message on the migration queue.
 
-        A child of a batch only runs while the batch has a free place in the window;
-        otherwise the delivery is dropped and the child stays PENDING until a sibling
-        that ends sends it again.
+        A task only runs while its migration has a free place in the window; otherwise
+        the delivery is dropped and the task stays PENDING until a sibling that ends sends
+        it again. A migration of one file simply takes the one place it needs.
 
         :param task_id: String form of the task's ObjectId.
         :type task_id: str
         :rtype: None
         """
         task = await MigrationTaskModel.get(ObjectId(task_id))
-        if task is None or task.batch_id is None:
-            await self.publisher.relay(self.service.run_task(task_id))
+        if task is None:
+            logger.warning(f"Task {task_id} does not exist; dropping its delivery")
             return
 
-        batch_id = str(task.batch_id)
-        if not self.window.admit(batch_id, task_id):
-            logger.info(f"Batch {batch_id} is at its window; leaving task {task_id} queued")
+        migration_id = str(task.migration_id)
+        if not self.window.admit(migration_id, task_id):
+            logger.info(f"Migration {migration_id} is at its window; leaving task {task_id} queued")
             return
         try:
-            await self.publisher.relay(self.service.run_task(task_id), batch_id)
+            await self.publisher.relay(self.service.run_task(task_id), migration_id)
         finally:
-            self.window.release(batch_id, task_id)
-        await self._move_batch_on(batch_id)
+            self.window.release(migration_id, task_id)
+        await self._move_migration_on(migration_id)
 
-    async def _move_batch_on(self, batch_id: str) -> None:
-        # A failure here strands nothing: reconciliation re-sends PENDING children, and the
-        # next child to end settles the batch again.
+    async def _move_migration_on(self, migration_id: str) -> None:
+        # A failure here strands nothing: reconciliation re-sends PENDING tasks, and the
+        # next task to end settles the migration again.
         try:
-            for next_id in await self.batches.next_to_dispatch(
-                batch_id, held=self.window.held(batch_id), limit=self.window.free(batch_id)
+            for next_id in await self.migrations.next_to_dispatch(
+                migration_id, held=self.window.held(migration_id), limit=self.window.free(migration_id)
             ):
                 await self.dispatcher.submit(next_id)
-            await self.batches.settle(batch_id)
+            await self.migrations.settle(migration_id)
         except Exception as e:
-            logger.warning(f"Could not move batch {batch_id} on: {e}")
+            logger.warning(f"Could not move migration {migration_id} on: {e}")
 
     async def start(self) -> None:
         """

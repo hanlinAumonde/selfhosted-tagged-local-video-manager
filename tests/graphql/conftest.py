@@ -24,9 +24,9 @@ from src.features.browsing.batch_operation_service import BatchOperationService
 from src.features.browsing.browse_file_service import BrowseFileService
 from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.platform.media.ffmpeg_service import FFmpegService
-from src.features.migration.migration_batch import MigrationBatchService
-from src.constants.tasks import MIGRATION_EXECUTOR_KEY
 from src.features.migration.migration_service import MigrationService
+from src.constants.tasks import MIGRATION_EXECUTOR_KEY
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.platform.jobs.path_locks import PathLockRegistry
 from src.workers.dispatch import TaskDispatcher
 from src.platform.jobs.progress_bus import ProgressBus, ProgressPublisher
@@ -163,19 +163,19 @@ def mock_batch_operation_service() -> MagicMock:
 
 
 @pytest.fixture
-def mock_migration_service() -> MagicMock:
-    svc = MagicMock(spec=MigrationService, name="MigrationService")
+def mock_migration_task_service() -> MagicMock:
+    svc = MagicMock(spec=MigrationTaskService, name="MigrationTaskService")
     # list_tasks is a plain query over the tasks collection and holds no service state,
     # so the real implementation is bound on: these tests assert against real documents.
-    svc.list_tasks = MigrationService.list_tasks.__get__(svc, MigrationService)
+    svc.list_tasks = MigrationTaskService.list_tasks.__get__(svc, MigrationTaskService)
     svc.is_file_locked = AsyncMock(return_value=False)
     svc.build_snapshot = AsyncMock(return_value=None)
     return svc
 
 
 @pytest.fixture
-def mock_migration_batch_service() -> MagicMock:
-    return MagicMock(spec=MigrationBatchService, name="MigrationBatchService")
+def mock_migration_service() -> MagicMock:
+    return MagicMock(spec=MigrationService, name="MigrationService")
 
 
 @pytest.fixture
@@ -234,7 +234,7 @@ def real_path_lock_registry(
     registry = PathLockRegistry()
     registry.register(
         MIGRATION_EXECUTOR_KEY,
-        MigrationService(
+        MigrationTaskService(
             resource_handler_service=mock_resource_handler_service,
             dir_metadata_service=mock_dir_metadata_service,
             series_service=SeriesService(),
@@ -329,8 +329,8 @@ def graphql_context(
     mock_dir_metadata_service: MagicMock,
     mock_browse_file_service: MagicMock,
     mock_batch_operation_service: MagicMock,
+    mock_migration_task_service: MagicMock,
     mock_migration_service: MagicMock,
-    mock_migration_batch_service: MagicMock,
     mock_migration_dispatcher: MagicMock,
     mock_progress_bus: MagicMock,
     mock_progress_publisher: MagicMock,
@@ -353,8 +353,8 @@ def graphql_context(
         ContextEnum.BATCH_OPERATION_SERVICE: mock_batch_operation_service,
         ContextEnum.CATALOG_SERVICE: real_catalog_service,
         ContextEnum.LIBRARY_SERVICE: real_library_service,
+        ContextEnum.MIGRATION_TASK_SERVICE: mock_migration_task_service,
         ContextEnum.MIGRATION_SERVICE: mock_migration_service,
-        ContextEnum.MIGRATION_BATCH_SERVICE: mock_migration_batch_service,
         ContextEnum.MIGRATION_DISPATCHER: mock_migration_dispatcher,
         ContextEnum.PROGRESS_BUS: mock_progress_bus,
         ContextEnum.PROGRESS_PUBLISHER: mock_progress_publisher,

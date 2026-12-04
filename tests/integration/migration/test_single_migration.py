@@ -1,5 +1,6 @@
-"""One video moved from one category to another: the web process creates the task, the
-worker runs it, and the rest of the app has to see the video at its new home.
+"""One video moved from one category to another — a migration of one file: the web process
+creates it, the worker runs its task, and the rest of the app has to see the video at its
+new home.
 """
 
 import asyncio
@@ -8,7 +9,7 @@ from tests.integration.graphql_documents import (
     CANCEL_MIGRATION_TASK,
     GET_MIGRATION_TASKS,
     GET_VIDEO_BY_ID,
-    MIGRATION_PROGRESS_SUBSCRIPTION,
+    MIGRATION_PROGRESS,
     RETRY_MIGRATION_TASK,
     UPDATE_VIDEO_METADATA,
 )
@@ -44,7 +45,7 @@ class TestMigratedVideoFollowsItsFile:
         """
         alpha_id = (await browse_nodes(execute_gql, SOURCE_DIR))["alpha"]["id"]
 
-        task_id = await create_migration(alpha_id)
+        [task_id] = (await create_migration(alpha_id)).task_ids
         await drain_queue()
 
         assert (target_resource_dir / "alpha.mp4").read_bytes() == b"a" * 1000
@@ -58,28 +59,32 @@ class TestMigratedVideoFollowsItsFile:
     ):
         """
         Given a migration of alpha.mp4 (1000 bytes) created through GraphQL
-        When the web side subscribes to its progress while the worker runs the task
-        Then the last frame the subscriber receives is COMPLETED
-        And that frame reports 1000 bytes transferred out of 1000
+        When the web side subscribes to the migration's progress while the worker runs its task
+        Then the subscription opens with 1 task, 1 active
+        And it relays a COMPLETED frame for the task with 1000 bytes transferred out of 1000
+        And its last event is the migration's final summary: 1 completed, 0 active, no task
         """
         alpha_id = (await browse_nodes(execute_gql, SOURCE_DIR))["alpha"]["id"]
-        task_id = await create_migration(alpha_id)
+        migration_id, [task_id] = await create_migration(alpha_id)
 
-        stream = await stream_gql(MIGRATION_PROGRESS_SUBSCRIPTION, {"input": {"taskId": task_id}})
+        stream = await stream_gql(MIGRATION_PROGRESS, {"input": {"migrationId": migration_id}})
         # The worker starts only after the subscription has opened on the queued task, so
-        # every later frame has to travel from the worker to the web side.
-        opening = await anext(stream)
-        assert opening.data["migrationProgressSubscription"]["status"] == "PENDING"
+        # every later event has to travel from the worker to the web side.
+        opening = (await anext(stream)).data["migrationProgress"]["summary"]
+        assert (opening["total"], opening["active"]) == (1, 1)
         await drain_queue()
         events = await asyncio.wait_for(collect_stream(stream), timeout=SUBSCRIPTION_TIMEOUT)
 
         for event in events:
             assert_no_errors(event)
-        last = events[-1].data["migrationProgressSubscription"]
+        payloads = [e.data["migrationProgress"] for e in events]
         # BigInt fields travel as strings.
-        assert (last["status"], last["bytesTransferred"], last["totalBytes"]) == (
-            "COMPLETED", "1000", "1000",
-        )
+        assert {"taskId": task_id, "status": "COMPLETED", "bytesTransferred": "1000", "totalBytes": "1000"} in [
+            p["task"] for p in payloads
+        ]
+        last = payloads[-1]
+        assert last["task"] is None
+        assert (last["summary"]["completed"], last["summary"]["active"]) == (1, 0)
 
 
 class TestRetryingAFailedMigration:
@@ -92,13 +97,13 @@ class TestRetryingAFailedMigration:
         And the source file is missing when the worker runs the task, so the task FAILS
         When the source file is back and retryMigrationTask is called for the task
         Then the mutation returns the task as PENDING
-        When the web side subscribes to its progress while the worker runs the task again
-        Then the subscription opens on PENDING and its last frame is COMPLETED
+        When the web side subscribes to the migration's progress while the worker runs it again
+        Then the subscription opens with 1 task active and ends with 1 completed
         And alpha.mp4 exists in the target directory and no longer in the source directory
         And the task list reports the task as COMPLETED
         """
         alpha_id = (await browse_nodes(execute_gql, SOURCE_DIR))["alpha"]["id"]
-        task_id = await create_migration(alpha_id)
+        migration_id, [task_id] = await create_migration(alpha_id)
         source = integration_resource_dir / "alpha.mp4"
         hidden = integration_resource_dir.parent / "alpha.hidden"
         source.rename(hidden)
@@ -110,13 +115,14 @@ class TestRetryingAFailedMigration:
         assert_no_errors(retry)
         assert retry.data["retryMigrationTask"]["task"]["status"] == "PENDING"
 
-        stream = await stream_gql(MIGRATION_PROGRESS_SUBSCRIPTION, {"input": {"taskId": task_id}})
-        opening = await anext(stream)
-        assert opening.data["migrationProgressSubscription"]["status"] == "PENDING"
+        stream = await stream_gql(MIGRATION_PROGRESS, {"input": {"migrationId": migration_id}})
+        opening = (await anext(stream)).data["migrationProgress"]["summary"]
+        assert (opening["active"], opening["failed"]) == (1, 0)
         await drain_queue()
         events = await asyncio.wait_for(collect_stream(stream), timeout=SUBSCRIPTION_TIMEOUT)
 
-        assert events[-1].data["migrationProgressSubscription"]["status"] == "COMPLETED"
+        final = events[-1].data["migrationProgress"]["summary"]
+        assert (final["completed"], final["active"]) == (1, 0)
         assert (target_resource_dir / "alpha.mp4").read_bytes() == b"a" * 1000
         assert not source.exists()
         assert await _listed_tasks(execute_gql) == [(task_id, "COMPLETED")]
@@ -162,7 +168,7 @@ class TestMigrationLocksTheVideo:
         And the task list reports the task as CANCELLED
         """
         alpha_id = (await browse_nodes(execute_gql, SOURCE_DIR))["alpha"]["id"]
-        task_id = await create_migration(alpha_id)
+        [task_id] = (await create_migration(alpha_id)).task_ids
 
         cancel = await execute_gql(CANCEL_MIGRATION_TASK, {"input": {"taskId": task_id}})
         assert_no_errors(cancel)

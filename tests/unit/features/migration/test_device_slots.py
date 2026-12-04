@@ -204,11 +204,11 @@ async def _drain(gen) -> None:
 
 class TestMigrationUsesSlots:
     async def test_migration_waits_as_pending_while_its_target_device_is_busy(
-        self, slotted_migration_svc, two_category_settings, init_db,
+        self, slotted_task_svc, two_category_settings, init_db,
         video_factory, task_factory,
     ):
         # Given a migration service whose slots allow 1 copy per local device
-        svc = slotted_migration_svc
+        svc = slotted_task_svc
         # And a PENDING migration task from mount A to mount B
         source_db = "Test-category/Test-resource/movie_a.mp4"
         target_db = "Target-category/Target-resource/movie_a.mp4"
@@ -230,11 +230,11 @@ class TestMigrationUsesSlots:
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
 
     async def test_migration_resuming_at_commit_does_not_wait_for_a_slot(
-        self, slotted_migration_svc, two_category_settings, init_db,
+        self, slotted_task_svc, two_category_settings, init_db,
         video_factory, task_factory, target_dir,
     ):
         # Given a migration service whose slots allow 1 copy per local device
-        svc = slotted_migration_svc
+        svc = slotted_task_svc
         # And a PENDING migration task with resume_from COMMITTING and its target file already copied
         source_db = "Test-category/Test-resource/movie_a.mp4"
         target_db = "Target-category/Target-resource/movie_a.mp4"

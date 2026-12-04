@@ -3,10 +3,11 @@
 The worker is the real ``MigrationWorker`` — the object the worker process builds — run on
 the same Mongo, Redis and queue as the web side. Instead of a taskiq process consuming the
 queue, a test calls ``drain_queue()``, which runs every task id the web side (and the
-worker's own batch hand-offs) put on the queue, in the order they were put there.
+worker's own hand-offs within a migration) put on the queue, in the order they were put there.
 """
 
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from typing import NamedTuple
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from src.config import Settings
 from src.platform.redis.redis_service import RedisService
 from src.workers.worker_migration import MigrationWorker
 from tests.broker_helpers import RecordingBroker
-from tests.integration.graphql_documents import CREATE_MIGRATION_TASK
+from tests.integration.graphql_documents import CREATE_MIGRATION
 from tests.integration.helpers import assert_no_errors, build_integration_settings
 
 SOURCE_DIR = "Test-category/Test-resource"
@@ -91,16 +92,24 @@ def drain_queue(
     return _drain
 
 
+class CreatedMigration(NamedTuple):
+    migration_id: str
+    task_ids: list[str]
+
+
 @pytest.fixture
-def create_migration(execute_gql) -> Callable[..., Awaitable[str]]:
-    """Create one migration to the target directory through GraphQL; returns the task id."""
-    async def _create(video_id: str, target_dir: str = TARGET_DIR) -> str:
-        result = await execute_gql(CREATE_MIGRATION_TASK, {"input": {
-            "sourceVideoId": video_id,
+def create_migration(execute_gql) -> Callable[..., Awaitable[CreatedMigration]]:
+    """Create a migration of the given videos to the target directory through GraphQL;
+    every video must make it in."""
+    async def _create(*video_ids: str, target_dir: str = TARGET_DIR, **extra) -> CreatedMigration:
+        result = await execute_gql(CREATE_MIGRATION, {"input": {
+            "sourceVideoIds": list(video_ids),
             "targetDirRelativePath": {"relativePath": target_dir},
+            **extra,
         }})
         assert_no_errors(result)
-        assert result.data["createMigrationTask"]["success"] is True
-        return result.data["createMigrationTask"]["task"]["id"]
+        created = result.data["createMigration"]
+        assert created["skipped"] == []
+        return CreatedMigration(created["migrationId"], [t["id"] for t in created["tasks"]])
 
     return _create

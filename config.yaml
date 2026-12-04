@@ -93,7 +93,7 @@ validation:
   page_number_min: 1
   page_number_max: 10000
   series_name_max_length: 100
-  migration_batch_max_size: 500
+  migration_max_files: 500
   migration_page_size_max: 100
   # Accounts: a username is trimmed, then must fit these lengths with no whitespace.
   username_min_length: 3
@@ -126,8 +126,8 @@ tasks:
   progress_flush_interval: 1.0
   observe_watchdog_interval: 10.0
   reconcile_interval: 300.0
-  # Children of one batch run at once; keeps one batch from taking every slot.
-  batch_window: 2
+  # Tasks of one migration run at once; keeps one migration from taking every slot.
+  migration_window: 2
 
 # Logging config
 logging:

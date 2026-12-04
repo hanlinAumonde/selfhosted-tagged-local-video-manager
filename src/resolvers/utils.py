@@ -8,11 +8,11 @@ from src.features.browsing.browse_file_service import BrowseEntry, DirectoryEntr
 from src.features.catalog.catalog_service import CatalogService
 from src.features.catalog.series_service import SeriesPlacement, SeriesService
 from src.features.catalog.video_model import VideoModel
-from src.features.migration.migration_batch import MigrationBatchService
+from src.features.migration.migration_service import MigrationService
 from src.platform.storage.absolute_path import AbsolutePath
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 from src.schema.types.fileBrowse_type import FileBrowseNode
-from src.schema.types.migration_type import MigrationBatchSummary
+from src.schema.types.migration_type import MigrationSummary
 from src.schema.types.video_type import Video
 
 def validate_input(input, logger, name: str):
@@ -69,21 +69,21 @@ def target_dir_of(validated, info: strawberry.Info) -> AbsolutePath:
         settings=get_context_value(info, ContextEnum.SETTINGS),
     )
 
-async def summary_of(batches: MigrationBatchService, batch_id: str) -> MigrationBatchSummary:
+async def summary_of(migrations: MigrationService, migration_id: str) -> MigrationSummary:
     """
-    The published summary of a batch.
+    The published summary of a migration.
 
-    :param batches: The batch service to summarise with.
-    :type batches: MigrationBatchService
-    :param batch_id: The batch to summarise.
-    :type batch_id: str
-    :raises InputValidationError: If no such batch exists.
-    :rtype: MigrationBatchSummary
+    :param migrations: The migration service to summarise with.
+    :type migrations: MigrationService
+    :param migration_id: The migration to summarise.
+    :type migration_id: str
+    :raises InputValidationError: If no such migration exists.
+    :rtype: MigrationSummary
     """
-    summary = await batches.summarize(batch_id)
+    summary = await migrations.summarize(migration_id)
     if summary is None:
-        raise InputValidationError(field="batch_id", issue="batch does not exist")
-    return MigrationBatchSummary.from_service(summary)
+        raise InputValidationError(field="migration_id", issue="migration does not exist")
+    return MigrationSummary.from_service(summary)
 
 async def series_positions(info: strawberry.Info, video_models: list) -> dict[str, SeriesPlacement]:
     """

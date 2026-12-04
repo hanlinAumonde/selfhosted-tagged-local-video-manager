@@ -121,14 +121,22 @@ subscription BatchDelete($input: VideosBatchOperationInput!) {
 # Migration
 # -----------------------------------------------------------------------
 
-CREATE_MIGRATION_TASK = """
-mutation CreateMigrationTask($input: CreateMigrationTaskInput!) {
-  createMigrationTask(input: $input) {
-    success
-    task { id status }
-    errorMessage
+CREATE_MIGRATION = """
+mutation CreateMigration($input: CreateMigrationInput!) {
+  createMigration(input: $input) {
+    migrationId
+    tasks { id fileName status migrationId }
+    skipped { sourceVideoId reason }
   }
 }
+"""
+
+_MIGRATION_SUMMARY_FIELDS = "migrationId total active completed failed cancelled"
+
+CANCEL_MIGRATION = f"""
+mutation CancelMigration($input: MigrationActionInput!) {{
+  cancelMigration(input: $input) {{ {_MIGRATION_SUMMARY_FIELDS} }}
+}}
 """
 
 CANCEL_MIGRATION_TASK = """
@@ -152,43 +160,17 @@ mutation RetryMigrationTask($input: MigrationTaskActionInput!) {
 GET_MIGRATION_TASKS = """
 query GetMigrationTasks($input: MigrationTaskQueryInput!) {
   getMigrationTasks(input: $input) {
-    tasks { id fileName status batchId }
+    tasks { id fileName status migrationId }
     totalCount
   }
 }
 """
 
-MIGRATION_PROGRESS_SUBSCRIPTION = """
-subscription MigrationProgress($input: MigrationTaskActionInput!) {
-  migrationProgressSubscription(input: $input) {
-    taskId status bytesTransferred totalBytes
-  }
-}
-"""
-
-CREATE_MIGRATION_BATCH = """
-mutation CreateMigrationBatch($input: CreateMigrationBatchInput!) {
-  createMigrationBatch(input: $input) {
-    batchId
-    tasks { id fileName status }
-    skipped { sourceVideoId reason }
-  }
-}
-"""
-
-_BATCH_SUMMARY_FIELDS = "batchId total active completed failed cancelled"
-
-CANCEL_MIGRATION_BATCH = f"""
-mutation CancelMigrationBatch($input: MigrationBatchActionInput!) {{
-  cancelMigrationBatch(input: $input) {{ {_BATCH_SUMMARY_FIELDS} }}
-}}
-"""
-
-MIGRATION_BATCH_PROGRESS = f"""
-subscription MigrationBatchProgress($input: MigrationBatchActionInput!) {{
-  migrationBatchProgress(input: $input) {{
-    summary {{ {_BATCH_SUMMARY_FIELDS} }}
-    task {{ taskId status }}
+MIGRATION_PROGRESS = f"""
+subscription MigrationProgress($input: MigrationActionInput!) {{
+  migrationProgress(input: $input) {{
+    summary {{ {_MIGRATION_SUMMARY_FIELDS} }}
+    task {{ taskId status bytesTransferred totalBytes }}
   }}
 }}
 """

@@ -30,7 +30,7 @@ class TestCancelOfAResumedTask:
     #   And the stored status is still PENDING
     #   And a later run of that task ends COMPLETED with the video record at the target path
     async def test_a_task_resuming_at_the_database_phase_cannot_be_cancelled(
-        self, two_cat_migration_svc, init_db, task_factory, video_factory, target_dir,
+        self, two_cat_task_svc, init_db, task_factory, video_factory, target_dir,
     ):
         await video_factory(name="movie_a", path=SOURCE_DB)
         (target_dir / "movie_a.mp4").write_bytes(b"copied")
@@ -39,10 +39,10 @@ class TestCancelOfAResumedTask:
         )
 
         with pytest.raises(InputValidationError, match="does not allow cancellation: COMMITTING"):
-            await two_cat_migration_svc.cancel_task(str(task.id))
+            await two_cat_task_svc.cancel_task(str(task.id))
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.PENDING
-        await _drain(two_cat_migration_svc.run_task(str(task.id)))
+        await _drain(two_cat_task_svc.run_task(str(task.id)))
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
         assert await VideoModel.find_one(VideoModel.path == TARGET_DB) is not None
 
@@ -54,7 +54,7 @@ class TestCancelOfAResumedTask:
     #   Then InputValidationError names CLEANING_UP as the reason
     #   And a later run of that task ends COMPLETED with the source file gone
     async def test_a_task_resuming_at_source_deletion_cannot_be_cancelled(
-        self, two_cat_migration_svc, init_db, task_factory, video_factory,
+        self, two_cat_task_svc, init_db, task_factory, video_factory,
         local_resource_dir, target_dir,
     ):
         await video_factory(name="movie_a", path=TARGET_DB)
@@ -65,9 +65,9 @@ class TestCancelOfAResumedTask:
         )
 
         with pytest.raises(InputValidationError, match="does not allow cancellation: CLEANING_UP"):
-            await two_cat_migration_svc.cancel_task(str(task.id))
+            await two_cat_task_svc.cancel_task(str(task.id))
 
-        await _drain(two_cat_migration_svc.run_task(str(task.id)))
+        await _drain(two_cat_task_svc.run_task(str(task.id)))
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
         assert not (local_resource_dir / "movie_a.mp4").exists()
 
@@ -77,17 +77,17 @@ class TestCancelOfAResumedTask:
     #   Then the stored status is CANCELLED
     #   And a later run of that task copies nothing
     async def test_a_task_rewound_to_the_copy_can_still_be_cancelled(
-        self, two_cat_migration_svc, init_db, task_factory, video_factory, target_dir,
+        self, two_cat_task_svc, init_db, task_factory, video_factory, target_dir,
     ):
         await video_factory(name="movie_a", path=SOURCE_DB)
         task = await task_factory(
             source_path=SOURCE_DB, target_path=TARGET_DB, resume_from=TaskStatus.PROCESSING,
         )
 
-        await two_cat_migration_svc.cancel_task(str(task.id))
+        await two_cat_task_svc.cancel_task(str(task.id))
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.CANCELLED
-        await _drain(two_cat_migration_svc.run_task(str(task.id)))
+        await _drain(two_cat_task_svc.run_task(str(task.id)))
         assert not (target_dir / "movie_a.mp4").exists()
 
     # Scenario: a retry that resumes past the copy cannot be cancelled
@@ -97,7 +97,7 @@ class TestCancelOfAResumedTask:
     #   Then InputValidationError names COMMITTING as the reason
     #   And the stored status is still PENDING
     async def test_a_retry_that_resumes_past_the_copy_cannot_be_cancelled(
-        self, two_cat_migration_svc, init_db, task_factory,
+        self, two_cat_task_svc, init_db, task_factory,
     ):
         task = await task_factory(
             source_path=SOURCE_DB,
@@ -105,9 +105,9 @@ class TestCancelOfAResumedTask:
             status=TaskStatus.FAILED,
             failed_step=TaskStatus.COMMITTING.value,
         )
-        await two_cat_migration_svc.prepare_retry(str(task.id))
+        await two_cat_task_svc.prepare_retry(str(task.id))
 
         with pytest.raises(InputValidationError, match="does not allow cancellation: COMMITTING"):
-            await two_cat_migration_svc.cancel_task(str(task.id))
+            await two_cat_task_svc.cancel_task(str(task.id))
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.PENDING

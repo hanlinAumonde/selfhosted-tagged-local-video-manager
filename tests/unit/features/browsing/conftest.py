@@ -10,7 +10,7 @@ from src.features.catalog.series_service import SeriesService
 from src.features.library.library_service import LibraryService
 from src.features.catalog.tag_operation_service import TagOperationService
 from src.constants.tasks import MIGRATION_EXECUTOR_KEY
-from src.features.migration.migration_service import MigrationService
+from src.features.migration.migration_task_service import MigrationTaskService
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.jobs.path_locks import PathLockRegistry
 from src.platform.media.ffmpeg_service import FFmpegService
@@ -60,7 +60,7 @@ def migration_path_locks(
     registry = PathLockRegistry()
     registry.register(
         MIGRATION_EXECUTOR_KEY,
-        MigrationService(
+        MigrationTaskService(
             resource_handler_service=local_resource_handler_service,
             dir_metadata_service=dir_meta_svc,
             series_service=SeriesService(),

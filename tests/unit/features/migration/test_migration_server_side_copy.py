@@ -81,13 +81,13 @@ class TestCopyingInsideTheStorage:
     #   And the video record points at the target path
     #   And the stored bytes_transferred equals the file size
     async def test_a_migration_inside_one_storage_is_copied_by_the_storage(
-        self, two_cat_migration_svc, bucket, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, bucket, shelving_task, local_resource_dir, shelf,
         monkeypatch,
     ):
         _copies_by_itself(bucket, monkeypatch)
         _forbid_reading_through_the_worker(bucket, monkeypatch)
 
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         stored = await MigrationTaskModel.get(shelving_task.id)
         assert stored.error_message is None
@@ -107,7 +107,7 @@ class TestCopyingInsideTheStorage:
     #   And the target file holds the source's content
     #   And the source file no longer exists
     async def test_a_declined_server_side_copy_falls_back_to_streaming(
-        self, two_cat_migration_svc, bucket, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, bucket, shelving_task, local_resource_dir, shelf,
         monkeypatch,
     ):
         asked: list[tuple[str, str]] = []
@@ -119,7 +119,7 @@ class TestCopyingInsideTheStorage:
         monkeypatch.setattr(bucket, "moves_without_copying", False)
         monkeypatch.setattr(bucket, "copy_server_side", decline)
 
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert len(asked) == 1
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.COMPLETED
@@ -135,14 +135,14 @@ class TestCopyingInsideTheStorage:
     #       means nothing to it
     #   And the target file holds the source's content
     async def test_a_migration_between_categories_is_not_copied_server_side(
-        self, two_cat_migration_svc, bucket, video_factory, task_factory, target_dir,
+        self, two_cat_task_svc, bucket, video_factory, task_factory, target_dir,
         monkeypatch,
     ):
         reported = _copies_by_itself(bucket, monkeypatch)
         await video_factory(name="movie_a", path=SOURCE_DB)
         task = await task_factory(source_path=SOURCE_DB)
 
-        await _drain(two_cat_migration_svc.run_task(str(task.id)))
+        await _drain(two_cat_task_svc.run_task(str(task.id)))
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
         assert reported == []
@@ -160,17 +160,17 @@ class TestStoppingAServerSideCopy:
     #   And the source file still holds its content
     #   And the video record still points at the source path
     async def test_a_cancel_during_a_server_side_copy_keeps_the_source(
-        self, two_cat_migration_svc, bucket, shelving_task, local_resource_dir, shelf,
+        self, two_cat_task_svc, bucket, shelving_task, local_resource_dir, shelf,
         monkeypatch,
     ):
         reported = _copies_by_itself(
             bucket, monkeypatch,
             after_first_part=cancel_and_wait_for_the_worker_to_notice(
-                two_cat_migration_svc, shelving_task, monkeypatch
+                two_cat_task_svc, shelving_task, monkeypatch
             ),
         )
 
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         assert (await MigrationTaskModel.get(shelving_task.id)).status == TaskStatus.CANCELLED
         assert 1 <= len(reported) < 10
@@ -185,14 +185,14 @@ class TestStoppingAServerSideCopy:
     #   And the source file still holds its content
     #   And the video record still points at the source path
     async def test_a_failed_server_side_copy_fails_the_task_and_keeps_the_source(
-        self, two_cat_migration_svc, bucket, shelving_task, local_resource_dir, monkeypatch,
+        self, two_cat_task_svc, bucket, shelving_task, local_resource_dir, monkeypatch,
     ):
         async def fail():
             raise OSError("storage refused the part")
 
         _copies_by_itself(bucket, monkeypatch, after_first_part=fail)
 
-        await _drain(two_cat_migration_svc.run_task(str(shelving_task.id)))
+        await _drain(two_cat_task_svc.run_task(str(shelving_task.id)))
 
         stored = await MigrationTaskModel.get(shelving_task.id)
         assert stored.status == TaskStatus.FAILED
@@ -209,7 +209,7 @@ class TestStoppingAServerSideCopy:
     #   Then the stored status is CANCELLED
     #   And the target still holds the content of "existing"
     async def test_a_cancelled_server_side_overwrite_keeps_the_replaced_video(
-        self, two_cat_migration_svc, bucket, video_factory, task_factory, shelf, monkeypatch,
+        self, two_cat_task_svc, bucket, video_factory, task_factory, shelf, monkeypatch,
     ):
         (shelf / "movie_a.mp4").write_bytes(EXISTING)
         await video_factory(name="incoming", path=SOURCE_DB)
@@ -222,11 +222,11 @@ class TestStoppingAServerSideCopy:
         _copies_by_itself(
             bucket, monkeypatch,
             after_first_part=cancel_and_wait_for_the_worker_to_notice(
-                two_cat_migration_svc, task, monkeypatch
+                two_cat_task_svc, task, monkeypatch
             ),
         )
 
-        await _drain(two_cat_migration_svc.run_task(str(task.id)))
+        await _drain(two_cat_task_svc.run_task(str(task.id)))
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.CANCELLED
         assert (shelf / "movie_a.mp4").read_bytes() == EXISTING

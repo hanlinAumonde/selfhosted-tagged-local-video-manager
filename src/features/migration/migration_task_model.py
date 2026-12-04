@@ -27,9 +27,9 @@ class MigrationTaskModel(BaseTaskModel):
     # replay of that phase in a new process cannot tell this from the state the world is in.
     move_by_rename: bool = False
 
-    # Set on the children of a batch migration (see ``migration_batch``); None for a
-    # migration started on its own.
-    batch_id: Optional[PydanticObjectId] = None
+    # The migration this task is one file of (see ``migration_service``); every task
+    # belongs to exactly one, a migration of a single file included.
+    migration_id: PydanticObjectId
 
     @property
     def final_target_path(self) -> str:
@@ -60,7 +60,7 @@ class MigrationTaskModel(BaseTaskModel):
         indexes = [
             [("status", pymongo.ASCENDING)],
             [("created_at", pymongo.DESCENDING)],
-            [("batch_id", pymongo.ASCENDING), ("status", pymongo.ASCENDING)],
+            [("migration_id", pymongo.ASCENDING), ("status", pymongo.ASCENDING)],
             
             IndexModel(
                 [("source_path", pymongo.ASCENDING)],

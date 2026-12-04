@@ -9,9 +9,10 @@ from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.features.catalog.series_service import SeriesService
 from src.features.library.library_service import LibraryService
 from src.features.migration.device_slots import DeviceSlots
-from src.features.migration.migration_batch import MigrationBatchService
 from src.features.migration.migration_service import MigrationService
-from tests.unit.features.migration.batch_helpers import record_directory_refreshes
+from src.features.migration.migration_task_service import MigrationTaskService
+from tests.unit.features.migration.migration_helpers import record_directory_refreshes
+from src.platform.jobs.progress_bus import ProgressPublisher
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 
@@ -46,17 +47,17 @@ async def shelving_task(video_factory, task_factory, shelf):
 
 
 @pytest.fixture
-def migration_svc(
+def task_svc(
     fs_settings: Settings,
     local_resource_handler_service: ResourceHandlerService,
     redis_cache: RedisCache,
-) -> MigrationService:
+) -> MigrationTaskService:
     dir_meta = DirMetadataService(
         settings=fs_settings,
         resource_handler_service=local_resource_handler_service,
         cache=redis_cache,
     )
-    return MigrationService(
+    return MigrationTaskService(
         resource_handler_service=local_resource_handler_service,
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
@@ -66,17 +67,17 @@ def migration_svc(
 
 
 @pytest.fixture
-def slotted_migration_svc(
+def slotted_task_svc(
     two_category_settings: Settings,
     two_cat_handler_service: ResourceHandlerService,
     redis_cache: RedisCache,
-) -> MigrationService:
+) -> MigrationTaskService:
     dir_meta = DirMetadataService(
         settings=two_category_settings,
         resource_handler_service=two_cat_handler_service,
         cache=redis_cache,
     )
-    return MigrationService(
+    return MigrationTaskService(
         resource_handler_service=two_cat_handler_service,
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
@@ -87,17 +88,17 @@ def slotted_migration_svc(
 
 
 @pytest.fixture
-def two_cat_migration_svc(
+def two_cat_task_svc(
     two_category_settings: Settings,
     two_cat_handler_service: ResourceHandlerService,
     redis_cache: RedisCache,
-) -> MigrationService:
+) -> MigrationTaskService:
     dir_meta = DirMetadataService(
         settings=two_category_settings,
         resource_handler_service=two_cat_handler_service,
         cache=redis_cache,
     )
-    return MigrationService(
+    return MigrationTaskService(
         resource_handler_service=two_cat_handler_service,
         dir_metadata_service=dir_meta,
         series_service=SeriesService(),
@@ -107,12 +108,12 @@ def two_cat_migration_svc(
 
 
 @pytest.fixture
-def batch_svc(two_cat_migration_svc: MigrationService) -> MigrationBatchService:
-    return MigrationBatchService(two_cat_migration_svc)
+def migration_svc(two_cat_task_svc: MigrationTaskService, redis_service) -> MigrationService:
+    return MigrationService(two_cat_task_svc, ProgressPublisher(redis_service))
 
 
 @pytest.fixture
-def refreshed_dirs(two_cat_migration_svc: MigrationService) -> list[tuple[str, str]]:
+def refreshed_dirs(two_cat_task_svc: MigrationTaskService) -> list[tuple[str, str]]:
     """Records every directory whose metadata is refreshed, as ``(category, DB path)``,
     while still letting the real refresh run."""
-    return record_directory_refreshes(two_cat_migration_svc)
+    return record_directory_refreshes(two_cat_task_svc)

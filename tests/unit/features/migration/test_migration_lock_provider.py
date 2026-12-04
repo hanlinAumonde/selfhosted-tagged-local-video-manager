@@ -1,5 +1,5 @@
 """
-MigrationService acting as a path-lock provider.
+MigrationTaskService acting as a path-lock provider.
 
 Same rules the module-level ``find_locked_paths`` used to carry, now reached through the
 method ``PathLockRegistry`` calls. Single-path checks stay covered by ``TestIsFileLocked``
@@ -15,9 +15,9 @@ pytestmark = pytest.mark.unit
 
 
 class TestMigrationSatisfiesTheProviderProtocol:
-    def test_the_service_is_a_path_lock_provider(self, migration_svc):
+    def test_the_service_is_a_path_lock_provider(self, task_svc):
         """Registration would otherwise fail at startup rather than in a test."""
-        assert isinstance(migration_svc, PathLockProvider)
+        assert isinstance(task_svc, PathLockProvider)
 
 
 class TestWhichPathsAMigrationHolds:
@@ -25,7 +25,7 @@ class TestWhichPathsAMigrationHolds:
     task holds its source, its target and its renamed target alike."""
 
     async def test_holds_source_target_and_renamed_target(
-        self, migration_svc, init_db, task_factory,
+        self, task_svc, init_db, task_factory,
     ):
         await task_factory(
             source_path="cat/res/a.mp4",
@@ -38,7 +38,7 @@ class TestWhichPathsAMigrationHolds:
             "cat/res/a.mp4", "cat/other/a.mp4", "cat/other/a(1).mp4", "cat/res/free.mp4",
         ]
 
-        assert await migration_svc.locked_paths(requested) == {
+        assert await task_svc.locked_paths(requested) == {
             "cat/res/a.mp4", "cat/other/a.mp4", "cat/other/a(1).mp4",
         }
 
@@ -46,11 +46,11 @@ class TestWhichPathsAMigrationHolds:
         "status", [TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED]
     )
     async def test_a_settled_task_holds_nothing(
-        self, migration_svc, init_db, task_factory, status,
+        self, task_svc, init_db, task_factory, status,
     ):
         await task_factory(source_path="cat/res/done.mp4", status=status)
 
-        assert await migration_svc.locked_paths(["cat/res/done.mp4"]) == set()
+        assert await task_svc.locked_paths(["cat/res/done.mp4"]) == set()
 
 
 class TestProviderReportsOnlyWhatWasAsked:
@@ -58,7 +58,7 @@ class TestProviderReportsOnlyWhatWasAsked:
     callers mark rows they are not displaying."""
 
     async def test_returns_the_requested_subset_and_nothing_more(
-        self, migration_svc, init_db, task_factory,
+        self, task_svc, init_db, task_factory,
     ):
         await task_factory(
             source_path="cat/res/locked.mp4",
@@ -66,27 +66,27 @@ class TestProviderReportsOnlyWhatWasAsked:
             status=TaskStatus.PROCESSING,
         )
 
-        result = await migration_svc.locked_paths(["cat/res/locked.mp4"])
+        result = await task_svc.locked_paths(["cat/res/locked.mp4"])
 
         assert result == {"cat/res/locked.mp4"}
 
     async def test_returns_empty_for_an_empty_request(
-        self, migration_svc, init_db, task_factory,
+        self, task_svc, init_db, task_factory,
     ):
         await task_factory(source_path="cat/res/locked.mp4", status=TaskStatus.PROCESSING)
 
-        assert await migration_svc.locked_paths([]) == set()
-        assert await migration_svc.locked_paths(["", None]) == set()
+        assert await task_svc.locked_paths([]) == set()
+        assert await task_svc.locked_paths(["", None]) == set()
 
 
 class TestProviderIsBulkByDesign:
     """Marking a directory listing must cost one question, not one per row."""
 
     async def test_resolves_many_paths_in_one_call(
-        self, migration_svc, init_db, task_factory,
+        self, task_svc, init_db, task_factory,
     ):
         await task_factory(source_path="cat/res/v3.mp4", status=TaskStatus.PROCESSING)
 
         paths = [f"cat/res/v{i}.mp4" for i in range(10)]
 
-        assert await migration_svc.locked_paths(paths) == {"cat/res/v3.mp4"}
+        assert await task_svc.locked_paths(paths) == {"cat/res/v3.mp4"}

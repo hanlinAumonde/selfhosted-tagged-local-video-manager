@@ -8,7 +8,7 @@ from src.features.accounts.request_auth import RequestAuth
 from src.features.accounts.session_store import SessionStore
 from src.features.accounts.user_model import Role
 from src.platform.redis.redis_service import RedisService
-from tests.graphql.helpers import GET_MIGRATION_TASKS, GET_TOP_TAGS, MIGRATION_PROGRESS_SUBSCRIPTION, assert_no_errors
+from tests.graphql.helpers import GET_MIGRATION_TASKS, GET_TOP_TAGS, MIGRATION_PROGRESS, assert_no_errors
 from tests.unit.platform.redis.conftest import UNREACHABLE_REDIS_URL
 
 pytestmark = pytest.mark.graphql
@@ -112,11 +112,11 @@ async def test_unreachable_session_store_is_auth_unavailable(graphql_context, te
 async def test_anonymous_subscription_is_refused(as_anonymous, subscribe_gql):
     """
     Given an anonymous request
-    When `migrationProgressSubscription` is subscribed to
+    When `migrationProgress` is subscribed to
     Then the only event is an error with extensions.code UNAUTHENTICATED
     """
     events = await subscribe_gql(
-        MIGRATION_PROGRESS_SUBSCRIPTION, {"input": {"taskId": "c0c0c0c0c0c0c0c0c0c0c0c0"}}
+        MIGRATION_PROGRESS, {"input": {"migrationId": "c0c0c0c0c0c0c0c0c0c0c0c0"}}
     )
 
     assert len(events) == 1
