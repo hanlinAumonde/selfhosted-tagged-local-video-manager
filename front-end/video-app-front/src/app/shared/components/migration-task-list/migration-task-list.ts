@@ -54,7 +54,7 @@ export class MigrationTaskList implements OnInit {
     statusFilter: null,
     page: 1,
     pageSize: 20,
-    batchId: null,
+    migrationId: null,
   });
 
   activeFilterIndex = signal<number>(0);
@@ -67,7 +67,7 @@ export class MigrationTaskList implements OnInit {
   /* Running tasks whose cancel was accepted but has not reached the worker yet. */
   cancelling = signal<ReadonlySet<string>>(new Set());
   activeProgress = this.migrationTracker.liveProgress;
-  batchSummaries = this.migrationTracker.batchSummaries;
+  migrationSummaries = this.migrationTracker.migrationSummaries;
 
   constructor() {
     /*
@@ -77,7 +77,7 @@ export class MigrationTaskList implements OnInit {
     this.migrationTracker.onTaskSettled()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((taskId) => this.setCancelling(taskId, false));
-    // A batch ends its children in bursts (a cancel settles every queued one at once),
+    // A migration ends its tasks in bursts (a cancel settles every queued one at once),
     // so the list is reloaded once per burst rather than once per task.
     this.migrationTracker.onTaskSettled()
       .pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef))
@@ -94,7 +94,7 @@ export class MigrationTaskList implements OnInit {
       page: f.page,
       pageSize: f.pageSize,
       statusFilter: f.statusFilter?.map(s => s.toString()) ?? undefined,
-      batchId: f.batchId ?? undefined,
+      migrationId: f.migrationId ?? undefined,
     };
 
     this.listingSubscription?.unsubscribe();
@@ -105,8 +105,8 @@ export class MigrationTaskList implements OnInit {
           this.tasks.set(result);
           if (result.data) {
             this.migrationTracker.track(result.data.tasks);
-            // Also for a batch with nothing left running: that is how its counts arrive.
-            if (f.batchId) this.migrationTracker.trackBatch(f.batchId, result.data.tasks);
+            // Also for a migration with nothing left running: that is how its counts arrive.
+            if (f.migrationId) this.migrationTracker.trackMigration(f.migrationId, result.data.tasks);
           }
         },
         error: (err) => {
@@ -122,43 +122,44 @@ export class MigrationTaskList implements OnInit {
     this.loadTasks();
   }
 
-  showBatch(batchId: string | null) {
-    this.filter.update(f => ({ ...f, batchId, page: 1 }));
+  showMigration(migrationId: string | null) {
+    this.filter.update(f => ({ ...f, migrationId, page: 1 }));
     this.loadTasks();
   }
 
-  cancelBatch(batchId: string) {
-    this.gqlService.cancelMigrationBatchMutation({ batchId })
+  cancelMigration(migrationId: string) {
+    this.gqlService.cancelMigrationMutation({ migrationId })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
           if (!result.data) return;
-          // Queued children were settled by the request; running ones only asked to stop.
+          // Queued tasks were settled by the request; running ones only asked to stop.
           for (const task of this.tasks().data?.tasks ?? []) {
-            if (task.batchId === batchId && this.getLiveStatus(task) === MigrationStatusEnum.Processing) {
+            if (task.migrationId === migrationId && this.getLiveStatus(task) === MigrationStatusEnum.Processing) {
               this.setCancelling(task.id, true);
             }
           }
-          this.toastService.emitNewToast('Cancelling the batch…', ToastType.Success);
+          this.toastService.emitNewToast('Cancelling the migration…', ToastType.Success);
           this.loadTasks();
         }
       });
   }
 
-  retryBatch(batchId: string) {
-    this.gqlService.retryMigrationBatchMutation({ batchId })
+  retryMigration(migrationId: string) {
+    this.gqlService.retryMigrationMutation({ migrationId })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
           if (!result.data) return;
-          this.toastService.emitNewToast('Retrying the failed files of the batch.', ToastType.Success);
+          this.toastService.emitNewToast('Retrying the failed files of the migration.', ToastType.Success);
           this.loadTasks();
         }
       });
   }
 
-  shortBatchId(batchId: string): string {
-    return batchId.slice(-6);
+  /** What the list shows of a migration id: its tail is enough to tell them apart on one page. */
+  shortMigrationId(migrationId: string): string {
+    return migrationId.slice(-6);
   }
 
   onPageChange(page: number) {

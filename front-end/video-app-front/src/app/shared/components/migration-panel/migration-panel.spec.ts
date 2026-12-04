@@ -14,9 +14,7 @@ import { ToastService } from '../../../services/toast-service/toast.service';
 import { MigrationTrackerService } from '../../../services/migration-tracker-service/migration-tracker.service';
 import {
   BrowseDirectoryDocument,
-  CreateMigrationBatchDocument,
-  CreateMigrationTaskDocument,
-  MigrationBatchPreflightDocument,
+  CreateMigrationDocument,
   MigrationPreflightDocument,
 } from '../../../core/graphql/generated/graphql';
 import { aMigrationTask } from '../../../../testing/migration-fixtures';
@@ -29,30 +27,27 @@ const tick = () => new Promise<void>(resolve => setTimeout(resolve));
 const folder = (name: string) => aBrowseNode({ id: `dir-${name}`, isDir: true, name });
 const video = (id: string, name = `${id}.mp4`): MigrationSourceVideo => ({ id, name, size: 1000 });
 
-const preflightResult = (overrides: Record<string, unknown> = {}) => ({
-  __typename: 'MigrationPreflightResult',
-  valid: true,
-  sourceFileSize: '1000',
-  conflictExists: false,
-  spaceAvailable: '1000000',
-  spaceSufficient: true,
-  alreadyMigrating: false,
-  sameLocation: false,
-  errorMessage: null,
-  ...overrides,
+const fileItem = (sourceVideoId: string, overrides: Record<string, unknown> = {}) => ({
+  __typename: 'MigrationPreflightItem',
+  sourceVideoId,
+  result: {
+    __typename: 'MigrationFilePreflight',
+    valid: true,
+    sourceFileSize: '1000',
+    conflictExists: false,
+    alreadyMigrating: false,
+    sameLocation: false,
+    errorMessage: null,
+    ...overrides,
+  },
 });
 
-const batchItem = (sourceVideoId: string, overrides: Record<string, unknown> = {}) => {
-  const { spaceAvailable, spaceSufficient, ...result } = preflightResult(overrides);
-  return { __typename: 'MigrationBatchPreflightItem', sourceVideoId, result };
-};
-
-const ready = (id: string) => batchItem(id);
-const conflicting = (id: string) => batchItem(id, { conflictExists: true });
+const ready = (id: string) => fileItem(id);
+const conflicting = (id: string) => fileItem(id, { conflictExists: true });
 const alreadyThere = (id: string) =>
-  batchItem(id, { valid: false, sameLocation: true, errorMessage: 'source path and target path are the same' });
+  fileItem(id, { valid: false, sameLocation: true, errorMessage: 'source path and target path are the same' });
 const alreadyMigrating = (id: string) =>
-  batchItem(id, { valid: false, alreadyMigrating: true, errorMessage: 'the file already has an active migration task' });
+  fileItem(id, { valid: false, alreadyMigrating: true, errorMessage: 'the file already has an active migration task' });
 
 describe('MigrationPanel', () => {
   let fixture: ComponentFixture<MigrationPanel>;
@@ -60,8 +55,7 @@ describe('MigrationPanel', () => {
   let apollo: ApolloTestingController;
   let close: ReturnType<typeof vi.fn>;
   let toast: MockInstance<ToastService['emitNewToast']>;
-  let track: MockInstance<MigrationTrackerService['track']>;
-  let trackBatch: MockInstance<MigrationTrackerService['trackBatch']>;
+  let trackMigration: MockInstance<MigrationTrackerService['trackMigration']>;
 
   async function openPanel(videos: MigrationSourceVideo[], sourceCurrentDir = 'local/src') {
     close = vi.fn();
@@ -75,8 +69,7 @@ describe('MigrationPanel', () => {
     apollo = apolloAsInTheApp();
     toast = vi.spyOn(TestBed.inject(ToastService), 'emitNewToast').mockImplementation(() => {});
     const tracker = TestBed.inject(MigrationTrackerService);
-    track = vi.spyOn(tracker, 'track').mockImplementation(() => {});
-    trackBatch = vi.spyOn(tracker, 'trackBatch').mockImplementation(() => {});
+    trackMigration = vi.spyOn(tracker, 'trackMigration').mockImplementation(() => {});
 
     fixture = TestBed.createComponent(MigrationPanel);
     loader = TestbedHarnessEnvironment.loader(fixture);
@@ -159,23 +152,15 @@ describe('MigrationPanel', () => {
     await press('Select this directory');
   }
 
-  async function answerPreflight(overrides: Record<string, unknown> = {}) {
-    await press('Preflight Check');
-    const op = apollo.expectOne(MigrationPreflightDocument);
-    op.flushData({ migrationPreflight: preflightResult(overrides) });
-    await settle();
-    return op.operation.variables['input'];
-  }
-
-  async function answerBatchPreflight(
-    items: ReturnType<typeof batchItem>[],
+  async function answerPreflight(
+    items: ReturnType<typeof fileItem>[],
     space: { spaceSufficient: boolean | null } = { spaceSufficient: true },
   ) {
     await press('Preflight Check');
-    const op = apollo.expectOne(MigrationBatchPreflightDocument);
+    const op = apollo.expectOne(MigrationPreflightDocument);
     op.flushData({
-      migrationBatchPreflight: {
-        __typename: 'MigrationBatchPreflightResult',
+      migrationPreflight: {
+        __typename: 'MigrationPreflightResult',
         valid: items.every(item => item.result.valid) && space.spaceSufficient !== false,
         totalSize: String(items.length * 1000),
         spaceAvailable: space.spaceSufficient === false ? '500' : '1000000',
@@ -184,36 +169,21 @@ describe('MigrationPanel', () => {
       },
     });
     await settle();
+    return op.operation.variables['input'];
   }
 
-  async function startAndAnswerTask(answer: { success: boolean; errorMessage?: string }) {
-    await press('Start Migration');
-    const op = apollo.expectOne(CreateMigrationTaskDocument);
-    const task = aMigrationTask();
-    op.flushData({
-      createMigrationTask: {
-        __typename: 'MigrationTaskMutationResult',
-        success: answer.success,
-        errorMessage: answer.errorMessage ?? null,
-        task: answer.success ? task : null,
-      },
-    });
-    await settle();
-    return { input: op.operation.variables['input'], task };
-  }
-
-  async function startAndAnswerBatch(answer: {
-    batchId: string | null;
+  async function startAndAnswer(answer: {
+    migrationId: string | null;
     created: number;
     skipped?: { sourceVideoId: string; reason: string }[];
   }) {
     await press('Start Migration');
-    const op = apollo.expectOne(CreateMigrationBatchDocument);
-    const tasks = Array.from({ length: answer.created }, () => aMigrationTask({ batchId: answer.batchId }));
+    const op = apollo.expectOne(CreateMigrationDocument);
+    const tasks = Array.from({ length: answer.created }, () => aMigrationTask({ migrationId: answer.migrationId ?? undefined }));
     op.flushData({
-      createMigrationBatch: {
-        __typename: 'CreateMigrationBatchResult',
-        batchId: answer.batchId,
+      createMigration: {
+        __typename: 'CreateMigrationResult',
+        migrationId: answer.migrationId,
         tasks,
         skipped: (answer.skipped ?? []).map(skip => ({ __typename: 'SkippedMigrationSource', ...skip })),
       },
@@ -222,9 +192,9 @@ describe('MigrationPanel', () => {
     return { input: op.operation.variables['input'], tasks };
   }
 
-  const sentInput = async (document: typeof CreateMigrationBatchDocument) => {
+  const sentInput = async () => {
     await press('Start Migration');
-    return apollo.expectOne(document).operation.variables['input'];
+    return apollo.expectOne(CreateMigrationDocument).operation.variables['input'];
   };
 
   // ─── Scenarios ─────────────────────────────────────────────────────
@@ -370,25 +340,27 @@ describe('MigrationPanel', () => {
       await chooseTarget('local', 'dst');
     });
 
-    it('starts a migration when every check passes', async () => {
+    it('checks and creates a migration of one file the same way as of several', async () => {
       /*
-        Given video "v1" in "local/src" and target "local/dst" is chosen
+        F5
+        Given video "v1" (clip.mp4) in "local/src" and target "local/dst" is chosen
         When the preflight check finds no problem
-        Then the panel says all checks passed and "Start Migration" is enabled
-        When the user starts the migration
-        Then a migration of "v1" to "local/dst" is created without a conflict strategy
-        And the new task is tracked, a success toast is shown, and the panel closes reporting success
+        Then the preflight was sent with sourceVideoIds ["v1"]
+        And the panel says 1 file is ready and "Start Migration" is enabled
+        When the user starts the migration and the backend creates migration "m1" with one task
+        Then the migration was created with sourceVideoIds ["v1"] and no conflict strategy
+        And "m1" is tracked with its task, a success toast is shown, and the panel closes reporting success
       */
-      const checked = await answerPreflight();
-      expect(checked).toEqual({ sourceVideoId: 'v1', targetDirRelativePath: { relativePath: 'local/dst' } });
-      expect(text()).toContain('All checks passed');
+      const checked = await answerPreflight([fileItem('v1')]);
+      expect(checked).toEqual({ sourceVideoIds: ['v1'], targetDirRelativePath: { relativePath: 'local/dst' } });
+      expect(text()).toContain('1 file(s) ready to migrate');
       expect(await isEnabled('Start Migration')).toBe(true);
 
-      const { input, task } = await startAndAnswerTask({ success: true });
+      const { input, tasks } = await startAndAnswer({ migrationId: 'm1', created: 1 });
 
-      expect(input).toEqual({ sourceVideoId: 'v1', targetDirRelativePath: { relativePath: 'local/dst' } });
-      expect(track).toHaveBeenCalledExactlyOnceWith([task]);
-      expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('created successfully'), ToastType.Success);
+      expect(input).toEqual({ sourceVideoIds: ['v1'], targetDirRelativePath: { relativePath: 'local/dst' } });
+      expect(trackMigration).toHaveBeenCalledExactlyOnceWith('m1', tasks);
+      expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('1 migration task created'), ToastType.Success);
       expect(close).toHaveBeenCalledExactlyOnceWith(true);
     });
 
@@ -396,13 +368,14 @@ describe('MigrationPanel', () => {
       /*
         Given a target is chosen
         When the preflight check finds a file with the same name in the target
-        Then rename is preselected and "Start Migration" is enabled
+        Then the row names clip.mp4 and rename is preselected, and "Start Migration" is enabled
         When the user picks skip
-        Then "Start Migration" is disabled
+        Then "Start Migration" is disabled, since nothing would be left to send
         When the user picks overwrite and starts the migration
         Then the migration is created with the overwrite strategy
       */
-      await answerPreflight({ conflictExists: true });
+      await answerPreflight([fileItem('v1', { conflictExists: true })]);
+      expect(text()).toContain('1 file(s) have a namesake in the target directory');
       expect(await checkedStrategy()).toBe('rename');
       expect(await isEnabled('Start Migration')).toBe(true);
 
@@ -410,60 +383,59 @@ describe('MigrationPanel', () => {
       expect(await isEnabled('Start Migration')).toBe(false);
 
       await pickStrategy('Overwrite');
-      const { input } = await startAndAnswerTask({ success: true });
-      expect(input.conflictStrategy).toBe('overwrite');
+      expect((await sentInput()).conflictStrategy).toBe('overwrite');
     });
 
-    it('blocks a video that failed a check', async () => {
+    it('shows why a video that failed a check is left out, and blocks the migration', async () => {
       /*
+        F5
         Given a target is chosen
         When the preflight check reports the video is already being migrated
-        Then the panel says so and "Start Migration" is disabled
+        Then its row reads "clip.mp4 — already being migrated"
+        And "Start Migration" is disabled
       */
-      await answerPreflight({
-        valid: false,
-        alreadyMigrating: true,
-        errorMessage: 'the file already has an active migration task',
-      });
+      await answerPreflight([
+        fileItem('v1', { valid: false, alreadyMigrating: true, errorMessage: 'the file already has an active migration task' }),
+      ]);
 
-      expect(text()).toContain('This file is already being migrated');
+      expect(text()).toContain('clip.mp4 — already being migrated');
       expect(await isEnabled('Start Migration')).toBe(false);
     });
 
-    it('blocks a video that failed a check even when it also has a namesake', async () => {
+    it('blocks a video that does not fit in the target', async () => {
       /*
         Given a target is chosen
-        When the preflight check reports insufficient space and a file with the same name in the target
-        Then "Start Migration" is disabled whichever conflict strategy is picked
+        When the preflight check reports insufficient space
+        Then the panel says so and "Start Migration" is disabled
       */
-      await answerPreflight({
-        valid: false,
-        conflictExists: true,
-        spaceSufficient: false,
-        spaceAvailable: '10',
-        errorMessage: 'insufficient space available at the target location',
-      });
+      await answerPreflight([fileItem('v1')], { spaceSufficient: false });
 
-      for (const strategy of ['Rename', 'Overwrite', 'Skip'] as const) {
-        await pickStrategy(strategy);
-        expect(await isEnabled('Start Migration'), strategy).toBe(false);
-      }
+      expect(text()).toContain('Insufficient space');
+      expect(await isEnabled('Start Migration')).toBe(false);
     });
 
-    it('stays open and shows the reason when the migration cannot be created', async () => {
+    it('stays open and tells why when the backend skips the only video', async () => {
       /*
+        F5
         Given the preflight check passed
-        When the user starts the migration and creation fails with "file is locked"
-        Then an error toast says "file is locked"
+        When the user starts the migration and the backend creates nothing,
+          skipping "v1" because it is "already being migrated"
+        Then an error toast says no migration task was created, naming clip.mp4 and the reason
         And the panel stays open and tracks nothing
       */
-      await answerPreflight();
+      await answerPreflight([fileItem('v1')]);
 
-      await startAndAnswerTask({ success: false, errorMessage: 'file is locked' });
+      await startAndAnswer({
+        migrationId: null,
+        created: 0,
+        skipped: [{ sourceVideoId: 'v1', reason: 'already being migrated' }],
+      });
 
-      expect(toast).toHaveBeenCalledExactlyOnceWith('file is locked', ToastType.Error);
+      expect(toast).toHaveBeenCalledExactlyOnceWith(
+        'No migration task was created. clip.mp4: already being migrated', ToastType.Error,
+      );
       expect(close).not.toHaveBeenCalled();
-      expect(track).not.toHaveBeenCalled();
+      expect(trackMigration).not.toHaveBeenCalled();
     });
 
     it('goes back to choosing a target with the choice kept and the strategy dropped', async () => {
@@ -475,23 +447,22 @@ describe('MigrationPanel', () => {
         And the user starts the migration
         Then the migration is created without a conflict strategy
       */
-      await answerPreflight({ conflictExists: true });
+      await answerPreflight([fileItem('v1', { conflictExists: true })]);
       await pickStrategy('Overwrite');
 
       await press('Back');
       expect(text()).toContain('Select target directory');
       expect(text()).toContain('Target: local/dst');
 
-      await answerPreflight();
-      const { input } = await startAndAnswerTask({ success: true });
-      expect(input.conflictStrategy).toBeUndefined();
+      await answerPreflight([fileItem('v1')]);
+      expect((await sentInput()).conflictStrategy).toBeUndefined();
     });
   });
 
   describe('moving several videos', () => {
     const names = ['a', 'b', 'c', 'd', 'e', 'f'];
 
-    async function openBatch(count: number) {
+    async function openMany(count: number) {
       await openPanel(names.slice(0, count).map(n => video(n, `${n}.mp4`)));
       await chooseTarget('local', 'dst');
     }
@@ -499,15 +470,15 @@ describe('MigrationPanel', () => {
     it('sorts the files into ready, conflicting and left out', async () => {
       /*
         Given six videos are moved to "local/dst"
-        When the batch preflight check finds two ready, two with a namesake,
+        When the preflight check finds two ready, two with a namesake,
           one already in the target and one already being migrated, with enough space in total
         Then the panel says 2 files are ready and 2 have a namesake, naming the two
         And it says 2 files will be left out, naming each with its reason
         And rename is preselected
       */
-      await openBatch(6);
+      await openMany(6);
 
-      await answerBatchPreflight([
+      await answerPreflight([
         ready('a'), conflicting('b'), alreadyThere('c'), ready('d'), alreadyMigrating('e'), conflicting('f'),
       ]);
 
@@ -523,16 +494,16 @@ describe('MigrationPanel', () => {
 
     it('sends the ready and conflicting files with the chosen strategy, never the left-out ones', async () => {
       /*
-        Given the batch preflight check found two ready, two with a namesake and one left out
+        Given the preflight check found two ready, two with a namesake and one left out
         When the user picks overwrite and starts the migration
-        Then the batch is created for the four ready and conflicting files with the overwrite strategy
+        Then the migration is created for the four ready and conflicting files with the overwrite strategy
       */
-      await openBatch(5);
-      await answerBatchPreflight([ready('a'), conflicting('b'), alreadyMigrating('c'), ready('d'), conflicting('e')]);
+      await openMany(5);
+      await answerPreflight([ready('a'), conflicting('b'), alreadyMigrating('c'), ready('d'), conflicting('e')]);
 
       await pickStrategy('Overwrite');
 
-      expect(await sentInput(CreateMigrationBatchDocument)).toEqual({
+      expect(await sentInput()).toEqual({
         sourceVideoIds: ['a', 'd', 'b', 'e'],
         targetDirRelativePath: { relativePath: 'local/dst' },
         conflictStrategy: 'overwrite',
@@ -541,77 +512,77 @@ describe('MigrationPanel', () => {
 
     it('sends only the ready files when the user skips the conflicting ones', async () => {
       /*
-        Given the batch preflight check found two ready and two with a namesake
+        Given the preflight check found two ready and two with a namesake
         When the user picks skip and starts the migration
-        Then the batch is created for the two ready files only
+        Then the migration is created for the two ready files only
       */
-      await openBatch(4);
-      await answerBatchPreflight([conflicting('a'), ready('b'), conflicting('c'), ready('d')]);
+      await openMany(4);
+      await answerPreflight([conflicting('a'), ready('b'), conflicting('c'), ready('d')]);
 
       await pickStrategy('Skip');
-      const input = await sentInput(CreateMigrationBatchDocument);
+      const input = await sentInput();
 
       expect(input.sourceVideoIds).toEqual(['b', 'd']);
     });
 
     it('sends no strategy when nothing conflicts', async () => {
       /*
-        Given the batch preflight check found three ready files and nothing else
+        Given the preflight check found three ready files and nothing else
         Then no conflict strategy is offered
         When the user starts the migration
-        Then the batch is created for the three files without a conflict strategy
+        Then the migration is created for the three files without a conflict strategy
       */
-      await openBatch(3);
-      await answerBatchPreflight([ready('a'), ready('b'), ready('c')]);
+      await openMany(3);
+      await answerPreflight([ready('a'), ready('b'), ready('c')]);
 
       expect(await loader.getAllHarnesses(MatRadioButtonHarness)).toHaveLength(0);
-      const input = await sentInput(CreateMigrationBatchDocument);
+      const input = await sentInput();
 
       expect(input.sourceVideoIds).toEqual(['a', 'b', 'c']);
       expect(input.conflictStrategy).toBeUndefined();
     });
 
-    it('blocks a batch that does not fit or has nothing to send', async () => {
+    it('blocks a migration that does not fit or has nothing to send', async () => {
       /*
         Given three videos are moved
-        When the batch preflight check reports two ready files but not enough space for them together
+        When the preflight check reports two ready files but not enough space for them together
         Then "Start Migration" is disabled
         When instead every file is left out
         Then "Start Migration" is disabled
         When instead every file has a namesake and the user picks skip
         Then "Start Migration" is disabled
       */
-      await openBatch(3);
+      await openMany(3);
 
-      await answerBatchPreflight([ready('a'), ready('b'), alreadyThere('c')], { spaceSufficient: false });
+      await answerPreflight([ready('a'), ready('b'), alreadyThere('c')], { spaceSufficient: false });
       expect(text()).toContain('Insufficient space');
       expect(await isEnabled('Start Migration')).toBe(false);
 
       await press('Back');
-      await answerBatchPreflight([alreadyThere('a'), alreadyMigrating('b'), alreadyThere('c')]);
+      await answerPreflight([alreadyThere('a'), alreadyMigrating('b'), alreadyThere('c')]);
       expect(await isEnabled('Start Migration')).toBe(false);
 
       await press('Back');
-      await answerBatchPreflight([conflicting('a'), conflicting('b'), conflicting('c')]);
+      await answerPreflight([conflicting('a'), conflicting('b'), conflicting('c')]);
       expect(await isEnabled('Start Migration')).toBe(true);
       await pickStrategy('Skip');
       expect(await isEnabled('Start Migration')).toBe(false);
     });
 
-    it('reports which files the backend skipped and tracks the batch', async () => {
+    it('reports which files the backend skipped and tracks the migration', async () => {
       /*
-        Given the batch preflight check found three ready files
+        Given the preflight check found three ready files
         When the user starts the migration and the backend creates two tasks
           and skips "c.mp4" because it is "already being migrated"
         Then a warning toast says 2 tasks were created and 1 skipped, naming "c.mp4" and the reason
-        And the batch is tracked with its two tasks
+        And the migration is tracked with its two tasks
         And the panel closes reporting success
       */
-      await openBatch(3);
-      await answerBatchPreflight([ready('a'), ready('b'), ready('c')]);
+      await openMany(3);
+      await answerPreflight([ready('a'), ready('b'), ready('c')]);
 
-      const { tasks } = await startAndAnswerBatch({
-        batchId: 'batch-1',
+      const { tasks } = await startAndAnswer({
+        migrationId: 'migration-1',
         created: 2,
         skipped: [{ sourceVideoId: 'c', reason: 'already being migrated' }],
       });
@@ -620,22 +591,22 @@ describe('MigrationPanel', () => {
         expect.stringMatching(/2 migration tasks created, 1 skipped\. c\.mp4: already being migrated/),
         ToastType.Warning,
       );
-      expect(trackBatch).toHaveBeenCalledExactlyOnceWith('batch-1', tasks);
+      expect(trackMigration).toHaveBeenCalledExactlyOnceWith('migration-1', tasks);
       expect(close).toHaveBeenCalledExactlyOnceWith(true);
     });
 
     it('stays open when the backend creates no task at all', async () => {
       /*
-        Given the batch preflight check found two ready files
+        Given the preflight check found two ready files
         When the user starts the migration and the backend skips both
         Then an error toast says no migration task was created, naming both files and reasons
         And the panel stays open and tracks nothing
       */
-      await openBatch(2);
-      await answerBatchPreflight([ready('a'), ready('b')]);
+      await openMany(2);
+      await answerPreflight([ready('a'), ready('b')]);
 
-      await startAndAnswerBatch({
-        batchId: null,
+      await startAndAnswer({
+        migrationId: null,
         created: 0,
         skipped: [
           { sourceVideoId: 'a', reason: 'source file does not exist' },
@@ -647,7 +618,7 @@ describe('MigrationPanel', () => {
         'No migration task was created. a.mp4: source file does not exist; b.mp4: already being migrated',
         ToastType.Error,
       );
-      expect(trackBatch).not.toHaveBeenCalled();
+      expect(trackMigration).not.toHaveBeenCalled();
       expect(close).not.toHaveBeenCalled();
     });
   });

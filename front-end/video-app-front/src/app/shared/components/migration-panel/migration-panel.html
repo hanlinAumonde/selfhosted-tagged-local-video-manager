@@ -108,93 +108,8 @@
     </div>
   }
 
-  <!-- ═══════════ Step 2: Preflight Results ═══════════ -->
-  @if (currentStep() === 'preflight' && !isBatch) {
-    <div class="space-y-3">
-      <p class="text-sm font-semibold text-gray-700 dark:text-gray-300">Preflight check results</p>
-
-      <div class="space-y-2">
-        <!-- Target Path -->
-        <div class="flex items-center gap-2 text-sm">
-          <mat-icon fontIcon="arrow_forward" class="text-gray-400 text-base!"></mat-icon>
-          <span>{{ sourceCurrentDir }} → {{ selectedTargetDir() }}</span>
-        </div>
-
-        <!-- Space Check -->
-        @if (preflightResult()?.spaceSufficient != null) {
-          <div class="flex items-center gap-2 text-sm">
-            @if (preflightResult()!.spaceSufficient) {
-              <mat-icon fontIcon="check_circle" class="text-green-500 text-base!"></mat-icon>
-              <span>Space sufficient ({{ formatSize(preflightResult()!.spaceAvailable ?? 0) }} available)</span>
-            } @else {
-              <mat-icon fontIcon="error" class="text-red-500 text-base!"></mat-icon>
-              <span class="text-red-500">Insufficient space ({{ formatSize(preflightResult()!.spaceAvailable ?? 0) }} available)</span>
-            }
-          </div>
-        }
-
-        <!-- Same Location -->
-        @if (preflightResult()?.sameLocation) {
-          <div class="flex items-center gap-2 text-sm">
-            <mat-icon fontIcon="warning" class="text-amber-500 text-base!"></mat-icon>
-            <span class="text-amber-600 dark:text-amber-400">Source and target are the same location</span>
-          </div>
-        }
-
-        <!-- Already Migrating -->
-        @if (preflightResult()?.alreadyMigrating) {
-          <div class="flex items-center gap-2 text-sm">
-            <mat-icon fontIcon="warning" class="text-amber-500 text-base!"></mat-icon>
-            <span class="text-amber-600 dark:text-amber-400">This file is already being migrated</span>
-          </div>
-        }
-
-        <!-- Conflict -->
-        @if (preflightResult()?.conflictExists) {
-          <div class="flex items-center gap-2 text-sm">
-            <mat-icon fontIcon="file_copy" class="text-amber-500 text-base!"></mat-icon>
-            <span class="text-amber-600 dark:text-amber-400">A file with the same name exists in the target directory</span>
-          </div>
-
-          <div class="ml-6 space-y-1">
-            <p class="text-sm text-gray-500 dark:text-gray-400">Conflict strategy:</p>
-            <mat-radio-group [value]="conflictStrategy()" (change)="conflictStrategy.set($event.value)">
-              <div class="flex flex-col gap-1">
-                <mat-radio-button value="rename">
-                  <span class="text-sm">Rename (add suffix to new file)</span>
-                </mat-radio-button>
-                <mat-radio-button value="overwrite">
-                  <span class="text-sm text-red-600 dark:text-red-400">Overwrite existing file</span>
-                </mat-radio-button>
-                <mat-radio-button value="skip">
-                  <span class="text-sm">Skip (cancel migration)</span>
-                </mat-radio-button>
-              </div>
-            </mat-radio-group>
-          </div>
-        }
-
-        <!-- Error Message -->
-        @if (preflightResult()?.errorMessage) {
-          <div class="flex items-center gap-2 text-sm p-2 bg-red-50 dark:bg-red-900/30 rounded">
-            <mat-icon fontIcon="error" class="text-red-500 text-base!"></mat-icon>
-            <span class="text-red-600 dark:text-red-400">{{ preflightResult()!.errorMessage }}</span>
-          </div>
-        }
-
-        <!-- Valid -->
-        @if (preflightResult()?.valid && !preflightResult()?.conflictExists) {
-          <div class="flex items-center gap-2 text-sm p-2 bg-green-50 dark:bg-green-900/30 rounded">
-            <mat-icon fontIcon="check_circle" class="text-green-500 text-base!"></mat-icon>
-            <span class="text-green-600 dark:text-green-400">All checks passed. Ready to migrate.</span>
-          </div>
-        }
-      </div>
-    </div>
-  }
-
-  <!-- ═══════════ Step 2: Batch Preflight Results ═══════════ -->
-  @if (currentStep() === 'preflight' && isBatch && batchPreflight(); as preflight) {
+  <!-- ═══════════ Step 2: Preflight Results (one file or many) ═══════════ -->
+  @if (currentStep() === 'preflight' && preflight(); as preflight) {
     <div class="space-y-3">
       <p class="text-sm font-semibold text-gray-700 dark:text-gray-300">Preflight check results</p>
 
@@ -220,19 +135,19 @@
         <!-- Ready -->
         <div class="flex items-center gap-2 text-sm">
           <mat-icon fontIcon="check_circle" class="text-green-500 text-base!"></mat-icon>
-          <span>{{ batchReady().length }} file(s) ready to migrate</span>
+          <span>{{ readyItems().length }} file(s) ready to migrate</span>
         </div>
 
         <!-- Conflicts: one strategy for all of them -->
-        @if (batchConflicts().length > 0) {
+        @if (conflictItems().length > 0) {
           <div class="flex items-center gap-2 text-sm">
             <mat-icon fontIcon="file_copy" class="text-amber-500 text-base!"></mat-icon>
             <span class="text-amber-600 dark:text-amber-400">
-              {{ batchConflicts().length }} file(s) have a namesake in the target directory
+              {{ conflictItems().length }} file(s) have a namesake in the target directory
             </span>
           </div>
           <ul class="ml-8 max-h-24 overflow-y-auto text-xs text-gray-500 dark:text-gray-400 list-disc">
-            @for (item of batchConflicts(); track item.sourceVideoId) {
+            @for (item of conflictItems(); track item.sourceVideoId) {
               <li class="truncate">{{ nameOf(item.sourceVideoId) }}</li>
             }
           </ul>
@@ -256,13 +171,13 @@
         }
 
         <!-- Excluded: failed a check, never sent -->
-        @if (batchExcluded().length > 0) {
+        @if (excludedItems().length > 0) {
           <div class="flex items-center gap-2 text-sm">
             <mat-icon fontIcon="block" class="text-gray-400 text-base!"></mat-icon>
-            <span class="text-gray-600 dark:text-gray-300">{{ batchExcluded().length }} file(s) will be left out</span>
+            <span class="text-gray-600 dark:text-gray-300">{{ excludedItems().length }} file(s) will be left out</span>
           </div>
           <ul class="ml-8 max-h-24 overflow-y-auto text-xs text-gray-500 dark:text-gray-400 list-disc">
-            @for (item of batchExcluded(); track item.sourceVideoId) {
+            @for (item of excludedItems(); track item.sourceVideoId) {
               <li class="truncate">{{ nameOf(item.sourceVideoId) }} — {{ exclusionReason(item) }}</li>
             }
           </ul>

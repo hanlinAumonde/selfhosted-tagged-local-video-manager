@@ -17,13 +17,13 @@
     </button>
   </div>
 
-  <!-- Batch Filter: counts and the actions on the whole batch -->
-  @if (filter().batchId; as batchId) {
+  <!-- Migration Filter: counts and the actions on the whole migration -->
+  @if (filter().migrationId; as migrationId) {
     <div class="flex items-center justify-between gap-2 mb-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex-wrap">
       <div class="flex items-center gap-2 text-sm flex-wrap">
         <mat-icon fontIcon="inventory_2" class="text-blue-500"></mat-icon>
-        <span class="font-medium">Batch #{{ shortBatchId(batchId) }}</span>
-        @if (batchSummaries().get(batchId); as summary) {
+        <span class="font-medium">Migration #{{ shortMigrationId(migrationId) }}</span>
+        @if (migrationSummaries().get(migrationId); as summary) {
           <span class="text-gray-600 dark:text-gray-300">
             {{ summary.total }} files · {{ summary.active }} active · {{ summary.completed }} completed ·
             {{ summary.failed }} failed · {{ summary.cancelled }} cancelled
@@ -31,21 +31,21 @@
         }
       </div>
       <div class="flex items-center gap-2">
-        @if (batchSummaries().get(batchId); as summary) {
+        @if (migrationSummaries().get(migrationId); as summary) {
           @if (summary.active > 0) {
-            <button mat-stroked-button class="text-sm!" (click)="cancelBatch(batchId)">
+            <button mat-stroked-button class="text-sm!" (click)="cancelMigration(migrationId)">
               <mat-icon fontIcon="cancel" class="text-base!"></mat-icon>
-              Cancel batch
+              Cancel migration
             </button>
           }
           @if (summary.failed > 0) {
-            <button mat-stroked-button class="text-sm!" (click)="retryBatch(batchId)">
+            <button mat-stroked-button class="text-sm!" (click)="retryMigration(migrationId)">
               <mat-icon fontIcon="replay" class="text-base!"></mat-icon>
               Retry failed
             </button>
           }
         }
-        <button mat-icon-button (click)="showBatch(null)" matTooltip="Show all batches">
+        <button mat-icon-button (click)="showMigration(null)" matTooltip="Show all migrations">
           <mat-icon fontIcon="close"></mat-icon>
         </button>
       </div>
@@ -86,14 +86,14 @@
             <div class="flex items-center gap-2 min-w-0 flex-1">
               <mat-icon class="shrink-0 text-gray-500" fontIcon="description"></mat-icon>
               <span class="font-medium truncate" [matTooltip]="task.fileName">{{ task.fileName }}</span>
-              @if (task.batchId && !filter().batchId) {
+              @if (!filter().migrationId) {
                 <button
                   class="shrink-0 px-2 py-0.5 text-xs rounded-full cursor-pointer border-none
                          bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200 hover:bg-blue-200"
-                  (click)="showBatch(task.batchId)"
-                  matTooltip="Show this batch"
+                  (click)="showMigration(task.migrationId)"
+                  matTooltip="Show this migration"
                 >
-                  Batch #{{ shortBatchId(task.batchId) }}
+                  #{{ shortMigrationId(task.migrationId) }}
                 </button>
               }
             </div>

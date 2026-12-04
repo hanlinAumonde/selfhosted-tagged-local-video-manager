@@ -1,6 +1,6 @@
 import { MigrationStatusEnum } from '../app/core/graphql/generated/graphql';
 import {
-  MigrationBatchSummaryDetail,
+  MigrationSummaryDetail,
   MigrationProgressDetail,
   MigrationTaskItem,
 } from '../app/shared/models/GQL-result.model';
@@ -30,7 +30,7 @@ export function aMigrationTask(overrides: Partial<MigrationTaskItem> = {}): Migr
     createdAt: 0,
     updatedAt: 0,
     completedAt: null,
-    batchId: null,
+    migrationId: overrides.migrationId ?? `migration-of-${id}`,
     ...overrides,
   };
 }
@@ -51,13 +51,13 @@ export function aProgressFrame(
   };
 }
 
-export function aBatchSummary(
-  batchId: string,
-  counts: Partial<Omit<MigrationBatchSummaryDetail, 'batchId'>> = {},
-): MigrationBatchSummaryDetail {
+export function aMigrationSummary(
+  migrationId: string,
+  counts: Partial<Omit<MigrationSummaryDetail, 'migrationId'>> = {},
+): MigrationSummaryDetail {
   return {
-    __typename: 'MigrationBatchSummary',
-    batchId,
+    __typename: 'MigrationSummary',
+    migrationId,
     total: 0,
     active: 0,
     completed: 0,

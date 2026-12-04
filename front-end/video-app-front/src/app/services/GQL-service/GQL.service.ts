@@ -30,22 +30,17 @@ import {
   SeriesOperationInput,
   MigrationPreflightGQL,
   MigrationPreflightInput,
-  CreateMigrationTaskGQL,
-  CreateMigrationTaskInput,
+  CreateMigrationGQL,
+  CreateMigrationInput,
+  CancelMigrationGQL,
+  RetryMigrationGQL,
+  MigrationActionInput,
   CancelMigrationTaskGQL,
+  RetryMigrationTaskGQL,
   MigrationTaskActionInput,
   GetMigrationTasksGQL,
   MigrationTaskQueryInput,
   MigrationProgressGQL,
-  RetryMigrationTaskGQL,
-  MigrationBatchPreflightGQL,
-  MigrationBatchPreflightInput,
-  CreateMigrationBatchGQL,
-  CreateMigrationBatchInput,
-  CancelMigrationBatchGQL,
-  RetryMigrationBatchGQL,
-  MigrationBatchActionInput,
-  MigrationBatchProgressGQL,
 } from '../../core/graphql/generated/graphql';
 import {
   catchError,
@@ -65,16 +60,13 @@ import {
   CancelMigrationTaskDetail,
   RetryMigrationTaskDetail,
   CreateDirectoryDetail,
-  CreateMigrationBatchDetail,
-  CreateMigrationTaskDetail,
+  CreateMigrationDetail,
   DeleteVideoDetail,
   DirectoryMetadataDetail,
   GetTopTagsDetail,
-  MigrationBatchPreflightDetail,
-  MigrationBatchProgressDetail,
-  MigrationBatchSummaryDetail,
   MigrationPreflightDetail,
-  MigrationProgressDetail,
+  MigrationProgressEvent,
+  MigrationSummaryDetail,
   MigrationTaskListDetail,
   ResultState,
   SearchVideosDetail,
@@ -117,16 +109,13 @@ export class GqlService {
   private searchSeriesByPrefixGQL = inject(SearchSeriesByPrefixGQL)
   private getSeriesVideosGQL = inject(GetSeriesVideosGQL)
   private migrationPreflightGQL = inject(MigrationPreflightGQL)
-  private createMigrationTaskGQL = inject(CreateMigrationTaskGQL)
+  private createMigrationGQL = inject(CreateMigrationGQL)
+  private cancelMigrationGQL = inject(CancelMigrationGQL)
+  private retryMigrationGQL = inject(RetryMigrationGQL)
   private cancelMigrationTaskGQL = inject(CancelMigrationTaskGQL)
+  private retryMigrationTaskGQL = inject(RetryMigrationTaskGQL)
   private getMigrationTasksGQL = inject(GetMigrationTasksGQL)
   private migrationProgressGQL = inject(MigrationProgressGQL)
-  private retryMigrationTaskGQL = inject(RetryMigrationTaskGQL)
-  private migrationBatchPreflightGQL = inject(MigrationBatchPreflightGQL)
-  private createMigrationBatchGQL = inject(CreateMigrationBatchGQL)
-  private cancelMigrationBatchGQL = inject(CancelMigrationBatchGQL)
-  private retryMigrationBatchGQL = inject(RetryMigrationBatchGQL)
-  private migrationBatchProgressGQL = inject(MigrationBatchProgressGQL)
   private validationService = inject(ValidationService);
   private toastService = inject(ToastService);
 
@@ -469,10 +458,26 @@ export class GqlService {
     )
   }
 
-  createMigrationTaskMutation(input: CreateMigrationTaskInput) {
+  createMigrationMutation(input: CreateMigrationInput) {
     return this.toResultStateObservable(
-      this.createMigrationTaskGQL.mutate({ variables: { input } }),
-      (data) => (data.createMigrationTask ?? null) as CreateMigrationTaskDetail | null,
+      this.createMigrationGQL.mutate({ variables: { input } }),
+      (data) => (data.createMigration ?? null) as CreateMigrationDetail | null,
+      false
+    )
+  }
+
+  cancelMigrationMutation(input: MigrationActionInput) {
+    return this.toResultStateObservable(
+      this.cancelMigrationGQL.mutate({ variables: { input } }),
+      (data) => (data.cancelMigration ?? null) as MigrationSummaryDetail | null,
+      false
+    )
+  }
+
+  retryMigrationMutation(input: MigrationActionInput) {
+    return this.toResultStateObservable(
+      this.retryMigrationGQL.mutate({ variables: { input } }),
+      (data) => (data.retryMigration ?? null) as MigrationSummaryDetail | null,
       false
     )
   }
@@ -485,21 +490,6 @@ export class GqlService {
     )
   }
 
-  getMigrationTasksQuery(input: MigrationTaskQueryInput) {
-    return this.toResultStateObservable(
-      this.getMigrationTasksGQL.fetch({ variables: { input } }),
-      (data) => (data.getMigrationTasks ?? null) as MigrationTaskListDetail | null,
-      false
-    )
-  }
-
-  migrationProgressSubscription(input: MigrationTaskActionInput) {
-    return this.toResultStateObservable(
-      this.migrationProgressGQL.subscribe({ variables: { input } }),
-      (data) => (data.migrationProgressSubscription ?? null) as MigrationProgressDetail | null
-    )
-  }
-
   retryMigrationTaskMutation(input: MigrationTaskActionInput) {
     return this.toResultStateObservable(
       this.retryMigrationTaskGQL.mutate({ variables: { input } }),
@@ -508,44 +498,18 @@ export class GqlService {
     )
   }
 
-  // -------------------------Batch migration-------------------------
-
-  migrationBatchPreflightMutation(input: MigrationBatchPreflightInput) {
+  getMigrationTasksQuery(input: MigrationTaskQueryInput) {
     return this.toResultStateObservable(
-      this.migrationBatchPreflightGQL.mutate({ variables: { input } }),
-      (data) => (data.migrationBatchPreflight ?? null) as MigrationBatchPreflightDetail | null,
+      this.getMigrationTasksGQL.fetch({ variables: { input } }),
+      (data) => (data.getMigrationTasks ?? null) as MigrationTaskListDetail | null,
       false
     )
   }
 
-  createMigrationBatchMutation(input: CreateMigrationBatchInput) {
+  migrationProgressSubscription(input: MigrationActionInput) {
     return this.toResultStateObservable(
-      this.createMigrationBatchGQL.mutate({ variables: { input } }),
-      (data) => (data.createMigrationBatch ?? null) as CreateMigrationBatchDetail | null,
-      false
-    )
-  }
-
-  cancelMigrationBatchMutation(input: MigrationBatchActionInput) {
-    return this.toResultStateObservable(
-      this.cancelMigrationBatchGQL.mutate({ variables: { input } }),
-      (data) => (data.cancelMigrationBatch ?? null) as MigrationBatchSummaryDetail | null,
-      false
-    )
-  }
-
-  retryMigrationBatchMutation(input: MigrationBatchActionInput) {
-    return this.toResultStateObservable(
-      this.retryMigrationBatchGQL.mutate({ variables: { input } }),
-      (data) => (data.retryMigrationBatch ?? null) as MigrationBatchSummaryDetail | null,
-      false
-    )
-  }
-
-  migrationBatchProgressSubscription(input: MigrationBatchActionInput) {
-    return this.toResultStateObservable(
-      this.migrationBatchProgressGQL.subscribe({ variables: { input } }),
-      (data) => (data.migrationBatchProgress ?? null) as MigrationBatchProgressDetail | null
+      this.migrationProgressGQL.subscribe({ variables: { input } }),
+      (data) => (data.migrationProgress ?? null) as MigrationProgressEvent | null
     )
   }
 }
