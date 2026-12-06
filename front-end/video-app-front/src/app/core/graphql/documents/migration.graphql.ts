@@ -4,23 +4,29 @@ export const MIGRATION_PREFLIGHT = gql`
   mutation MigrationPreflight($input: MigrationPreflightInput!) {
     migrationPreflight(input: $input) {
       valid
-      sourceFileSize
-      conflictExists
+      totalSize
       spaceAvailable
       spaceSufficient
-      alreadyMigrating
-      sameLocation
-      errorMessage
+      items {
+        sourceVideoId
+        result {
+          valid
+          sourceFileSize
+          conflictExists
+          alreadyMigrating
+          sameLocation
+          errorMessage
+        }
+      }
     }
   }
 `;
 
-export const CREATE_MIGRATION_TASK = gql`
-  mutation CreateMigrationTask($input: CreateMigrationTaskInput!) {
-    createMigrationTask(input: $input) {
-      success
-      errorMessage
-      task {
+export const CREATE_MIGRATION = gql`
+  mutation CreateMigration($input: CreateMigrationInput!) {
+    createMigration(input: $input) {
+      migrationId
+      tasks {
         id
         sourcePath
         sourceCategory
@@ -37,8 +43,38 @@ export const CREATE_MIGRATION_TASK = gql`
         createdAt
         updatedAt
         completedAt
-        batchId
+        migrationId
       }
+      skipped {
+        sourceVideoId
+        reason
+      }
+    }
+  }
+`;
+
+export const CANCEL_MIGRATION = gql`
+  mutation CancelMigration($input: MigrationActionInput!) {
+    cancelMigration(input: $input) {
+      migrationId
+      total
+      active
+      completed
+      failed
+      cancelled
+    }
+  }
+`;
+
+export const RETRY_MIGRATION = gql`
+  mutation RetryMigration($input: MigrationActionInput!) {
+    retryMigration(input: $input) {
+      migrationId
+      total
+      active
+      completed
+      failed
+      cancelled
     }
   }
 `;
@@ -53,6 +89,19 @@ export const CANCEL_MIGRATION_TASK = gql`
         sourcePath
         targetPath
         fileName
+        status
+      }
+    }
+  }
+`;
+
+export const RETRY_MIGRATION_TASK = gql`
+  mutation RetryMigrationTask($input: MigrationTaskActionInput!) {
+    retryMigrationTask(input: $input) {
+      success
+      errorMessage
+      task {
+        id
         status
       }
     }
@@ -82,122 +131,17 @@ export const GET_MIGRATION_TASKS = gql`
         createdAt
         updatedAt
         completedAt
-        batchId
+        migrationId
       }
     }
   }
 `;
 
 export const MIGRATION_PROGRESS = gql`
-  subscription MigrationProgress($input: MigrationTaskActionInput!) {
-    migrationProgressSubscription(input: $input) {
-      taskId
-      status
-      bytesTransferred
-      totalBytes
-      progressPercentage
-      message
-    }
-  }
-`;
-
-export const MIGRATION_RETRY = gql`
-  subscription MigrationRetry($input: MigrationTaskActionInput!) {
-    migrationRetrySubscription(input: $input) {
-      taskId
-      status
-      bytesTransferred
-      totalBytes
-      progressPercentage
-      message
-    }
-  }
-`;
-
-export const MIGRATION_BATCH_PREFLIGHT = gql`
-  mutation MigrationBatchPreflight($input: MigrationBatchPreflightInput!) {
-    migrationBatchPreflight(input: $input) {
-      valid
-      totalSize
-      spaceAvailable
-      spaceSufficient
-      items {
-        sourceVideoId
-        result {
-          valid
-          sourceFileSize
-          conflictExists
-          alreadyMigrating
-          sameLocation
-          errorMessage
-        }
-      }
-    }
-  }
-`;
-
-export const CREATE_MIGRATION_BATCH = gql`
-  mutation CreateMigrationBatch($input: CreateMigrationBatchInput!) {
-    createMigrationBatch(input: $input) {
-      batchId
-      tasks {
-        id
-        sourcePath
-        sourceCategory
-        targetPath
-        targetCategory
-        fileName
-        fileSize
-        bytesTransferred
-        status
-        errorMessage
-        failedStep
-        conflictStrategy
-        renamedTargetPath
-        createdAt
-        updatedAt
-        completedAt
-        batchId
-      }
-      skipped {
-        sourceVideoId
-        reason
-      }
-    }
-  }
-`;
-
-export const CANCEL_MIGRATION_BATCH = gql`
-  mutation CancelMigrationBatch($input: MigrationBatchActionInput!) {
-    cancelMigrationBatch(input: $input) {
-      batchId
-      total
-      active
-      completed
-      failed
-      cancelled
-    }
-  }
-`;
-
-export const RETRY_MIGRATION_BATCH = gql`
-  mutation RetryMigrationBatch($input: MigrationBatchActionInput!) {
-    retryMigrationBatch(input: $input) {
-      batchId
-      total
-      active
-      completed
-      failed
-      cancelled
-    }
-  }
-`;
-
-export const MIGRATION_BATCH_PROGRESS = gql`
-  subscription MigrationBatchProgress($input: MigrationBatchActionInput!) {
-    migrationBatchProgress(input: $input) {
+  subscription MigrationProgress($input: MigrationActionInput!) {
+    migrationProgress(input: $input) {
       summary {
-        batchId
+        migrationId
         total
         active
         completed

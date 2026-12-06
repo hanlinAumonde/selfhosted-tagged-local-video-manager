@@ -21,20 +21,6 @@ Video App 是一个用于管理、浏览和播放自有视频库的全栈应用�
 
 存储位于策略接口之后，所以本地磁盘和 S3 兼容存储（MinIO、RustFS 等）在浏览、播放、迁移上的行为完全一致。文件迁移这类长耗时工作跑在独立的 worker 进程里，经由 Redis Stream 队列投递，与客户端连接彻底解耦：关掉标签页、重启 web 后端都不会中断任务，worker 重启时未完成的任务会从中断的那个阶段继续，而不是从头再来。
 
-## 系统架构
-
-后端按**业务能力**垂直切分，而非按技术分层，依赖严格单向：
-
-```
-resolvers/ + schema/   GraphQL 交付层 —— 校验、委托、映射
-        ↓
-features/              catalog · browsing · playback · migration
-        ↓
-platform/              storage · media · redis · jobs（可复用内核，不认识任何 feature）
-```
-
-<!-- TODO: 架构图 -->
-
 ## 技术栈
 
 ### 后端技术
@@ -320,9 +306,19 @@ docker-compose exec backend python -m src.scripts.accounts create-user --usernam
 docker image prune -f
 ```
 
-## 效果展示
+## 系统架构
 
-<!-- TODO: 效果截图 -->
+后端按**业务能力**垂直切分，而非按技术分层，依赖严格单向：
+
+```
+resolvers/ + schema/   GraphQL 交付层 —— 校验、委托、映射
+        ↓
+features/              catalog · browsing · playback · migration
+        ↓
+platform/              storage · media · redis · jobs（可复用内核，不认识任何 feature）
+```
+
+<!-- TODO: 架构图 -->
 
 ## 项目结构
 
@@ -383,13 +379,15 @@ video-app/
 │   │   │   └── video_stream_service.py · thumbnail_service.py · video_router.py
 │   │   └── migration/               # 文件迁移
 │   │       ├── migration_task_model.py    # 继承 BaseTaskModel
-│   │       ├── migration_batch_model.py · migration_batch.py  # 批次：预检、窗口、汇总
+│   │       ├── migration_service.py       # 迁移（1..N 个文件）：预检、窗口、汇总、收尾
 │   │       ├── device_slots.py            # 按设备分配复制名额
-│   │       └── migration_service.py       # TaskStateMachine 子类
+│   │       ├── migration_task_service.py  # 单个文件：预检、建任务、取消、锁查询；执行委托给状态机
+│   │       └── migration_state_machine.py # 单个文件的执行：TaskStateMachine 子类
 │   │
 │   ├── resolvers/                   # ── GraphQL 交付层：校验 → 委托 → 映射 ──
-│   │   ├── query_resolver.py · mutation_resolver.py
-│   │   └── subscription_resolver.py · migration_resolver.py
+│   │   ├── catalog_resolver.py · library_resolver.py · browsing_resolver.py   # 每个 feature 一个模块
+│   │   ├── migration_resolver.py · accounts_resolver.py
+│   │   └── utils.py                 # 跨 feature 共用：输入校验、视频映射
 │   │
 │   └── schema/                      # ── GraphQL 类型与 schema 装配 ──
 │       ├── strawberry_schema.py     # Schema + BigInt 标量 + 错误日志
@@ -399,10 +397,10 @@ video-app/
 │           ├── migration_type.py · scalars.py
 │           └── pydantic_types/      # GraphQL 输入契约
 │
-├── tests/                           # 920 个用例（pytest --strict-markers），覆盖率 94%
+├── tests/                           # 1113 个用例（pytest --strict-markers），覆盖率 95%
 │   ├── conftest.py                  # test_settings、MongoDB / Redis 容器、文档 factory
 │   ├── unit/                        # 目录结构镜像 src/
-│   │   ├── test_architecture.py     # 依赖方向守卫（AST 扫描）
+│   │   ├── test_architecture.py     # 依赖方向与模块布局守卫（AST 扫描）
 │   │   ├── test_context_wiring.py · test_worker.py
 │   │   ├── platform/                # redis · jobs · media · storage
 │   │   ├── features/                # catalog · browsing · playback · migration
@@ -453,10 +451,6 @@ video-app/
             └── environments/
 ```
 
-> **新增一种后台任务类型**：继承 `BaseTaskModel`（在子类上声明自己的 `Settings.name`）和 `TaskStateMachine[YourModel]`，实现三个阶段，再在 `dispatch.Queue` 里给它一条队列，并仿照 `src/workers/worker_migration.py` 写一个 worker 组装根。模板和 dispatcher 一行不用改——测试真的用第二种非迁移任务类型跑通了两者。
-
-> **新增一种存储后端**：在 handler 上声明 `storage_type`、实现 `from_config(spec)`、加进 `_HANDLER_TYPES`，再往 `HandlerConfig` union 里加一个分类配置模型。`_create_handler` 不变，两条守卫测试把这两处登记互相钉死。
-
 ## 配置参考
 
 `config.yaml` 使用 [envyaml](https://github.com/thesimj/envyaml) 语法：`$VAR|default` 缺省时回落到默认值，裸的 `$VAR` 为必填。取值来自环境变量或 `.env`（环境变量优先），完整列表见 `.env.example`。
@@ -485,6 +479,9 @@ resource_paths:
 #         secret_key: $S3_RESOURCE_1_SECRET_KEY
 #         bucket: $S3_RESOURCE_1_BUCKET|video-app
 #         region: $S3_RESOURCE_1_REGION|us-east-1
+# 每个存储桶都要配置生命周期规则，自动清理过期的未完成分片上传（例如 7 天）：
+# worker 被强杀（SIGKILL、断电）时来不及中止正在流式上传的分片，
+# 留下的分片在桶里看不见，但仍占用空间。
 
 # 缩略图持久化存储（可选，需要 S3 兼容存储）。
 # 不配置则由 ffmpeg 实时生成，不持久化。
@@ -534,7 +531,7 @@ validation:
   page_number_min: 1
   page_number_max: 10000
   series_name_max_length: 100
-  migration_batch_max_size: 500
+  migration_max_files: 500
   migration_page_size_max: 100
 
 tasks:
@@ -549,8 +546,7 @@ tasks:
   progress_flush_interval: 1.0   # 进度落库的间隔（秒），也是取消请求到达运行中任务的最长延迟。
   observe_watchdog_interval: 10.0  # 订阅多少秒没收到帧就去查一次 DB（worker 崩溃时不会发结束帧）。
   reconcile_interval: 300.0      # 重新投递「消息可能随 Redis 丢失」的 PENDING 任务的间隔（秒）。
-  batch_window: 2                # 同一批次同时运行的子任务数，避免一个批次占满所有名额。
-  latest_frame_ttl: 60           # 任务最新进度帧的保留秒数，供晚到的观察者读取。
+  migration_window: 2            # 同一次迁移同时运行的任务数，避免一次迁移占满所有名额。
 
 logging:
   log_dir: logs
@@ -564,10 +560,3 @@ mongo:
   username: $MONGO_USERNAME      # 必填，来自 .env
   password: $MONGO_PASSWORD
 ```
-
-### 前端环境配置
-
-| 文件 | `backend_api` | 含义 |
-| ---- | ------------- | ---- |
-| `environment.development.ts` | `"http://localhost:12000"` | 指向本地后端 |
-| `environment.ts` | `""` | 相对路径，由 Nginx 代理 |

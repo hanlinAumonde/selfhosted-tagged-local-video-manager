@@ -12,16 +12,15 @@ import { ACTIVE_MIGRATION_STATUSES } from '../../models/migration.model';
 import { ToastService } from '../../../services/toast-service/toast.service';
 import { MigrationTrackerService } from '../../../services/migration-tracker-service/migration-tracker.service';
 import {
-  CancelMigrationBatchDocument,
+  CancelMigrationDocument,
   CancelMigrationTaskDocument,
   GetMigrationTasksDocument,
-  MigrationBatchProgressDocument,
   MigrationProgressDocument,
-  MigrationRetryDocument,
   MigrationStatusEnum,
-  RetryMigrationBatchDocument,
+  RetryMigrationDocument,
+  RetryMigrationTaskDocument,
 } from '../../../core/graphql/generated/graphql';
-import { aBatchSummary, aMigrationTask, aProgressFrame } from '../../../../testing/migration-fixtures';
+import { aMigrationSummary, aMigrationTask, aProgressFrame } from '../../../../testing/migration-fixtures';
 import { apolloAsInTheApp } from '../../../../testing/apollo-testing';
 
 const { Pending, Processing, Completed, Failed, Cancelled } = MigrationStatusEnum;
@@ -93,10 +92,31 @@ describe('MigrationTaskList', () => {
     return op.operation.variables['input'];
   }
 
-  const watchedTaskIds = () => apollo.match(MigrationProgressDocument).map(op => op.operation.variables['input'].taskId);
+  const watchedMigrationIds = () =>
+    apollo.match(MigrationProgressDocument).map(op => op.operation.variables['input'].migrationId);
 
   async function pushProgress(op: TestOperation, frame: ReturnType<typeof aProgressFrame>) {
-    op.flushData({ migrationProgressSubscription: frame });
+    op.flushData({ migrationProgress: { __typename: 'MigrationProgress', summary: null, task: frame } });
+    await settle();
+  }
+
+  /** The backend ends a migration's stream once nothing of it is left running. */
+  async function end(op: TestOperation) {
+    op.complete();
+    await settle();
+  }
+
+  async function answerRetry() {
+    const op = apollo.expectOne(RetryMigrationTaskDocument);
+    const id = op.operation.variables['input'].taskId;
+    op.flushData({
+      retryMigrationTask: {
+        __typename: 'MigrationTaskMutationResult',
+        success: true,
+        errorMessage: null,
+        task: { __typename: 'MigrationTask', id, status: Pending },
+      },
+    });
     await settle();
   }
 
@@ -116,18 +136,18 @@ describe('MigrationTaskList', () => {
     await settle();
   }
 
-  /** Opens the list on batch "batch-abc123" holding `tasks`, and returns its progress stream. */
-  async function showBatch(tasks: MigrationTaskItem[], counts: Parameters<typeof aBatchSummary>[1]) {
+  /** Opens the list on migration "migration-abc123" holding `tasks`, and returns its progress stream. */
+  async function showMigration(tasks: MigrationTaskItem[], counts: Parameters<typeof aMigrationSummary>[1]) {
     await openList();
     await list(tasks);
-    await clickIn(tasks[0].fileName, 'Batch #abc123');
+    await clickIn(tasks[0].fileName, '#abc123');
     await list(tasks);
-    const [batch] = apollo.match(MigrationBatchProgressDocument);
-    batch.flushData({
-      migrationBatchProgress: { __typename: 'MigrationBatchProgress', task: null, summary: aBatchSummary('batch-abc123', counts) },
+    const [progress] = apollo.match(MigrationProgressDocument);
+    progress.flushData({
+      migrationProgress: { __typename: 'MigrationProgress', task: null, summary: aMigrationSummary('migration-abc123', counts) },
     });
     await settle();
-    return batch;
+    return progress;
   }
 
   // ─── Scenarios ─────────────────────────────────────────────────────
@@ -162,7 +182,7 @@ describe('MigrationTaskList', () => {
         Then the first 20 tasks of every status are asked for
         And "a.mp4" shows as processing with its source and target
         And "b.mp4" shows as completed, ending at "b (1).mp4", without a progress bar
-        And only "a.mp4" is watched for progress
+        And only the migration of "a.mp4" is watched for progress
       */
       await openList();
 
@@ -176,7 +196,7 @@ describe('MigrationTaskList', () => {
       expect(card('a.mp4').querySelector('mat-progress-bar')).not.toBeNull();
       expect(cardText('b.mp4')).toContain('Completed local/src/b.mp4 → local/dst/b (1).mp4');
       expect(card('b.mp4').querySelector('mat-progress-bar')).toBeNull();
-      expect(watchedTaskIds()).toEqual(['a']);
+      expect(watchedMigrationIds()).toEqual(['migration-of-a']);
     });
 
     it('shows the live progress of a running task', async () => {
@@ -254,14 +274,14 @@ describe('MigrationTaskList', () => {
   describe('acting on a task', () => {
     it('cancels a queued task at once', async () => {
       /*
-        Given queued task "a.mp4" is listed and watched
+        Given queued task "a.mp4" is listed and its migration watched
         When the user cancels it and the backend reports it cancelled
-        Then it is no longer watched, a toast says it was cancelled and the list is reloaded
+        Then its live frame is dropped, a toast says it was cancelled and the list is reloaded
       */
       await openList();
       await list([task('a', { status: Pending })]);
 
-      expect(watchedTaskIds()).toEqual(['a']);
+      expect(watchedMigrationIds()).toEqual(['migration-of-a']);
 
       await clickIn('a.mp4', 'Cancel');
       await answerCancel({ success: true, status: Cancelled });
@@ -312,11 +332,12 @@ describe('MigrationTaskList', () => {
       await answerCancel({ success: true, status: Processing });
 
       await pushProgress(progress, aProgressFrame('a', Failed));
+      await end(progress);
       await tick(RELOAD_DEBOUNCE + 50);
       await list([task('a', { status: Failed })]);
       await clickIn('a.mp4', 'Retry');
-      apollo.expectOne(MigrationRetryDocument).flushData({ migrationRetrySubscription: aProgressFrame('a', Processing, 100) });
-      await settle();
+      await answerRetry();
+      await pushProgress(apollo.expectOne(MigrationProgressDocument), aProgressFrame('a', Processing, 100));
 
       expect(buttonIn('a.mp4', 'Cancelling…')).toBeUndefined();
       expect(buttonIn('a.mp4', 'Cancel')?.disabled).toBe(false);
@@ -352,91 +373,107 @@ describe('MigrationTaskList', () => {
 
       await clickIn('a.mp4', 'Retry');
 
-      expect(apollo.expectOne(MigrationRetryDocument).operation.variables['input']).toEqual({ taskId: 'a' });
+      expect(apollo.expectOne(RetryMigrationTaskDocument).operation.variables['input']).toEqual({ taskId: 'a' });
     });
   });
 
-  describe('acting on a batch', () => {
-    const inBatch = (name: string, status: MigrationStatusEnum) => task(name, { status, batchId: 'batch-abc123' });
+  describe('acting on a migration', () => {
+    const inMigration = (name: string, status: MigrationStatusEnum) => task(name, { status, migrationId: 'migration-abc123' });
 
-    it('shows one batch with its counts', async () => {
+    it('marks every row with its migration', async () => {
       /*
-        Given task "a.mp4" of batch "batch-abc123" is listed on page 2
-        When the user clicks its batch badge
-        Then page 1 of batch "batch-abc123" is asked for and the batch is watched with its tasks
-        When the batch reports 3 files, 1 active, 1 completed and 1 failed
-        Then those counts are shown with "Cancel batch" and "Retry failed"
-        When the user closes the batch
-        Then every task is asked for again
+        F6
+        Given task "a.mp4" of migration "migration-abc123" and task "b.mp4" of migration "migration-def456"
+        When the list is shown
+        Then "a.mp4" carries the mark "#abc123" and "b.mp4" the mark "#def456"
       */
       await openList();
-      await list([task('x', { status: Completed })], 45);
-      element().querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click();
-      await settle();
-      await list([inBatch('a', Completed)], 45);
+      await list([inMigration('a', Completed), task('b', { status: Completed, migrationId: 'migration-def456' })]);
 
-      await clickIn('a.mp4', 'Batch #abc123');
-      expect(await list([inBatch('a', Completed), inBatch('b', Processing), inBatch('c', Failed)]))
-        .toEqual({ page: 1, pageSize: 20, batchId: 'batch-abc123' });
+      expect(buttonIn('a.mp4', '#abc123')).toBeDefined();
+      expect(buttonIn('b.mp4', '#def456')).toBeDefined();
+    });
 
-      const [batch] = apollo.match(MigrationBatchProgressDocument);
-      expect(batch.operation.variables['input']).toEqual({ batchId: 'batch-abc123' });
-      batch.flushData({
-        migrationBatchProgress: {
-          __typename: 'MigrationBatchProgress',
+    it('shows one migration with its counts', async () => {
+      /*
+        F6
+        Given task "a.mp4" of migration "migration-abc123" is listed on page 2
+        When the user clicks its migration mark
+        Then page 1 of migration "migration-abc123" is asked for and the migration is watched
+        When the migration reports 3 files, 1 active, 1 completed and 1 failed
+        Then those counts are shown with "Cancel migration" and "Retry failed"
+        When the user closes the migration
+        Then page 1 of every task is asked for
+      */
+      await openList();
+      await list([inMigration('a', Completed)], 45);
+
+      await clickIn('a.mp4', '#abc123');
+      expect(await list([inMigration('a', Completed), inMigration('b', Processing), inMigration('c', Failed)]))
+        .toEqual({ page: 1, pageSize: 20, migrationId: 'migration-abc123' });
+
+      const [progress] = apollo.match(MigrationProgressDocument);
+      expect(progress.operation.variables['input']).toEqual({ migrationId: 'migration-abc123' });
+      progress.flushData({
+        migrationProgress: {
+          __typename: 'MigrationProgress',
           task: null,
-          summary: aBatchSummary('batch-abc123', { total: 3, active: 1, completed: 1, failed: 1 }),
+          summary: aMigrationSummary('migration-abc123', { total: 3, active: 1, completed: 1, failed: 1 }),
         },
       });
       await settle();
-      expect(text()).toContain('Batch #abc123 3 files · 1 active · 1 completed · 1 failed · 0 cancelled');
-      expect(text()).toContain('Cancel batch');
+
+      expect(text()).toContain('Migration #abc123 3 files · 1 active · 1 completed · 1 failed · 0 cancelled');
+      expect(text()).toContain('Cancel migration');
       expect(text()).toContain('Retry failed');
 
-      element().querySelector<HTMLButtonElement>('button[mattooltip="Show all batches"]')!.click();
+      element().querySelector<HTMLButtonElement>('button[mattooltip="Show all migrations"]')!.click();
       await settle();
       expect(await list([])).toEqual({ page: 1, pageSize: 20 });
     });
 
-    it('cancels a batch, marking only its running files as cancelling', async () => {
+    it('cancels a migration, marking only its running files as cancelling', async () => {
       /*
-        Given batch "batch-abc123" is shown with running file "a.mp4" and queued file "b.mp4"
-        When the user cancels the batch
-        Then "a.mp4" says "Cancelling…" and "b.mp4" does not
-        And a toast says the batch is being cancelled and the batch is reloaded
+        F6
+        Given migration "migration-abc123" is shown with running file "a.mp4" and queued file "b.mp4"
+        When the user cancels the migration
+        Then a CancelMigration of "migration-abc123" is sent
+        And "a.mp4" says "Cancelling…" while "b.mp4" does not
+        And a toast says the migration is being cancelled and the migration is reloaded
       */
-      const tasks = [inBatch('a', Processing), inBatch('b', Pending)];
-      await showBatch(tasks, { total: 2, active: 2 });
+      const tasks = [inMigration('a', Processing), inMigration('b', Pending)];
+      await showMigration(tasks, { total: 2, active: 2 });
 
-      await click('Cancel batch');
-      const op = apollo.expectOne(CancelMigrationBatchDocument);
-      expect(op.operation.variables['input']).toEqual({ batchId: 'batch-abc123' });
-      op.flushData({ cancelMigrationBatch: aBatchSummary('batch-abc123', { total: 2, active: 1, cancelled: 1 }) });
+      await click('Cancel migration');
+      const op = apollo.expectOne(CancelMigrationDocument);
+      expect(op.operation.variables['input']).toEqual({ migrationId: 'migration-abc123' });
+      op.flushData({ cancelMigration: aMigrationSummary('migration-abc123', { total: 2, active: 1, cancelled: 1 }) });
       await settle();
 
       expect(buttonIn('a.mp4', 'Cancelling…')).toBeDefined();
       expect(buttonIn('b.mp4', 'Cancelling…')).toBeUndefined();
-      expect(toast).toHaveBeenCalledExactlyOnceWith('Cancelling the batch…', ToastType.Success);
-      expect((await list(tasks)).batchId).toBe('batch-abc123');
+      expect(toast).toHaveBeenCalledExactlyOnceWith('Cancelling the migration…', ToastType.Success);
+      expect((await list(tasks)).migrationId).toBe('migration-abc123');
     });
 
-    it('retries the failed files of a batch', async () => {
+    it('retries the failed files of a migration', async () => {
       /*
-        Given batch "batch-abc123" is shown with a failed file
+        F6
+        Given migration "migration-abc123" is shown with a failed file
         When the user clicks "Retry failed"
-        Then a retry of batch "batch-abc123" is requested, a toast says so and the batch is reloaded
+        Then a RetryMigration of "migration-abc123" is sent, a toast says so and the migration is reloaded
       */
-      const tasks = [inBatch('a', Failed), inBatch('b', Completed)];
-      await showBatch(tasks, { total: 2, completed: 1, failed: 1 });
+      const tasks = [inMigration('a', Failed), inMigration('b', Completed)];
+      await showMigration(tasks, { total: 2, completed: 1, failed: 1 });
 
       await click('Retry failed');
-      const op = apollo.expectOne(RetryMigrationBatchDocument);
-      expect(op.operation.variables['input']).toEqual({ batchId: 'batch-abc123' });
-      op.flushData({ retryMigrationBatch: aBatchSummary('batch-abc123', { total: 2, active: 1, completed: 1 }) });
+      const op = apollo.expectOne(RetryMigrationDocument);
+      expect(op.operation.variables['input']).toEqual({ migrationId: 'migration-abc123' });
+      op.flushData({ retryMigration: aMigrationSummary('migration-abc123', { total: 2, active: 1, completed: 1 }) });
       await settle();
 
-      expect(toast).toHaveBeenCalledExactlyOnceWith('Retrying the failed files of the batch.', ToastType.Success);
-      expect((await list(tasks)).batchId).toBe('batch-abc123');
+      expect(toast).toHaveBeenCalledExactlyOnceWith('Retrying the failed files of the migration.', ToastType.Success);
+      expect((await list(tasks)).migrationId).toBe('migration-abc123');
     });
   });
 });

@@ -6,36 +6,38 @@ from src.schema.types.search_type import (
     DirectoryMetadataResult,
     VideoSearchResult,
 )
-from src.resolvers import account_resolver, query_resolver, migration_resolver
+from src.resolvers import accounts_resolver, browsing_resolver, catalog_resolver, library_resolver, migration_resolver
 from src.schema.types.account_type import AuthUser
 from src.schema.types.video_type import Video, VideoTag
 
 
 @strawberry.type
 class Query:
-    SearchVideos: VideoSearchResult = strawberry.field(resolver=query_resolver.resolve_search_videos, permission_classes=[IsAuthenticated])
+    SearchVideos: VideoSearchResult = strawberry.field(resolver=catalog_resolver.resolve_search_videos, permission_classes=[IsAuthenticated])
 
-    getTopTags: list[VideoTag] = strawberry.field(resolver=query_resolver.resolve_get_top_tags, permission_classes=[IsAuthenticated])
+    randomVideos: list[Video] = strawberry.field(resolver=catalog_resolver.resolve_random_videos, permission_classes=[IsAuthenticated])
 
-    getSuggestions: list[str] = strawberry.field(resolver=query_resolver.resolve_get_suggestions, permission_classes=[IsAuthenticated])
+    getTopTags: list[VideoTag] = strawberry.field(resolver=catalog_resolver.resolve_get_top_tags, permission_classes=[IsAuthenticated])
 
-    getVideoById: Video = strawberry.field(resolver=query_resolver.resolve_get_video_by_id, permission_classes=[IsAuthenticated])
+    getSuggestions: list[str] = strawberry.field(resolver=catalog_resolver.resolve_get_suggestions, permission_classes=[IsAuthenticated])
 
-    browseDirectory: list[FileBrowseNode] = strawberry.field(resolver=query_resolver.resolve_browse_directory, permission_classes=[IsAdmin])
+    getVideoById: Video = strawberry.field(resolver=catalog_resolver.resolve_get_video_by_id, permission_classes=[IsAuthenticated])
 
-    searchInDirectory: list[FileBrowseNode] = strawberry.field(resolver=query_resolver.resolve_search_in_directory, permission_classes=[IsAdmin])
+    browseDirectory: list[FileBrowseNode] = strawberry.field(resolver=browsing_resolver.resolve_browse_directory, permission_classes=[IsAdmin])
 
-    getDirectoryMetadata: DirectoryMetadataResult = strawberry.field(resolver=query_resolver.resolve_directory_metadata, permission_classes=[IsAdmin])
+    searchInDirectory: list[FileBrowseNode] = strawberry.field(resolver=browsing_resolver.resolve_search_in_directory, permission_classes=[IsAdmin])
 
-    searchSeriesByPrefix: list[str] = strawberry.field(resolver=query_resolver.resolve_search_series_by_prefix, permission_classes=[IsAuthenticated])
+    getDirectoryMetadata: DirectoryMetadataResult = strawberry.field(resolver=browsing_resolver.resolve_directory_metadata, permission_classes=[IsAdmin])
 
-    getSeriesVideos: list[Video] = strawberry.field(resolver=query_resolver.resolve_get_series_videos, permission_classes=[IsAuthenticated])
+    searchSeriesByPrefix: list[str] = strawberry.field(resolver=catalog_resolver.resolve_search_series_by_prefix, permission_classes=[IsAuthenticated])
+
+    getSeriesVideos: list[Video] = strawberry.field(resolver=catalog_resolver.resolve_get_series_videos, permission_classes=[IsAuthenticated])
 
     getMigrationTasks: MigrationTaskListResult = strawberry.field(resolver=migration_resolver.resolve_get_migration_tasks, permission_classes=[IsAdmin])
 
-    myLovedVideos: VideoSearchResult = strawberry.field(resolver=query_resolver.resolve_my_loved_videos, permission_classes=[IsAuthenticated])
+    myLovedVideos: VideoSearchResult = strawberry.field(resolver=library_resolver.resolve_my_loved_videos, permission_classes=[IsAuthenticated])
 
-    myViewHistory: VideoSearchResult = strawberry.field(resolver=query_resolver.resolve_my_view_history, permission_classes=[IsAuthenticated])
+    myViewHistory: VideoSearchResult = strawberry.field(resolver=library_resolver.resolve_my_view_history, permission_classes=[IsAuthenticated])
 
     # Public: an anonymous client gets null, which is how it learns it must log in.
-    me: AuthUser | None = strawberry.field(resolver=account_resolver.resolve_me)
+    me: AuthUser | None = strawberry.field(resolver=accounts_resolver.resolve_me)

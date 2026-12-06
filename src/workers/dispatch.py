@@ -135,7 +135,7 @@ class TaskDispatcher:
             logger.info(f"Reconciled {len(stale)} undelivered {self._task_model.__name__} task(s)")
         return len(stale)
 
-    async def recover(self, executor: TaskStateMachine) -> None:
+    async def recover(self, plannedTasks: list[str]) -> None:
         """
         Re-queue everything this queue's previous worker left unfinished.
 
@@ -143,15 +143,14 @@ class TaskDispatcher:
         executor, and those plus every PENDING task are sent again. Duplicates of messages
         still on the stream are dropped by the claim.
 
-        :param executor: The state machine that runs this queue's tasks.
-        :type executor: TaskStateMachine
+        :param plannedTasks: List of task IDs to recover.
+        :type plannedTasks: list[str]
         :rtype: None
         """
-        planned = await executor.plan_recovery()
-        for task_id in planned:
+        for task_id in plannedTasks:
             await self.submit(task_id)
-        if planned:
-            logger.info(f"Recovered {len(planned)} {self._task_model.__name__} task(s)")
+        if plannedTasks:
+            logger.info(f"Recovered {len(plannedTasks)} {self._task_model.__name__} task(s)")
 
     async def close(self) -> None:
         """Release the broker's connections. Only for a dispatcher from ``open_dispatcher``."""

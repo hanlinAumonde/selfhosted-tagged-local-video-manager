@@ -7,7 +7,6 @@ from src.features.library.view_history_model import ViewHistoryModel
 from src.features.catalog.series_model import SeriesModel
 from src.features.catalog.video_tag_model import VideoTagModel
 from src.features.browsing.dir_metadata_model import DirMetadataModel
-from src.features.migration.migration_batch_model import MigrationBatchModel
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.config import MongoConfig
 from src.logger import get_logger
@@ -40,7 +39,6 @@ async def setup_mongo(mongo_config: MongoConfig):
             VideoTagModel, 
             DirMetadataModel, 
             MigrationTaskModel, 
-            MigrationBatchModel, 
             SeriesModel,
             UserModel,
             UserLovedModel,

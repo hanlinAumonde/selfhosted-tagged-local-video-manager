@@ -7,6 +7,7 @@ the target path is deleted to make room, and a series listing it would otherwise
 holding the id of a video that no longer exists.
 """
 
+from beanie import PydanticObjectId
 import pytest
 
 from src.features.migration.migration_task_model import MigrationTaskModel
@@ -32,13 +33,13 @@ def _db_path(handler_svc, category, fs_path) -> str:
 
 
 async def _migrate(svc, source, target, strategy="skip"):
-    task = await svc.create_task(source, target, conflict_strategy=strategy)
+    task = await svc.create_task(source, target, conflict_strategy=strategy, migration_id=PydanticObjectId())
     [_ async for _ in svc.run_task(str(task.id))]
     return await MigrationTaskModel.get(task.id)
 
 
 async def test_a_migrated_video_keeps_its_place_in_its_series(
-    two_cat_migration_svc, two_cat_handler_service, video_factory, series_factory,
+    two_cat_task_svc, two_cat_handler_service, video_factory, series_factory,
     local_resource_dir, target_dir,
 ):
     hs = two_cat_handler_service
@@ -54,7 +55,7 @@ async def test_a_migrated_video_keeps_its_place_in_its_series(
 
     # When "moving" is migrated to the target category
     task = await _migrate(
-        two_cat_migration_svc,
+        two_cat_task_svc,
         _abs(hs, "Test-category", "Test-resource", "/movie_a.mp4"),
         _abs(hs, "Target-category", "Target-resource", None),
     )
@@ -67,7 +68,7 @@ async def test_a_migrated_video_keeps_its_place_in_its_series(
 
 
 async def test_an_overwrite_removes_the_replaced_video_from_its_series(
-    two_cat_migration_svc, two_cat_handler_service, video_factory, series_factory,
+    two_cat_task_svc, two_cat_handler_service, video_factory, series_factory,
     local_resource_dir, target_dir,
 ):
     hs = two_cat_handler_service
@@ -89,7 +90,7 @@ async def test_an_overwrite_removes_the_replaced_video_from_its_series(
 
     # When "incoming" is migrated to the target with the overwrite strategy
     task = await _migrate(
-        two_cat_migration_svc,
+        two_cat_task_svc,
         _abs(hs, "Test-category", "Test-resource", "/movie_b.mp4"),
         _abs(hs, "Target-category", "Target-resource", None),
         strategy="overwrite",

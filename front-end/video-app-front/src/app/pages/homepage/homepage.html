@@ -1,4 +1,64 @@
 <div class="p-6 space-y-8 ml-5 mr-5">
+  <!-- Random Picks Section -->
+  <section class="@container">
+    <div class="flex justify-between items-center mb-6 mt-10">
+      <h2 class="text-xl font-semibold text-violet-600 dark:text-violet-200
+               bg-violet-200 dark:bg-violet-600 rounded-3xl px-5 py-1">Random Picks</h2>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-gray-500 dark:text-gray-400">Add tags to steer the picks</span>
+        <button matButton="outlined" (click)="pickTagsOpen.set(!pickTagsOpen())">
+          <strong class="text-xl">Tags{{ pickTags().length > 0 ? ' (' + pickTags().length + ')' : '' }}</strong>
+        </button>
+        <!-- The tooltip sits on a wrapper: a disabled button receives no hover. -->
+        <span
+          matTooltip="All matching videos are shown"
+          [matTooltipDisabled]="!poolShownWhole()"
+        >
+          <!-- Violet only while enabled, so a disabled Shuffle keeps Material's greyed-out look. -->
+          <button
+            matButton="filled"
+            class="enabled:bg-violet-600! enabled:text-white! dark:enabled:bg-violet-300! dark:enabled:text-violet-950!"
+            [disabled]="randomPicks().loading || poolShownWhole()"
+            (click)="shuffle()"
+          >
+            <mat-icon fontIcon="refresh"></mat-icon>
+            <strong class="text-xl">Shuffle</strong>
+          </button>
+        </span>
+      </div>
+    </div>
+    @if (pickTagsOpen()) {
+      <div class="mb-6 max-w-2xl">
+        <app-tag-chip-input
+          [value]="pickTags()"
+          (valueChange)="setPickTags($event)"
+          label="Pick tags"
+          placeholder="Videos sharing more of these tags come first"
+          chipClass="bg-violet-200! dark:bg-violet-700!" />
+      </div>
+    }
+    @if (randomPicks().loading) {
+      <div class="grid @4xl:grid-cols-5 grid-cols-2 gap-4 mb-10">
+        @for (item of placeholderCards; track item) {
+          <app-video-card />
+        }
+      </div>
+    } @else if (randomPicks().data && randomPicks().data!.length > 0) {
+      <div class="grid @4xl:grid-cols-5 grid-cols-2 gap-4 mb-10">
+        @for (video of randomPicks().data!; track video.id) {
+          <app-video-card [video]="video" />
+        }
+      </div>
+    } @else if (pickTags().length > 0) {
+      <div class="flex items-center gap-3">
+        <p class="text-gray-500 dark:text-gray-400 italic">No videos match these tags.</p>
+        <button matButton (click)="setPickTags([])">Clear tags</button>
+      </div>
+    } @else {
+      <p class="text-gray-500 dark:text-gray-400 italic">No videos available. Check back later!</p>
+    }
+  </section>
+
   <!-- Last Updated Section -->
   <section class="@container">
     <div class="flex justify-between items-center mb-6 mt-10">

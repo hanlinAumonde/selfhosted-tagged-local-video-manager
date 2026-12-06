@@ -16,10 +16,9 @@ import { ConflictStrategy } from '../../models/migration.model';
 import { comparatorBySortOption } from '../../models/management.model';
 import {
   BrowseDirectoryDetail,
-  CreateMigrationBatchDetail,
-  MigrationBatchPreflightDetail,
-  MigrationBatchPreflightItem,
+  CreateMigrationDetail,
   MigrationPreflightDetail,
+  MigrationPreflightItem,
   ResultState,
 } from '../../models/GQL-result.model';
 
@@ -48,8 +47,7 @@ export class MigrationPanel {
 
   // --- Source Info ---
   readonly videos = this.data.videos;
-  readonly isBatch = this.videos.length > 1;
-  readonly sourceVideoName = this.isBatch ? `${this.videos.length} videos` : this.videos[0].name;
+  readonly sourceVideoName = this.videos.length > 1 ? `${this.videos.length} videos` : this.videos[0].name;
   readonly sourceFileSize = this.videos.reduce((sum, video) => sum + video.size, 0);
   readonly sourceCurrentDir = this.data.sourceCurrentDir;
   private readonly nameById = new Map(this.videos.map(video => [video.id, video.name]));
@@ -76,22 +74,20 @@ export class MigrationPanel {
   });
 
   // --- Step 2: Preflight Results ---
-  preflightResult = signal<MigrationPreflightDetail | null>(null);
-  batchPreflight = signal<MigrationBatchPreflightDetail | null>(null);
+  preflight = signal<MigrationPreflightDetail | null>(null);
   preflightLoading = signal(false);
   conflictStrategy = signal<ConflictStrategy | null>(null);
 
   /*
-    A batch only sends the files that passed. A file failing a check (already migrating,
-    or already in the target) would otherwise be created anyway: creation does not
-    repeat those checks, which is why the single-file flow blocks on them too.
+    Only the files that passed are sent, one video or many alike: creation skips a file
+    failing a check, but the panel already knows which ones will and says why up front.
   */
-  readonly batchReady = computed(() =>
-    this.batchPreflight()?.items.filter(item => item.result.valid && !item.result.conflictExists) ?? []);
-  readonly batchConflicts = computed(() =>
-    this.batchPreflight()?.items.filter(item => item.result.valid && item.result.conflictExists) ?? []);
-  readonly batchExcluded = computed(() =>
-    this.batchPreflight()?.items.filter(item => !item.result.valid) ?? []);
+  readonly readyItems = computed(() =>
+    this.preflight()?.items.filter(item => item.result.valid && !item.result.conflictExists) ?? []);
+  readonly conflictItems = computed(() =>
+    this.preflight()?.items.filter(item => item.result.valid && item.result.conflictExists) ?? []);
+  readonly excludedItems = computed(() =>
+    this.preflight()?.items.filter(item => !item.result.valid) ?? []);
 
   constructor() {
     this.browseTargetDirectory([]);
@@ -143,34 +139,7 @@ export class MigrationPanel {
     if (!targetDir) return;
 
     this.preflightLoading.set(true);
-    if (this.isBatch) {
-      this.runBatchPreflight(targetDir);
-      return;
-    }
     this.gqlService.migrationPreflightMutation({
-      sourceVideoId: this.videos[0].id,
-      targetDirRelativePath: { relativePath: targetDir },
-    })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (result) => {
-          this.preflightLoading.set(false);
-          if (result.data) {
-            this.preflightResult.set(result.data);
-            this.currentStep.set('preflight');
-            if (result.data.conflictExists) {
-              this.conflictStrategy.set('rename');
-            }
-          }
-        },
-        error: () => {
-          this.preflightLoading.set(false);
-        }
-      });
-  }
-
-  private runBatchPreflight(targetDir: string) {
-    this.gqlService.migrationBatchPreflightMutation({
       sourceVideoIds: this.videos.map(video => video.id),
       targetDirRelativePath: { relativePath: targetDir },
     })
@@ -179,9 +148,9 @@ export class MigrationPanel {
         next: (result) => {
           this.preflightLoading.set(false);
           if (result.data) {
-            this.batchPreflight.set(result.data);
+            this.preflight.set(result.data);
             this.currentStep.set('preflight');
-            if (this.batchConflicts().length > 0) {
+            if (this.conflictItems().length > 0) {
               this.conflictStrategy.set('rename');
             }
           }
@@ -197,42 +166,11 @@ export class MigrationPanel {
   startMigration() {
     const targetDir = this.selectedTargetDir();
     if (!targetDir) return;
-    if (this.isBatch) {
-      this.startBatchMigration(targetDir);
-      return;
-    }
 
-    const input = {
-      sourceVideoId: this.videos[0].id,
-      targetDirRelativePath: { relativePath: targetDir },
-      conflictStrategy: this.conflictStrategy() ?? undefined,
-    };
+    const strategy = this.conflictItems().length > 0 ? this.conflictStrategy() : null;
+    const sent = strategy === 'skip' ? this.readyItems() : [...this.readyItems(), ...this.conflictItems()];
 
-    this.gqlService.createMigrationTaskMutation(input)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (result) => {
-          if (result.data?.success) {
-            if (result.data.task) {
-              this.migrationTracker.track([result.data.task]);
-            }
-            this.toastService.emitNewToast(
-              `Migration task created successfully. You can view its progress in the task management panel.`,
-              ToastType.Success
-            );
-            this.dialogRef.close(true);
-          } else if (result.data?.errorMessage) {
-            this.toastService.emitNewToast(result.data.errorMessage, ToastType.Error);
-          }
-        }
-      });
-  }
-
-  private startBatchMigration(targetDir: string) {
-    const strategy = this.batchConflicts().length > 0 ? this.conflictStrategy() : null;
-    const sent = strategy === 'skip' ? this.batchReady() : [...this.batchReady(), ...this.batchConflicts()];
-
-    this.gqlService.createMigrationBatchMutation({
+    this.gqlService.createMigrationMutation({
       sourceVideoIds: sent.map(item => item.sourceVideoId),
       targetDirRelativePath: { relativePath: targetDir },
       conflictStrategy: strategy ?? undefined,
@@ -241,30 +179,31 @@ export class MigrationPanel {
       .subscribe({
         next: (result) => {
           if (!result.data) return;
-          this.reportBatchCreation(result.data);
-          if (result.data.batchId) {
-            this.migrationTracker.trackBatch(result.data.batchId, result.data.tasks);
+          this.reportCreation(result.data);
+          if (result.data.migrationId) {
+            this.migrationTracker.trackMigration(result.data.migrationId, result.data.tasks);
             this.dialogRef.close(true);
           }
         }
       });
   }
 
-  private reportBatchCreation(creation: CreateMigrationBatchDetail) {
+  private reportCreation(creation: CreateMigrationDetail) {
     const skipped = creation.skipped
       .map(skip => `${this.nameOf(skip.sourceVideoId)}: ${skip.reason}`)
       .join('; ');
+    const created = creation.tasks.length === 1 ? '1 migration task' : `${creation.tasks.length} migration tasks`;
 
-    if (!creation.batchId) {
+    if (!creation.migrationId) {
       this.toastService.emitNewToast(`No migration task was created. ${skipped}`, ToastType.Error);
     } else if (skipped) {
       this.toastService.emitNewToast(
-        `${creation.tasks.length} migration tasks created, ${creation.skipped.length} skipped. ${skipped}`,
+        `${created} created, ${creation.skipped.length} skipped. ${skipped}`,
         ToastType.Warning
       );
     } else {
       this.toastService.emitNewToast(
-        `${creation.tasks.length} migration tasks created. You can view their progress in the task management panel.`,
+        `${created} created. You can view the progress in the task management panel.`,
         ToastType.Success
       );
     }
@@ -274,8 +213,7 @@ export class MigrationPanel {
 
   goBackToSelect() {
     this.currentStep.set('select');
-    this.preflightResult.set(null);
-    this.batchPreflight.set(null);
+    this.preflight.set(null);
     this.conflictStrategy.set(null);
   }
 
@@ -298,30 +236,19 @@ export class MigrationPanel {
     return this.nameById.get(videoId) ?? videoId;
   }
 
-  /** Why a file is left out of the batch, for the list of excluded files. */
-  exclusionReason(item: MigrationBatchPreflightItem): string {
+  /** Why a file is left out of the migration, for the list of excluded files. */
+  exclusionReason(item: MigrationPreflightItem): string {
     if (item.result.sameLocation) return 'already in the target directory';
     if (item.result.alreadyMigrating) return 'already being migrated';
     return item.result.errorMessage ?? 'failed the checks';
   }
 
   canProceedPreflight(): boolean {
-    if (this.isBatch) return this.canProceedBatch();
-    const result = this.preflightResult();
-    if (!result) return false;
-    // A namesake does not make a result invalid; it only asks for a strategy.
-    if (!result.valid) return false;
-    if (!result.conflictExists) return true;
-    const strategy = this.conflictStrategy();
-    return !!strategy && strategy !== 'skip';
-  }
-
-  private canProceedBatch(): boolean {
-    const preflight = this.batchPreflight();
+    const preflight = this.preflight();
     if (!preflight || preflight.spaceSufficient === false) return false;
-    if (this.batchConflicts().length === 0) return this.batchReady().length > 0;
+    if (this.conflictItems().length === 0) return this.readyItems().length > 0;
     const strategy = this.conflictStrategy();
     if (!strategy) return false;
-    return strategy !== 'skip' || this.batchReady().length > 0;
+    return strategy !== 'skip' || this.readyItems().length > 0;
   }
 }

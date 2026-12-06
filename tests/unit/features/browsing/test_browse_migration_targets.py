@@ -130,7 +130,7 @@ async def test_target_is_listed_and_locked_once_the_record_moved(
         source_category="Other-category",
         target_path=target_db_path,
         target_category="Test-category",
-        status=TaskStatus.COMMITTED,
+        status=TaskStatus.CLEANING_UP,
     )
 
     nodes = await browse_svc.get_node_list_in_directory(_abs_path(handler, local_resource_dir))

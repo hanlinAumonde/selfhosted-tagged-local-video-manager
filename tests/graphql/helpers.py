@@ -312,37 +312,50 @@ MIGRATION_PREFLIGHT = """
 mutation MigrationPreflight($input: MigrationPreflightInput!) {
   migrationPreflight(input: $input) {
     valid
-    sourceFileSize
-    conflictExists
+    totalSize
     spaceAvailable
     spaceSufficient
-    alreadyMigrating
-    sameLocation
-    errorMessage
+    items {
+      sourceVideoId
+      result {
+        valid
+        sourceFileSize
+        conflictExists
+        alreadyMigrating
+        sameLocation
+        errorMessage
+      }
+    }
   }
 }
 """
 
 
-CREATE_MIGRATION_TASK = """
-mutation CreateMigrationTask($input: CreateMigrationTaskInput!) {
-  createMigrationTask(input: $input) {
-    success
-    task {
-      id
-      sourcePath
-      sourceCategory
-      targetPath
-      targetCategory
-      fileName
-      fileSize
-      status
-      conflictStrategy
-      renamedTargetPath
-    }
-    errorMessage
+CREATE_MIGRATION = """
+mutation CreateMigration($input: CreateMigrationInput!) {
+  createMigration(input: $input) {
+    migrationId
+    tasks { id fileName status conflictStrategy renamedTargetPath migrationId }
+    skipped { sourceVideoId reason }
   }
 }
+"""
+
+
+_MIGRATION_SUMMARY_FIELDS = "migrationId total active completed failed cancelled"
+
+
+CANCEL_MIGRATION = f"""
+mutation CancelMigration($input: MigrationActionInput!) {{
+  cancelMigration(input: $input) {{ {_MIGRATION_SUMMARY_FIELDS} }}
+}}
+"""
+
+
+RETRY_MIGRATION = f"""
+mutation RetryMigration($input: MigrationActionInput!) {{
+  retryMigration(input: $input) {{ {_MIGRATION_SUMMARY_FIELDS} }}
+}}
 """
 
 
@@ -359,6 +372,20 @@ mutation CancelMigrationTask($input: MigrationTaskActionInput!) {
 """
 
 
+RETRY_MIGRATION_TASK = """
+mutation RetryMigrationTask($input: MigrationTaskActionInput!) {
+  retryMigrationTask(input: $input) {
+    success
+    task {
+      id
+      status
+      errorMessage
+    }
+  }
+}
+"""
+
+
 GET_MIGRATION_TASKS = """
 query GetMigrationTasks($input: MigrationTaskQueryInput!) {
   getMigrationTasks(input: $input) {
@@ -369,7 +396,7 @@ query GetMigrationTasks($input: MigrationTaskQueryInput!) {
       status
       fileName
       fileSize
-      batchId
+      migrationId
     }
     totalCount
     page
@@ -379,85 +406,21 @@ query GetMigrationTasks($input: MigrationTaskQueryInput!) {
 """
 
 
-MIGRATION_PROGRESS_SUBSCRIPTION = """
-subscription MigrationProgress($input: MigrationTaskActionInput!) {
-  migrationProgressSubscription(input: $input) {
-    taskId
-    status
-    bytesTransferred
-    totalBytes
-    progressPercentage
-    message
-  }
-}
-"""
-
-
-MIGRATION_RETRY_SUBSCRIPTION = """
-subscription MigrationRetry($input: MigrationTaskActionInput!) {
-  migrationRetrySubscription(input: $input) {
-    taskId
-    status
-    bytesTransferred
-    totalBytes
-    progressPercentage
-    message
-  }
-}
-"""
-
-
-MIGRATION_BATCH_PREFLIGHT = """
-mutation MigrationBatchPreflight($input: MigrationBatchPreflightInput!) {
-  migrationBatchPreflight(input: $input) {
-    valid
-    totalSize
-    spaceAvailable
-    spaceSufficient
-    items {
-      sourceVideoId
-      result { valid sourceFileSize alreadyMigrating errorMessage }
-    }
-  }
-}
-"""
-
-
-CREATE_MIGRATION_BATCH = """
-mutation CreateMigrationBatch($input: CreateMigrationBatchInput!) {
-  createMigrationBatch(input: $input) {
-    batchId
-    tasks { id fileName status batchId }
-    skipped { sourceVideoId reason }
-  }
-}
-"""
-
-
-_BATCH_SUMMARY_FIELDS = "batchId total active completed failed cancelled"
-
-
-CANCEL_MIGRATION_BATCH = f"""
-mutation CancelMigrationBatch($input: MigrationBatchActionInput!) {{
-  cancelMigrationBatch(input: $input) {{ {_BATCH_SUMMARY_FIELDS} }}
-}}
-"""
-
-
-RETRY_MIGRATION_BATCH = f"""
-mutation RetryMigrationBatch($input: MigrationBatchActionInput!) {{
-  retryMigrationBatch(input: $input) {{ {_BATCH_SUMMARY_FIELDS} }}
-}}
-"""
-
-
-MIGRATION_BATCH_PROGRESS = f"""
-subscription MigrationBatchProgress($input: MigrationBatchActionInput!) {{
-  migrationBatchProgress(input: $input) {{
-    summary {{ {_BATCH_SUMMARY_FIELDS} }}
-    task {{ taskId status bytesTransferred totalBytes }}
+MIGRATION_PROGRESS = f"""
+subscription MigrationProgress($input: MigrationActionInput!) {{
+  migrationProgress(input: $input) {{
+    summary {{ {_MIGRATION_SUMMARY_FIELDS} }}
+    task {{ taskId status bytesTransferred totalBytes progressPercentage message }}
   }}
 }}
+"""
+
+
+ROOT_FIELD_NAMES = """
+query RootFieldNames {
+  mutation: __type(name: "Mutation") { fields { name } }
+  subscription: __type(name: "Subscription") { fields { name } }
+}
 """
 
 
@@ -545,6 +508,16 @@ query MyViewHistory($input: LibraryPageInput!) {
   myViewHistory(input: $input) {
     pagination { size totalCount currentPageNumber }
     videos { id name loved lovedCount isLocked }
+  }
+}
+"""
+
+
+RANDOM_VIDEOS = """
+query RandomVideos($input: RandomVideosInput!) {
+  randomVideos(input: $input) {
+    id name author duration loved lovedCount isLocked seriesName seriesOrder
+    tags { name count }
   }
 }
 """

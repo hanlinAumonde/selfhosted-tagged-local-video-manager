@@ -2,6 +2,7 @@
 
 from bson import ObjectId
 import pytest
+from beanie import PydanticObjectId
 
 from tests.graphql.helpers import (
     GET_VIDEO_BY_ID,
@@ -62,6 +63,7 @@ async def test_get_video_by_id_reports_migration_lock(execute_gql, video_factory
         file_name="moving",
         file_size=100,
         status=TaskStatus.PROCESSING,
+        migration_id=PydanticObjectId(),
         created_at=now,
         updated_at=now,
     ).insert()

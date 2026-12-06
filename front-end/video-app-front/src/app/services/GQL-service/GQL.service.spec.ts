@@ -15,6 +15,7 @@ import {
   GetSuggestionsDocument,
   GetTopTagsAsSuggestionDocument,
   GetTopTagsDocument,
+  RandomVideosDocument,
   SearchField,
   SearchInDirectoryDocument,
 } from '../../core/graphql/generated/graphql';
@@ -22,7 +23,7 @@ import { ResultState } from '../../shared/models/GQL-result.model';
 import { ToastType } from '../../shared/models/toast.model';
 import { environment } from '../../../environments/environment';
 import { aMigrationTask } from '../../../testing/migration-fixtures';
-import { aBrowseNode } from '../../../testing/video-fixtures';
+import { aBrowseNode, aSearchedVideo } from '../../../testing/video-fixtures';
 import { apolloAsInTheApp } from '../../../testing/apollo-testing';
 
 /** Apollo hands results to subscribers asynchronously. */
@@ -286,6 +287,30 @@ describe('GqlService', () => {
       await tick();
 
       expect(tags.results.at(-1)?.data).toEqual([tag('4k', 8), tag('todo', 5)]);
+    });
+
+    it('draws a fresh random batch every time, never answering from the cache', async () => {
+      /*
+        Given the backend answers a draw with pick tag "cats" with videos "a" and "b"
+        When randomVideosQuery(["cats"]) is subscribed
+        Then the request carries pick tags ["cats"]
+        And the data is the list of videos "a" and "b"
+        When the same draw is subscribed again
+        Then the backend is asked again, and its new answer "c" is the data
+      */
+      const first = record(service.randomVideosQuery(['cats']));
+      await tick();
+      const request = apollo.expectOne(RandomVideosDocument);
+      expect(request.operation.variables['input']).toEqual({ tags: ['cats'] });
+      request.flushData({ randomVideos: [aSearchedVideo({ id: 'a' }), aSearchedVideo({ id: 'b' })] });
+      await tick();
+      expect(first.results.map(r => r.data?.map(v => v.id))).toEqual([['a', 'b']]);
+
+      const second = record(service.randomVideosQuery(['cats']));
+      await tick();
+      apollo.expectOne(RandomVideosDocument).flushData({ randomVideos: [aSearchedVideo({ id: 'c' })] });
+      await tick();
+      expect(second.results.map(r => r.data?.map(v => v.id))).toEqual([['c']]);
     });
 
     it('leaves blank directory-search fields out of the request', async () => {

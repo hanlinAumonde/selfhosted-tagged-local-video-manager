@@ -76,9 +76,9 @@ class ValidationConfig(BaseModel):
     page_number_min: int = 1
     page_number_max: int = 10000
     series_name_max_length: int = 100
-    # Each source of a batch is checked and inserted one by one, so this bounds how long
-    # a single batch request takes.
-    migration_batch_max_size: int = 500
+    # Each file of a migration is checked and inserted one by one, so this bounds how long
+    # a single migration request takes.
+    migration_max_files: int = 500
     migration_page_size_max: int = 100
     username_min_length: int = 3
     username_max_length: int = 32
@@ -112,11 +112,9 @@ class TaskConfig(BaseModel):
     observe_watchdog_interval: float = 10.0
     # How often (seconds) a worker re-sends PENDING tasks whose message may have been lost.
     reconcile_interval: float = 300.0
-    # Children of one batch a worker runs at once. Device slots already bound the real
-    # concurrency; the window only keeps one batch from taking every global slot.
-    batch_window: int = 2
-    # Seconds a task's latest progress frame is kept for observers that attach late.
-    latest_frame_ttl: int = 60
+    # Tasks of one migration a worker runs at once. Device slots already bound the real
+    # concurrency; the window only keeps one migration from taking every global slot.
+    migration_window: int = 2
 
 
 class S3HandlerConfig(BaseModel):

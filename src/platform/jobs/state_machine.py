@@ -47,23 +47,10 @@ class TaskStateMachine(ABC, Generic[TTask]):
     _PHASE_ORDER = [TaskStatus.PROCESSING, TaskStatus.COMMITTING, TaskStatus.CLEANING_UP]
     TERMINAL_STATUSES = {TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED}
 
-    # Where a task interrupted mid-flight should resume from, given the status it died in.
-    # Phases that may have left partial side effects resume at their own start and rely on
-    # _compensate_before_resume to undo them first.
-    _RESUME_POINT_BY_STATUS = {
-        TaskStatus.PENDING: TaskStatus.PROCESSING,
-        TaskStatus.PROCESSING: TaskStatus.PROCESSING,
-        TaskStatus.PROCESS_DONE: TaskStatus.COMMITTING,
-        TaskStatus.COMMITTING: TaskStatus.COMMITTING,
-        TaskStatus.COMMITTED: TaskStatus.CLEANING_UP,
-        TaskStatus.CLEANING_UP: TaskStatus.CLEANING_UP,
-    }
 
-    def __init__(self, progress_flush_interval: float = 3.0):
+    def __init__(self, progress_flush_interval: float):
         self._progress_flush_interval = progress_flush_interval
 
-        # task_id -> True once someone asked for this task to stop.
-        self._cancel_requested: dict[str, bool] = {}
         # task_id -> timestamp of the last progress write, for throttling.
         self._last_flush_at: dict[str, float] = {}
         # Tasks this process is running or waiting to run. A task waits for its slot while
@@ -126,7 +113,6 @@ class TaskStateMachine(ABC, Generic[TTask]):
             await slot.aclose()
             self._in_flight.discard(task_id)
             self._last_flush_at.pop(task_id, None)
-            self._cancel_requested.pop(task_id, None)
 
     async def build_snapshot(self, task_id: str) -> ProgressFrame | None:
         """
@@ -151,9 +137,9 @@ class TaskStateMachine(ABC, Generic[TTask]):
 
         Run once when this type's worker starts. With exactly one worker process per queue,
         any task left mid-phase must have been abandoned by that worker's previous run.
-        Each one is mapped through ``_RESUME_POINT_BY_STATUS``, given a chance to undo its
-        partial side effects via ``_compensate_before_resume``, and stored back as PENDING
-        with the resume point in ``resume_from``, so the task list shows it as queued
+        Each one resumes at the stage it stopped in: it is given a chance to undo that
+        stage's partial side effects via ``_compensate_before_resume``, and stored back as
+        PENDING with that stage in ``resume_from``, so the task list shows it as queued
         rather than falsely running.
 
         PENDING tasks are returned untouched: their message may have been lost with Redis,
@@ -174,7 +160,7 @@ class TaskStateMachine(ABC, Generic[TTask]):
                 planned.append(str(task.id))
                 continue
 
-            start_from = TaskStateMachine._RESUME_POINT_BY_STATUS[status]
+            start_from = status
             before = self._dump(task)
             try:
                 await self._compensate_before_resume(task, start_from)
@@ -269,8 +255,8 @@ class TaskStateMachine(ABC, Generic[TTask]):
         """
         Decide whether a phase is at or after the resume point.
 
-        Statuses that are not phases themselves (PROCESS_DONE, COMMITTED, ...) fall back
-        to position 0, so an unmapped ``start_from`` conservatively runs everything.
+        A ``start_from`` that is not a phase falls back to position 0, so it
+        conservatively runs everything.
 
         :param start_from: The phase execution should resume at.
         :type start_from: TaskStatus
@@ -291,9 +277,10 @@ class TaskStateMachine(ABC, Generic[TTask]):
         """
         Phase 1 — do the work, reporting progress as it goes.
 
-        Implementations must poll ``_cancel_requested`` if they can run for a long time,
-        and report through ``_maybe_flush_progress`` as they go — that write is what
-        carries a cancel request from the web process into ``_cancel_requested``. They end
+        Implementations that can run for a long time must check ``task.cancel_requested``
+        regularly, and report through ``_maybe_flush_progress`` as they go — that write
+        reads the stored document back, which is how a cancel request from the web process
+        reaches ``task.cancel_requested``. They end
         through ``_finish_processing``, which catches a cancel accepted after the last poll. They
         must also undo their partial side effects before propagating an error, since this
         phase always restarts from the beginning on both retry and crash recovery.
@@ -445,7 +432,7 @@ class TaskStateMachine(ABC, Generic[TTask]):
 
     async def _finish_processing(self, task: TTask, **fields: Any) -> bool:
         """
-        Move a task from PROCESSING to PROCESS_DONE, unless a cancel was accepted first.
+        Move a task from PROCESSING to COMMITTING, unless a cancel was accepted first.
 
         The processing phase only looks at the cancel flag between steps, so a cancel can
         be accepted after its last look — while the last chunk of a copy is written. The
@@ -467,10 +454,10 @@ class TaskStateMachine(ABC, Generic[TTask]):
             model.id == task.id,
             model.status == TaskStatus.PROCESSING,
             NE(model.cancel_requested, True),
-        ).update(Set({model.status: TaskStatus.PROCESS_DONE, model.updated_at: now, **fields}))
+        ).update(Set({model.status: TaskStatus.COMMITTING, model.updated_at: now, **fields}))
         if not moved.matched_count:
             return False
-        task.status = TaskStatus.PROCESS_DONE
+        task.status = TaskStatus.COMMITTING
         task.updated_at = now
         for key, value in fields.items():
             setattr(task, key, value)
@@ -503,8 +490,6 @@ class TaskStateMachine(ABC, Generic[TTask]):
         task.set_progress(current)
         task.updated_at = now
         await task.set(self._changed_fields(before, task))
-        if task.cancel_requested:
-            self._cancel_requested[task_id] = True
 
     @staticmethod
     def _dump(task: TTask) -> dict[str, Any]:

@@ -69,6 +69,9 @@ class TestMigrationJob:
         task = await task_factory(source_path=SOURCE_DB, target_path=TARGET_DB, file_size=100)
         # And a worker built on an in-memory broker and the real Redis
         worker = worker_factory()
+        # And a listener on the task's progress channel
+        pubsub = redis.pubsub(ignore_subscribe_messages=True)
+        await pubsub.subscribe(f"worker-test:task:{task.id}:progress")
 
         # When the migration job is executed for that task id
         await worker.run(str(task.id))
@@ -76,17 +79,22 @@ class TestMigrationJob:
         # Then the stored status is COMPLETED
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
         assert (target_dir / "movie_a.mp4").exists()
-        # And the task's latest frame in Redis is COMPLETED
-        latest = json.loads(await redis.get(f"worker-test:task:{task.id}:latest"))
-        assert latest["status"] == "COMPLETED"
+        # And the last frame published on the task's channel is COMPLETED
+        statuses = []
+        while not statuses or statuses[-1] != "COMPLETED":
+            message = await asyncio.wait_for(pubsub.get_message(timeout=1.0), timeout=2)
+            if message is not None:
+                statuses.append(json.loads(message["data"])["status"])
+        await pubsub.aclose()
+        assert statuses[-1] == "COMPLETED"
 
 
 class TestWorkerStartup:
     async def test_startup_recovers_orphans_and_redelivers_pending_tasks(
         self, worker_factory, task_factory,
     ):
-        # Given a migration task left in COMMITTED and a PENDING one
-        orphan = await task_factory(status=TaskStatus.COMMITTED)
+        # Given a migration task left in CLEANING_UP and a PENDING one
+        orphan = await task_factory(status=TaskStatus.CLEANING_UP)
         pending = await task_factory(
             source_path="Test-category/Test-resource/movie_b.mp4",
             target_path="Target-category/Target-resource/movie_b.mp4",
@@ -112,7 +120,7 @@ class TestWorkerStartup:
         settings = Settings.model_validate(payload)
 
         # When the worker is built
-        slots = worker_factory(settings=settings).service.copy_slots
+        slots = worker_factory(settings=settings).copy_slots
 
         # Then its migration service limits copies to 3 in total and 1 per local device
         source = slots.devices_of(SOURCE_DB)[0]
@@ -142,12 +150,12 @@ class TestWebProcess:
     async def test_web_startup_leaves_pending_tasks_to_the_worker(
         self, worker_settings, init_db, task_factory,
     ):
-        # Given a PENDING migration task and one left in COMMITTED
+        # Given a PENDING migration task and one left in CLEANING_UP
         pending = await task_factory()
         orphan = await task_factory(
             source_path="Test-category/Test-resource/movie_b.mp4",
             target_path="Target-category/Target-resource/movie_b.mp4",
-            status=TaskStatus.COMMITTED,
+            status=TaskStatus.CLEANING_UP,
         )
 
         # When the web process's task infrastructure starts
@@ -157,6 +165,6 @@ class TestWebProcess:
 
             # Then both tasks keep their stored status
             assert (await MigrationTaskModel.get(pending.id)).status == TaskStatus.PENDING
-            assert (await MigrationTaskModel.get(orphan.id)).status == TaskStatus.COMMITTED
+            assert (await MigrationTaskModel.get(orphan.id)).status == TaskStatus.CLEANING_UP
         finally:
             await infrastructure.shutdown()

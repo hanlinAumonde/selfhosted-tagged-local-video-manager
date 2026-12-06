@@ -5,6 +5,8 @@ from pymongo import IndexModel
 
 from src.platform.jobs.task_model import BaseTaskModel
 
+_ACTIVE = {"status": {"$in": ["PENDING", "PROCESSING", "COMMITTING", "CLEANING_UP"]}}
+
 class MigrationTaskModel(BaseTaskModel):
     # Path info (DB format)
     source_path: str
@@ -25,9 +27,9 @@ class MigrationTaskModel(BaseTaskModel):
     # replay of that phase in a new process cannot tell this from the state the world is in.
     move_by_rename: bool = False
 
-    # Set on the children of a batch migration (see ``migration_batch``); None for a
-    # migration started on its own.
-    batch_id: Optional[PydanticObjectId] = None
+    # The migration this task is one file of (see ``migration_service``); every task
+    # belongs to exactly one, a migration of a single file included.
+    migration_id: PydanticObjectId
 
     @property
     def final_target_path(self) -> str:
@@ -58,27 +60,18 @@ class MigrationTaskModel(BaseTaskModel):
         indexes = [
             [("status", pymongo.ASCENDING)],
             [("created_at", pymongo.DESCENDING)],
-            [("source_path", pymongo.ASCENDING)],
-            [("target_path", pymongo.ASCENDING)],
-            [("batch_id", pymongo.ASCENDING), ("status", pymongo.ASCENDING)],
+            [("migration_id", pymongo.ASCENDING), ("status", pymongo.ASCENDING)],
+            
             IndexModel(
                 [("source_path", pymongo.ASCENDING)],
+                name="source_path_active_unique",
                 unique=True,
-                partialFilterExpression={
-                    "status": {"$in": [
-                        "PENDING", "PROCESSING", "PROCESS_DONE",
-                        "COMMITTING", "COMMITTED", "CLEANING_UP",
-                    ]}
-                },
+                partialFilterExpression=_ACTIVE,
             ),
             IndexModel(
                 [("target_path", pymongo.ASCENDING)],
+                name="target_path_active_unique",
                 unique=True,
-                partialFilterExpression={
-                    "status": {"$in": [
-                        "PENDING", "PROCESSING", "PROCESS_DONE",
-                        "COMMITTING", "COMMITTED", "CLEANING_UP",
-                    ]}
-                },
+                partialFilterExpression=_ACTIVE,
             ),
         ]

@@ -23,6 +23,23 @@ export const SEARCH_VIDEOS = gql`
   }
 `;
 
+// The same card fields as SearchVideos' videos, so a pick renders with VideoCard as-is.
+export const RANDOM_VIDEOS = gql`
+  query RandomVideos($input: RandomVideosInput!) {
+    randomVideos(input: $input) {
+      id
+      name
+      author
+      viewCount
+      lovedCount
+      lastModifyTime
+      thumbnail
+      duration
+      isLocked
+    }
+  }
+`;
+
 export const GET_TOP_TAGS = gql`
   query GetTopTags {
     getTopTags {

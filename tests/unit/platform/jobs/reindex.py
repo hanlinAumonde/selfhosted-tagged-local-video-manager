@@ -37,8 +37,10 @@ class ReindexStateMachine(TaskStateMachine[ReindexTaskModel]):
 
     task_model = ReindexTaskModel
 
-    def __init__(self, fail_in: str | None = None, **kwargs):
-        super().__init__(**kwargs)
+    def __init__(
+        self, fail_in: str | None = None, progress_flush_interval: float = 0.05, **kwargs
+    ):
+        super().__init__(progress_flush_interval=progress_flush_interval, **kwargs)
         self.phases_run: list[str] = []
         self.compensated: list[tuple[str, TaskStatus]] = []
         self.fail_in = fail_in
@@ -58,7 +60,7 @@ class ReindexStateMachine(TaskStateMachine[ReindexTaskModel]):
         await self._update_task_status(task, TaskStatus.COMMITTING)
         if self.fail_in == "db":
             raise RuntimeError("index swap failed")
-        await self._update_task_status(task, TaskStatus.COMMITTED)
+        await self._update_task_status(task, TaskStatus.CLEANING_UP)
 
     async def _execute_cleanup(self, task: ReindexTaskModel) -> str | None:
         self.phases_run.append("fs")
@@ -116,12 +118,12 @@ class RecordingSlotReindexStateMachine(ReindexStateMachine):
 
 
 class UntilCancelledReindexStateMachine(ReindexStateMachine):
-    """Processing keeps reporting progress until the cancel flag reaches it."""
+    """Processing keeps reporting progress until a flush reads the cancel flag back."""
 
     async def _execute_processing(self, task: ReindexTaskModel):
         self.phases_run.append("processing")
         done = 0
-        while not self._cancel_requested.get(str(task.id)):
+        while not task.cancel_requested:
             await asyncio.sleep(0.02)
             done += 1
             await self._maybe_flush_progress(task, done)

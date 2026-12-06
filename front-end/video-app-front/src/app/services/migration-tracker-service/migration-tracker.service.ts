@@ -1,13 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, Subject, Subscription, takeWhile } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { GqlService } from '../GQL-service/GQL.service';
 import { VideoUpdateEventService } from '../video-update-event-service/video-update-event.service';
 import { MigrationStatusEnum, MigrationTaskQueryInput } from '../../core/graphql/generated/graphql';
 import {
-  MigrationBatchSummaryDetail,
   MigrationProgressDetail,
+  MigrationSummaryDetail,
   MigrationTaskItem,
-  ResultState,
 } from '../../shared/models/GQL-result.model';
 import {
   ACTIVE_MIGRATION_STATUSES,
@@ -15,6 +14,12 @@ import {
   parentDirectoryOf,
 } from '../../shared/models/migration.model';
 
+/** What this tab knows about one migration it is following. */
+interface FollowedMigration {
+  tasks: Map<string, MigrationTaskItem>;
+  completed: Set<string>;
+  ended: boolean;
+}
 
 @Injectable({ providedIn: 'root' })
 export class MigrationTrackerService {
@@ -22,63 +27,68 @@ export class MigrationTrackerService {
   private gqlService = inject(GqlService);
   private videoUpdateEventService = inject(VideoUpdateEventService);
 
-  private watched = new Map<string, MigrationTaskItem>();
-  private subscriptions = new Map<string, Subscription>();
+  /*
+    One subscription per migration, never per task: a migration can hold hundreds of
+    queued files, and a WebSocket per file would be one per file.
+  */
+  private followed = new Map<string, FollowedMigration>();
+  private retrying = new Set<string>();
 
   private progress = signal<ReadonlyMap<string, MigrationProgressDetail>>(new Map());
+  private summaries = signal<ReadonlyMap<string, MigrationSummaryDetail>>(new Map());
   private settled$ = new Subject<string>();
 
-  /*
-    A batch is watched through one subscription for all its children: a batch can hold
-    hundreds of queued files, and a WebSocket per child would be one per file.
-  */
-  private batchSubscriptions = new Map<string, Subscription>();
-  private batchTasks = new Map<string, Map<string, MigrationTaskItem>>();
-  private batchCompleted = new Map<string, Set<string>>();
-  private summaries = signal<ReadonlyMap<string, MigrationBatchSummaryDetail>>(new Map());
-
+  /** taskId → the latest live frame of each task being followed. */
   readonly liveProgress = this.progress.asReadonly();
-  /** batchId → the latest counts of each batch being watched. */
-  readonly batchSummaries = this.summaries.asReadonly();
+  /** migrationId → the latest counts of each migration being followed. */
+  readonly migrationSummaries = this.summaries.asReadonly();
 
   /** Fires with a task id each time one reaches a terminal status. */
   onTaskSettled(): Observable<string> {
     return this.settled$.asObservable();
   }
 
+  /** Follow the migrations of the given tasks that are still active. */
   track(tasks: MigrationTaskItem[]): void {
+    const byMigration = new Map<string, MigrationTaskItem[]>();
     for (const task of tasks) {
-      if (isMigrationTerminal(task.status) || this.watched.has(task.id)) continue;
-      if (task.batchId) {
-        this.trackBatch(task.batchId, [task]);
-      } else {
-        this.watch(task, this.gqlService.migrationProgressSubscription({ taskId: task.id }));
-      }
+      if (isMigrationTerminal(task.status)) continue;
+      byMigration.set(task.migrationId, [...(byMigration.get(task.migrationId) ?? []), task]);
+    }
+    for (const [migrationId, active] of byMigration) {
+      this.trackMigration(migrationId, active);
     }
   }
 
   /**
-   * Watch a batch until none of its children is active. `tasks` are the children this
-   * tab knows about; only their directories are refreshed when the batch ends, so pass
-   * every child that may move a file the user is looking at.
+   * Follow a migration until its stream ends. `tasks` are the ones this tab knows about;
+   * only their directories are refreshed when the migration ends, so pass every task that
+   * may move a file the user is looking at.
    *
-   * Also works on a batch that has already settled: the subscription opens with its
-   * counts and ends straight away, which is how a view gets a batch's summary.
+   * Also works on a migration that has already ended: the stream opens with its counts and
+   * ends straight away, which is how a view gets a migration's summary.
    */
-  trackBatch(batchId: string, tasks: MigrationTaskItem[] = []): void {
-    const known = this.batchTasks.get(batchId) ?? new Map<string, MigrationTaskItem>();
-    for (const task of tasks) known.set(task.id, task);
-    this.batchTasks.set(batchId, known);
-    if (this.batchSubscriptions.has(batchId)) return;
+  trackMigration(migrationId: string, tasks: MigrationTaskItem[] = []): void {
+    const existing = this.followed.get(migrationId);
+    if (existing) {
+      for (const task of tasks) existing.tasks.set(task.id, task);
+      return;
+    }
 
-    this.batchCompleted.set(batchId, new Set());
-    const release = () => {
-      this.batchSubscriptions.delete(batchId);
-      this.batchTasks.delete(batchId);
-      this.batchCompleted.delete(batchId);
+    const migration: FollowedMigration = {
+      tasks: new Map(tasks.map(task => [task.id, task])),
+      completed: new Set(),
+      ended: false,
+    };
+    this.followed.set(migrationId, migration);
+
+    // There's no need to manually unsubscribe: the backend will stop the subscription once the migration is done.
+    const stop = () => {
+      this.followed.delete(migrationId);
+      if (migration.ended) this.refreshDirectories(migration);
     };
 
-    const subscription = this.gqlService.migrationBatchProgressSubscription({ batchId })
+    this.gqlService.migrationProgressSubscription({ migrationId })
       .subscribe({
         next: (result) => {
           const event = result.data;
@@ -88,30 +98,25 @@ export class MigrationTrackerService {
           if (frame) {
             this.progress.update(current => new Map(current).set(frame.taskId, frame));
             if (isMigrationTerminal(frame.status)) {
-              if (frame.status === MigrationStatusEnum.Completed) {
-                this.batchCompleted.get(batchId)?.add(frame.taskId);
-              }
+              if (frame.status === MigrationStatusEnum.Completed) migration.completed.add(frame.taskId);
               this.settled$.next(frame.taskId);
             }
           }
 
           if (event.summary) {
             const summary = event.summary;
-            this.summaries.update(current => new Map(current).set(batchId, summary));
-            if (summary.active === 0) this.settleBatch(batchId);
+            this.summaries.update(current => new Map(current).set(migrationId, summary));
+            migration.ended = summary.active === 0;
           }
         },
-        error: release,
-        complete: release,
+        error: stop,
+        complete: stop,
       });
-    if (!subscription.closed) {
-      this.batchSubscriptions.set(batchId, subscription);
-    }
   }
 
   /**
-   * Watch the running tasks whose source or target file sits directly in
-   * `directoryPath` (DB-format, '/'-joined — the same shape the file browser holds).
+   * Follow the migrations of the running tasks whose source or target file sits directly
+   * in `directoryPath` (DB-format, '/'-joined — the same shape the file browser holds).
    *
    * Callers gate this on having actually seen a locked entry, so the task list
    * query only runs when something on screen is mid-migration.
@@ -135,25 +140,31 @@ export class MigrationTrackerService {
   }
 
   /**
-   * Retry a failed task and watch the run it starts. Unlike track(), this is an
-   * action: the subscription is what tells the backend to re-queue the task.
+   * Put a failed task back in the queue, then follow its migration. A refused retry
+   * leaves the task failed; GqlService already shows the reason.
    */
   retry(task: MigrationTaskItem): void {
-    // Guards a double-click: the button stays enabled until the first frame lands,
-    // and a second retry subscription would re-queue a task already on its way.
-    if (this.watched.has(task.id)) return;
-    this.watch(task, this.gqlService.migrationRetrySubscription({ taskId: task.id }));
+    // A second click before the answer would be refused by the backend and shown as an error.
+    if (this.retrying.has(task.id)) return;
+    this.retrying.add(task.id);
+
+    this.gqlService.retryMigrationTaskMutation({ taskId: task.id }).subscribe({
+      next: (result) => {
+        this.retrying.delete(task.id);
+        const status = result.data?.task?.status;
+        if (result.data?.success && status) this.trackMigration(task.migrationId, [{ ...task, status }]);
+      },
+      error: () => this.retrying.delete(task.id),
+    });
   }
 
   /**
-   * Stop watching a task whose outcome is already known, e.g. one just cancelled from
-   * the UI. Its last live frame is dropped too: views prefer live frames over the task
-   * list, so a stale one would keep showing the task as queued.
+   * Drop the last live frame of a task whose outcome is already known, e.g. one just
+   * cancelled from the UI: views prefer live frames over the task list, so a stale one
+   * would keep showing the task as queued. The migration stays followed — the stream
+   * belongs to all its tasks.
    */
   forget(taskId: string): void {
-    this.subscriptions.get(taskId)?.unsubscribe();
-    this.subscriptions.delete(taskId);
-    this.watched.delete(taskId);
     this.progress.update(current => {
       if (!current.has(taskId)) return current;
       const next = new Map(current);
@@ -162,50 +173,15 @@ export class MigrationTrackerService {
     });
   }
 
-  private watch(task: MigrationTaskItem, frames: Observable<ResultState<MigrationProgressDetail | null>>): void {
-    this.watched.set(task.id, task);
-    // GqlService turns a failed subscription into a result without data, so an error
-    // reaches here as a completion; either way the task must be trackable again.
-    const release = () => {
-      this.watched.delete(task.id);
-      this.subscriptions.delete(task.id);
-    };
-
-    const subscription = frames
-      .pipe(takeWhile(result => {
-        const status = result.data?.status;
-        return status !== undefined && !isMigrationTerminal(status);
-      }, true))
-      .subscribe({
-        next: (result) => {
-          const frame = result.data;
-          if (!frame) return;
-
-          this.progress.update(current => new Map(current).set(task.id, frame));
-          if (isMigrationTerminal(frame.status)) {
-            this.settle(task, frame.status);
-          }
-        },
-        error: release,
-        complete: release,
-      });
-    if (!subscription.closed) {
-      this.subscriptions.set(task.id, subscription);
-    }
-  }
-
   /*
-    The backend refreshes a batch's directory metadata once, after its last child, so
-    views are refreshed then too, once per directory pair instead of once per file.
+    The backend refreshes a migration's directory metadata once, after its last task,
+    and only then ends the stream; refreshing views at that point reads fresh sizes.
+    Once per directory pair, not once per file.
   */
-  private settleBatch(batchId: string): void {
-    const known = this.batchTasks.get(batchId);
-    const completed = this.batchCompleted.get(batchId);
-    if (!known || !completed?.size) return;
-
+  private refreshDirectories(migration: FollowedMigration): void {
     const pairs = new Map<string, [string, string]>();
-    for (const taskId of completed) {
-      const task = known.get(taskId);
+    for (const taskId of migration.completed) {
+      const task = migration.tasks.get(taskId);
       if (!task) continue;
       const pair: [string, string] = [parentDirectoryOf(task.sourcePath), parentDirectoryOf(task.targetPath)];
       pairs.set(pair.join('\n'), pair);
@@ -213,19 +189,5 @@ export class MigrationTrackerService {
     for (const [sourceDir, targetDir] of pairs.values()) {
       this.videoUpdateEventService.emitMigrated(sourceDir, targetDir);
     }
-  }
-
-  private settle(task: MigrationTaskItem, status: MigrationStatusEnum): void {
-    this.watched.delete(task.id);
-    this.subscriptions.delete(task.id);
-    this.settled$.next(task.id);
-
-    // Cancelled and Failed leave the file where it was; only a completed run moved it.
-    if (status !== MigrationStatusEnum.Completed) return;
-
-    this.videoUpdateEventService.emitMigrated(
-      parentDirectoryOf(task.sourcePath),
-      parentDirectoryOf(task.targetPath),
-    );
   }
 }

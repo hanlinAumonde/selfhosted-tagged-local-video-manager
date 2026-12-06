@@ -13,7 +13,7 @@ test('a video migrated to another mount leaves the listing on its own and arrive
     And Local-resource/Resource-2/migration holds "resident.mp4"
     When the user opens Local-resource / Resource-1 / migration in the file browser
     And migrates "traveller" to Local-resource / Resource-2 / migration
-    Then the preflight check says all checks passed
+    Then the preflight check says the one file is ready to migrate
     When the user starts the migration
     Then the migration's completion reaches the page over the WebSocket
     And "traveller" leaves the listing without the page being reloaded
@@ -35,7 +35,7 @@ test('a video migrated to another mount leaves the listing on its own and arrive
   }
   await panel.getByRole('button', { name: 'Select this directory' }).click();
   await panel.getByRole('button', { name: 'Preflight Check' }).click();
-  await expect(panel.getByText('All checks passed. Ready to migrate.')).toBeVisible();
+  await expect(panel.getByText('1 file(s) ready to migrate')).toBeVisible();
 
   // Nothing the user sees depends on the WebSocket alone: a file this small is copied
   // before the dialog closes, and closing it lists the directory afresh anyway. So the

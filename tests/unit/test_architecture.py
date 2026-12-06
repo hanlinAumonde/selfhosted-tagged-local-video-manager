@@ -303,3 +303,31 @@ def _modules_importing(package: str, allowed_under: Path) -> list[str]:
             for name in _imported_modules(path)
         )
     )
+
+
+#: Resolver modules shared by every feature's resolvers rather than belonging to one.
+SHARED_RESOLVER_MODULES = {"__init__", "utils"}
+
+
+class TestResolversAreSplitByFeature:
+    """A resolver module per feature, not per GraphQL operation type. Split by operation
+    type, one file gathers queries from catalog, library and browsing alike, and the code
+    for one capability is scattered over three files."""
+
+    # Scenario: every resolver module is named after a feature
+    #   Given the modules under src/resolvers/, minus the shared ones
+    #   When their names are compared with the packages under src/features/
+    #   Then each is called "<feature>_resolver.py" for a feature that exists
+    def test_every_resolver_module_is_named_after_a_feature(self):
+        features = {
+            p.name for p in (SRC / "features").iterdir()
+            if p.is_dir() and p.name != "__pycache__"
+        }
+        offenders = sorted(
+            _relative(path)
+            for path in (SRC / "resolvers").glob("*.py")
+            if path.stem not in SHARED_RESOLVER_MODULES
+            and not (path.stem.endswith("_resolver") and path.stem.removesuffix("_resolver") in features)
+        )
+
+        assert offenders == [], f"resolver modules not named after a feature: {offenders}"

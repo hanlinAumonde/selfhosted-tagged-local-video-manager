@@ -79,6 +79,16 @@ class VideoSearchPage:
     page_number: int
 
 
+@dataclass(slots=True)
+class RandomPicks:
+    """
+    One random batch for the homepage. Like ``VideoSearchPage``, ``locked_paths`` covers
+    the whole batch in one query.
+    """
+    videos: list[VideoModel]
+    locked_paths: set[str]
+
+
 class CatalogService:
     """
     Everything that reads or writes the video catalogue.
@@ -171,6 +181,71 @@ class CatalogService:
             total_count=total_count,
             page_size=criteria.page_size,
             page_number=criteria.page_number,
+        )
+
+    async def random_videos(self, tags: list[str], size: int) -> RandomPicks:
+        """
+        Draw a random batch from the candidate pool, backfilling any missing duration.
+
+        Without tags the pool is every video in a valid category. With tags it is every
+        such video carrying any of them, ranked by how many of the tags it carries, so
+        full matches come first and fewer shared tags fill later slots; each group is in
+        random order.
+
+        :param tags: The pick tags. Empty means the whole catalogue.
+        :type tags: list[str]
+        :param size: The most videos to return.
+        :type size: int
+        :return: The batch, with the locked paths of every video it contains.
+        :rtype: RandomPicks
+        :raises DatabaseOperationError: If the aggregation fails.
+        """
+        valid_categories = self.settings.get_valid_categories()
+        if not valid_categories:
+            return RandomPicks(videos=[], locked_paths=set())
+
+        match: dict = {"category": {"$in": valid_categories}}
+        if not tags:
+            pipeline = [{"$match": match}, {"$sample": {"size": size}}]
+        else:
+            match["tags"] = {"$in": tags}
+            # A $sort followed directly by $limit keeps only the top `size` in memory,
+            # whatever the size of the pool.
+            pipeline = [
+                {"$match": match},
+                {"$addFields": {
+                    "_matchCount": {"$size": {
+                        "$setIntersection": [tags, {"$ifNull": ["$tags", []]}],
+                    }},
+                    "_randomKey": {"$rand": {}},
+                }},
+                {"$sort": {"_matchCount": -1, "_randomKey": 1}},
+                {"$limit": size},
+                {"$project": {"_matchCount": 0, "_randomKey": 0}},
+            ]
+
+        try:
+            rows = await VideoModel.aggregate(pipeline, projection_model=VideoModel).to_list()
+        except Exception as e:
+            logger.exception(f"Database operation error during random picks: {e}")
+            raise DatabaseOperationError(
+                operation="random picks", details=f"Tags-{tags}, Size-{size}",
+            )
+
+        # $sample after $match does not repeat documents; this only guards that assumption.
+        seen: set = set()
+        videos = []
+        for video in rows:
+            if video.id not in seen:
+                seen.add(video.id)
+                videos.append(video)
+
+        for video in videos:
+            await self._ensure_duration(video)
+
+        return RandomPicks(
+            videos=videos,
+            locked_paths=await self.pathLocks.locked_paths(v.path for v in videos),
         )
 
     async def suggest(self, field_name: str, keyword: str) -> list[str]:

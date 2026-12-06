@@ -3,18 +3,16 @@ from typing import Optional
 
 import strawberry
 
+from src.features.migration import migration_task_service
 from src.features.migration import migration_service
-from src.features.migration.migration_batch import BatchSummary
 from src.features.migration.migration_task_model import MigrationTaskModel
 from src.platform.jobs.progress import ProgressFrame
 from src.schema.types.fileBrowse_type import RelativePathInput
 from src.schema.types.scalars import BigInt
 from src.schema.types.pydantic_types.migration_type import (
-    CreateMigrationBatchInputModel,
-    MigrationBatchActionInputModel,
-    MigrationBatchPreflightInputModel,
+    CreateMigrationInputModel,
+    MigrationActionInputModel,
     MigrationPreflightInputModel,
-    CreateMigrationTaskInputModel,
     MigrationTaskActionInputModel,
     MigrationTaskQueryInputModel,
 )
@@ -24,9 +22,7 @@ from src.schema.types.pydantic_types.migration_type import (
 class MigrationStatusEnum(Enum):
     PENDING = "PENDING"
     PROCESSING = "PROCESSING"
-    PROCESS_DONE = "PROCESS_DONE"
     COMMITTING = "COMMITTING"
-    COMMITTED = "COMMITTED"
     CLEANING_UP = "CLEANING_UP"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
@@ -34,7 +30,9 @@ class MigrationStatusEnum(Enum):
 
 
 @strawberry.type
-class MigrationPreflightResult:
+class MigrationFilePreflight:
+    """One file's findings in a migration preflight."""
+
     valid: bool
     source_file_size: BigInt
     conflict_exists: bool
@@ -46,14 +44,14 @@ class MigrationPreflightResult:
 
     @classmethod
     def from_service(
-        cls, result: migration_service.MigrationPreflightResult
-    ) -> "MigrationPreflightResult":
+        cls, result: migration_task_service.MigrationPreflightResult
+    ) -> "MigrationFilePreflight":
         """
-        Publish a single-file preflight result.
+        Publish one file's preflight findings.
 
-        :param result: The service's preflight result.
-        :type result: migration_service.MigrationPreflightResult
-        :rtype: MigrationPreflightResult
+        :param result: The task service's preflight result for the file.
+        :type result: migration_task_service.MigrationPreflightResult
+        :rtype: MigrationFilePreflight
         """
         return cls(
             valid=result.valid,
@@ -85,7 +83,7 @@ class MigrationTask:
     created_at: float
     updated_at: float
     completed_at: float | None
-    batch_id: strawberry.ID | None
+    migration_id: strawberry.ID
 
     @classmethod
     def from_model(cls, model: MigrationTaskModel) -> "MigrationTask":
@@ -113,7 +111,7 @@ class MigrationTask:
             created_at=model.created_at,
             updated_at=model.updated_at,
             completed_at=model.completed_at,
-            batch_id=strawberry.ID(str(model.batch_id)) if model.batch_id else None,
+            migration_id=strawberry.ID(str(model.migration_id)),
         )
 
 
@@ -168,18 +166,18 @@ class MigrationTaskMutationResult:
 
 
 @strawberry.type
-class MigrationBatchPreflightItem:
+class MigrationPreflightItem:
     source_video_id: strawberry.ID
-    result: MigrationPreflightResult
+    result: MigrationFilePreflight
 
 
 @strawberry.type
-class MigrationBatchPreflightResult:
+class MigrationPreflightResult:
     valid: bool
     total_size: BigInt
     space_available: BigInt | None
     space_sufficient: bool | None
-    items: list[MigrationBatchPreflightItem]
+    items: list[MigrationPreflightItem]
 
 
 @strawberry.type
@@ -189,15 +187,15 @@ class SkippedMigrationSource:
 
 
 @strawberry.type
-class CreateMigrationBatchResult:
-    batch_id: strawberry.ID | None
+class CreateMigrationResult:
+    migration_id: strawberry.ID | None
     tasks: list[MigrationTask]
     skipped: list[SkippedMigrationSource]
 
 
 @strawberry.type
-class MigrationBatchSummary:
-    batch_id: strawberry.ID
+class MigrationSummary:
+    migration_id: strawberry.ID
     total: int
     active: int
     completed: int
@@ -205,16 +203,16 @@ class MigrationBatchSummary:
     cancelled: int
 
     @classmethod
-    def from_service(cls, summary: BatchSummary) -> "MigrationBatchSummary":
+    def from_service(cls, summary: migration_service.MigrationSummary) -> "MigrationSummary":
         """
-        Publish a batch summary.
+        Publish a migration's counts.
 
-        :param summary: The service's count of the batch's children by state.
-        :type summary: BatchSummary
-        :rtype: MigrationBatchSummary
+        :param summary: The service's count of the migration's tasks by state.
+        :type summary: migration_service.MigrationSummary
+        :rtype: MigrationSummary
         """
         return cls(
-            batch_id=strawberry.ID(summary.batch_id),
+            migration_id=strawberry.ID(summary.migration_id),
             total=summary.total,
             active=summary.active,
             completed=summary.completed,
@@ -224,10 +222,10 @@ class MigrationBatchSummary:
 
 
 @strawberry.type
-class MigrationBatchProgress:
-    """The batch's counts when they may have changed, and a child's frame when one came."""
+class MigrationProgress:
+    """The migration's counts when they may have changed, and a task's frame when one came."""
 
-    summary: MigrationBatchSummary | None = None
+    summary: MigrationSummary | None = None
     task: MigrationProgressStatus | None = None
 
 
@@ -235,15 +233,20 @@ class MigrationBatchProgress:
 
 @strawberry.experimental.pydantic.input(model=MigrationPreflightInputModel)
 class MigrationPreflightInput:
-    source_video_id: strawberry.auto
+    source_video_ids: strawberry.auto
     target_dir_relative_path: RelativePathInput
 
 
-@strawberry.experimental.pydantic.input(model=CreateMigrationTaskInputModel)
-class CreateMigrationTaskInput:
-    source_video_id: strawberry.auto
+@strawberry.experimental.pydantic.input(model=CreateMigrationInputModel)
+class CreateMigrationInput:
+    source_video_ids: strawberry.auto
     target_dir_relative_path: RelativePathInput
     conflict_strategy: strawberry.auto
+
+
+@strawberry.experimental.pydantic.input(model=MigrationActionInputModel)
+class MigrationActionInput:
+    migration_id: strawberry.auto
 
 
 @strawberry.experimental.pydantic.input(model=MigrationTaskActionInputModel)
@@ -256,22 +259,4 @@ class MigrationTaskQueryInput:
     status_filter: strawberry.auto
     page: strawberry.auto
     page_size: strawberry.auto
-    batch_id: strawberry.auto
-
-
-@strawberry.experimental.pydantic.input(model=MigrationBatchPreflightInputModel)
-class MigrationBatchPreflightInput:
-    source_video_ids: strawberry.auto
-    target_dir_relative_path: RelativePathInput
-
-
-@strawberry.experimental.pydantic.input(model=CreateMigrationBatchInputModel)
-class CreateMigrationBatchInput:
-    source_video_ids: strawberry.auto
-    target_dir_relative_path: RelativePathInput
-    conflict_strategy: strawberry.auto
-
-
-@strawberry.experimental.pydantic.input(model=MigrationBatchActionInputModel)
-class MigrationBatchActionInput:
-    batch_id: strawberry.auto
+    migration_id: strawberry.auto
