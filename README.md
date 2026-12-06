@@ -21,19 +21,6 @@ Video App is a full-stack application for managing, browsing and playing your ow
 
 Storage sits behind a strategy interface, so a local disk and an S3-compatible bucket (MinIO, RustFS, …) are browsed, played and migrated the same way. Long-running work such as file migration runs in a separate worker process, fed through a Redis Stream queue and fully decoupled from client connections: closing the tab or restarting the web backend never interrupts a task, and a task left unfinished by a worker restart resumes from the phase it stopped at.
 
-## Architecture
-
-The backend is organised by business capability, not by technical layer, with a strictly one-way dependency chain:
-
-```
-resolvers/ + schema/   GraphQL delivery — validate, delegate, map
-        ↓
-features/              catalog · browsing · playback · migration
-        ↓
-platform/              storage · media · redis · jobs (reusable, knows no feature)
-```
-
-<!-- TODO: architecture diagram -->
 
 ## Tech Stack
 
@@ -320,9 +307,19 @@ docker-compose exec backend python -m src.scripts.accounts create-user --usernam
 docker image prune -f
 ```
 
-## Screenshots
+## Architecture
 
-<!-- TODO: screenshots -->
+The backend is organised by business capability, not by technical layer, with a strictly one-way dependency chain:
+
+```
+resolvers/ + schema/   GraphQL delivery — validate, delegate, map
+        ↓
+features/              catalog · browsing · playback · migration
+        ↓
+platform/              storage · media · redis · jobs (reusable, knows no feature)
+```
+
+<!-- TODO: architecture diagram -->
 
 ## Project Structure
 
@@ -383,13 +380,15 @@ video-app/
 │   │   │   └── video_stream_service.py · thumbnail_service.py · video_router.py
 │   │   └── migration/               # File migration
 │   │       ├── migration_task_model.py    # Extends BaseTaskModel
-│   │       ├── migration_batch_model.py · migration_batch.py  # Batches: preflight, window, summary
+│   │       ├── migration_service.py       # Migrations (1..N files): preflight, window, summary, settle
 │   │       ├── device_slots.py            # Copy slots per device
-│   │       └── migration_service.py       # TaskStateMachine subclass
+│   │       ├── migration_task_service.py  # One file: preflight, create, cancel, locks; delegates execution
+│   │       └── migration_state_machine.py # One file's execution: TaskStateMachine subclass
 │   │
 │   ├── resolvers/                   # ── GraphQL delivery: validate → delegate → map ──
-│   │   ├── query_resolver.py · mutation_resolver.py
-│   │   └── subscription_resolver.py · migration_resolver.py
+│   │   ├── catalog_resolver.py · library_resolver.py · browsing_resolver.py   # One module per feature
+│   │   ├── migration_resolver.py · accounts_resolver.py
+│   │   └── utils.py                 # Shared: input validation, video mapping
 │   │
 │   └── schema/                      # ── GraphQL types and schema assembly ──
 │       ├── strawberry_schema.py     # Schema + BigInt scalar + error logging
@@ -399,10 +398,10 @@ video-app/
 │           ├── migration_type.py · scalars.py
 │           └── pydantic_types/      # GraphQL input contracts
 │
-├── tests/                           # 920 cases (pytest --strict-markers), 94% coverage
+├── tests/                           # 1113 cases (pytest --strict-markers), 95% coverage
 │   ├── conftest.py                  # test_settings, MongoDB / Redis containers, document factories
 │   ├── unit/                        # Mirrors src/
-│   │   ├── test_architecture.py     # Dependency-direction guards (AST scan)
+│   │   ├── test_architecture.py     # Dependency-direction and module-layout guards (AST scan)
 │   │   ├── test_context_wiring.py · test_worker.py
 │   │   ├── platform/                # redis · jobs · media · storage
 │   │   ├── features/                # catalog · browsing · playback · migration
@@ -453,10 +452,6 @@ video-app/
             └── environments/
 ```
 
-> **Adding a background task type**: subclass `BaseTaskModel` (declaring its own `Settings.name`) and `TaskStateMachine[YourModel]`, implement the three phases, then give it a queue in `dispatch.Queue` and a worker assembly root like `src/workers/worker_migration.py`. The template and the dispatcher need no changes — tests drive a non-migration task type through both to prove it.
-
-> **Adding a storage backend**: declare `storage_type` on the handler, implement `from_config(spec)`, add it to `_HANDLER_TYPES`, and add a category config model to the `HandlerConfig` union. `_create_handler` does not change, and two guard tests pin the two registrations to each other.
-
 ## Configuration Reference
 
 `config.yaml` uses [envyaml](https://github.com/thesimj/envyaml) syntax: `$VAR|default` falls back to the default, a bare `$VAR` is required. Values come from the environment or `.env` (environment wins); see `.env.example` for the full list.
@@ -485,6 +480,9 @@ resource_paths:
 #         secret_key: $S3_RESOURCE_1_SECRET_KEY
 #         bucket: $S3_RESOURCE_1_BUCKET|video-app
 #         region: $S3_RESOURCE_1_REGION|us-east-1
+# Give each bucket a lifecycle rule that expires incomplete multipart uploads
+# (e.g. after 7 days): a worker killed outright (SIGKILL, power loss) cannot abort
+# the upload it was streaming, and the parts it left are invisible but still stored.
 
 # Thumbnail persistence (optional, needs S3-compatible storage).
 # Without it, thumbnails are generated on the fly and not persisted.
@@ -534,7 +532,7 @@ validation:
   page_number_min: 1
   page_number_max: 10000
   series_name_max_length: 100
-  migration_batch_max_size: 500
+  migration_max_files: 500
   migration_page_size_max: 100
 
 tasks:
@@ -553,9 +551,8 @@ tasks:
                                  # DB (a crashed worker sends no final frame).
   reconcile_interval: 300.0      # Seconds between re-sends of PENDING tasks whose message may
                                  # have been lost with Redis.
-  batch_window: 2                # Children of one batch running at once, so one batch cannot
-                                 # take every slot.
-  latest_frame_ttl: 60           # Seconds a task's latest progress frame is kept for late observers.
+  migration_window: 2            # Tasks of one migration running at once, so one migration
+                                 # cannot take every slot.
 
 logging:
   log_dir: logs
@@ -569,10 +566,3 @@ mongo:
   username: $MONGO_USERNAME      # required, from .env
   password: $MONGO_PASSWORD
 ```
-
-### Frontend environment
-
-| File | `backend_api` | Meaning |
-| ---- | ------------- | ------- |
-| `environment.development.ts` | `"http://localhost:12000"` | Points at the local backend |
-| `environment.ts` | `""` | Relative paths, proxied by Nginx |
