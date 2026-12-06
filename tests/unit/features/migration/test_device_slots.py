@@ -194,7 +194,7 @@ class TestSlots:
 
 
 # -----------------------------------------------------------------------
-# The migration service holds its devices' slots for the copy phase
+# The migration state machine holds its devices' slots for the copy phase
 # -----------------------------------------------------------------------
 
 async def _drain(gen) -> None:
@@ -204,11 +204,11 @@ async def _drain(gen) -> None:
 
 class TestMigrationUsesSlots:
     async def test_migration_waits_as_pending_while_its_target_device_is_busy(
-        self, slotted_task_svc, two_category_settings, init_db,
+        self, slotted_machine, two_category_settings, init_db,
         video_factory, task_factory,
     ):
-        # Given a migration service whose slots allow 1 copy per local device
-        svc = slotted_task_svc
+        # Given a migration state machine whose slots allow 1 copy per local device
+        machine = slotted_machine
         # And a PENDING migration task from mount A to mount B
         source_db = "Test-category/Test-resource/movie_a.mp4"
         target_db = "Target-category/Target-resource/movie_a.mp4"
@@ -217,9 +217,9 @@ class TestMigrationUsesSlots:
 
         # And mount B's device slot already held by someone else
         target_device = device_of(two_category_settings, "Target-category", "Target-resource")
-        async with svc.copy_slots.hold([target_device]):
+        async with machine.copy_slots.hold([target_device]):
             # When the task is run
-            run = asyncio.create_task(_drain(svc.run_task(str(task.id))))
+            run = asyncio.create_task(_drain(machine.run_task(str(task.id))))
             await asyncio.sleep(0.1)
 
             # Then the stored status stays PENDING while the slot is held
@@ -230,11 +230,11 @@ class TestMigrationUsesSlots:
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
 
     async def test_migration_resuming_at_commit_does_not_wait_for_a_slot(
-        self, slotted_task_svc, two_category_settings, init_db,
+        self, slotted_machine, two_category_settings, init_db,
         video_factory, task_factory, target_dir,
     ):
-        # Given a migration service whose slots allow 1 copy per local device
-        svc = slotted_task_svc
+        # Given a migration state machine whose slots allow 1 copy per local device
+        machine = slotted_machine
         # And a PENDING migration task with resume_from COMMITTING and its target file already copied
         source_db = "Test-category/Test-resource/movie_a.mp4"
         target_db = "Target-category/Target-resource/movie_a.mp4"
@@ -250,10 +250,10 @@ class TestMigrationUsesSlots:
             device_of(two_category_settings, "Test-category", "Test-resource"),
             device_of(two_category_settings, "Target-category", "Target-resource"),
         ]
-        async with svc.copy_slots.hold(devices):
+        async with machine.copy_slots.hold(devices):
             # When the task is run
             # Then it completes without waiting
-            await asyncio.wait_for(_drain(svc.run_task(str(task.id))), timeout=5)
+            await asyncio.wait_for(_drain(machine.run_task(str(task.id))), timeout=5)
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.COMPLETED
 

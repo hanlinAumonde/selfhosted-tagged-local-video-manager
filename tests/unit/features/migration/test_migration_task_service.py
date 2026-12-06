@@ -285,9 +285,9 @@ class TestRunTask:
     #   And the cleanup stage starts on a task stored as CLEANING_UP
     #   And the stored status ends COMPLETED
     async def test_each_stage_hands_the_task_straight_to_the_next(
-        self, two_cat_task_svc, init_db, video_factory, task_factory, monkeypatch,
+        self, two_cat_machine, init_db, video_factory, task_factory, monkeypatch,
     ):
-        svc = two_cat_task_svc
+        machine = two_cat_machine
         await video_factory(name="movie_a", path="Test-category/Test-resource/movie_a.mp4")
         task = await task_factory(
             source_path="Test-category/Test-resource/movie_a.mp4",
@@ -301,10 +301,10 @@ class TestRunTask:
                 return await run(running)
             return wrapped
 
-        monkeypatch.setattr(svc, "_execute_commit", record_entry("commit", svc._execute_commit))
-        monkeypatch.setattr(svc, "_execute_cleanup", record_entry("cleanup", svc._execute_cleanup))
+        monkeypatch.setattr(machine, "_execute_commit", record_entry("commit", machine._execute_commit))
+        monkeypatch.setattr(machine, "_execute_cleanup", record_entry("cleanup", machine._execute_cleanup))
 
-        await _collect(svc.run_task(str(task.id)))
+        await _collect(machine.run_task(str(task.id)))
 
         assert stored_on_entry == {
             "commit": TaskStatus.COMMITTING, "cleanup": TaskStatus.CLEANING_UP,

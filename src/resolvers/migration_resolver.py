@@ -3,8 +3,10 @@ from typing import AsyncGenerator
 import strawberry
 
 from src.context import ContextEnum, get_context_value
+from src.errors import InputValidationError
+from src.features.catalog.catalog_service import CatalogService
 from src.logger import get_logger
-from src.resolvers.utils import resolve_source_path, summary_of, target_dir_of, validate_input
+from src.resolvers.utils import validate_input
 from src.schema.types.migration_type import (
     CreateMigrationInput,
     CreateMigrationResult,
@@ -28,6 +30,8 @@ from src.features.migration.migration_service import MigrationService
 from src.features.migration.migration_task_service import MigrationTaskService
 from src.workers.dispatch import TaskDispatcher
 from src.platform.jobs.progress_bus import ProgressBus
+from src.platform.storage.absolute_path import AbsolutePath
+from src.platform.storage.resource_handler_service import ResourceHandlerService
 
 logger = get_logger("migration_resolver")
 
@@ -278,3 +282,59 @@ async def resolve_migration_progress(
             summary=MigrationSummary.from_service(event.summary) if event.summary else None,
             task=MigrationProgressStatus.from_service(event.frame) if event.frame else None,
         )
+
+
+async def resolve_source_path(video_id: str, info: strawberry.Info) -> AbsolutePath:
+    """
+    Look up a video by ID and wrap its stored path as an AbsolutePath.
+
+    The migration API takes a video ID rather than a path, so the caller cannot point a
+    migration at an arbitrary location — the source always comes from an existing record.
+
+    :param video_id: The video's ObjectId, as a string.
+    :type video_id: str
+    :param info: Strawberry GraphQL info object, used to reach the resource handler service.
+    :type info: strawberry.Info
+    :return: The video's path, bound to the handler for its category.
+    :rtype: AbsolutePath
+    :raises InputValidationError: If the ID is malformed or matches no video.
+    """
+    catalog_service: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+    video = await catalog_service.get_video(video_id)
+    
+    handler_service: ResourceHandlerService = get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE)
+    handler = handler_service.get_handler(video.category)
+    return AbsolutePath.from_existing_path(video.path, category=video.category, handler=handler)
+
+
+def target_dir_of(validated, info: strawberry.Info) -> AbsolutePath:
+    """
+    Resolve the target directory a validated migration input names.
+
+    :param validated: Any validated migration input with a ``target_dir_relative_path``.
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :rtype: AbsolutePath
+    """
+    return AbsolutePath.from_relative_path(
+        parsedPath=validated.target_dir_relative_path.parsedPath,
+        handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
+        settings=get_context_value(info, ContextEnum.SETTINGS),
+    )
+
+
+async def summary_of(migrations: MigrationService, migration_id: str) -> MigrationSummary:
+    """
+    The published summary of a migration.
+
+    :param migrations: The migration service to summarise with.
+    :type migrations: MigrationService
+    :param migration_id: The migration to summarise.
+    :type migration_id: str
+    :raises InputValidationError: If no such migration exists.
+    :rtype: MigrationSummary
+    """
+    summary = await migrations.summarize(migration_id)
+    if summary is None:
+        raise InputValidationError(field="migration_id", issue="migration does not exist")
+    return MigrationSummary.from_service(summary)

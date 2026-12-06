@@ -42,6 +42,7 @@ class MigrationWorker:
         :type redis: RedisService
         """
         handler_service = ResourceHandlerService(settings=settings)
+        self.copy_slots = DeviceSlots.from_settings(settings)
         self.service = MigrationTaskService(
             resource_handler_service=handler_service,
             dir_metadata_service=DirMetadataService(
@@ -52,7 +53,7 @@ class MigrationWorker:
             series_service=SeriesService(),
             library_service=LibraryService(view_history_limit=settings.library.view_history_limit),
             progress_flush_interval=settings.tasks.progress_flush_interval,
-            copy_slots=DeviceSlots.from_settings(settings),
+            copy_slots=self.copy_slots,
         )
         self.dispatcher = TaskDispatcher(broker, MigrationTaskModel)
         self.publisher = ProgressPublisher(redis)
@@ -106,8 +107,12 @@ class MigrationWorker:
 
         :rtype: None
         """
-        await self.dispatcher.recover(self.service)
-        self._reconciler = asyncio.create_task(self._reconcile_forever(), name="reconcile")
+        await self.dispatcher.recover(
+            await self.service.plan_recovery()
+        )
+        self._reconciler = asyncio.create_task(
+            self._reconcile_forever(), name="reconcile"
+        )
 
     async def stop(self) -> None:
         """Stop the reconcile loop."""

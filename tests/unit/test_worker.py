@@ -120,7 +120,7 @@ class TestWorkerStartup:
         settings = Settings.model_validate(payload)
 
         # When the worker is built
-        slots = worker_factory(settings=settings).service.copy_slots
+        slots = worker_factory(settings=settings).copy_slots
 
         # Then its migration service limits copies to 3 in total and 1 per local device
         source = slots.devices_of(SOURCE_DB)[0]

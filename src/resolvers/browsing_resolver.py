@@ -1,21 +1,161 @@
 from typing import AsyncGenerator
+
+from bson import ObjectId
 import strawberry
+
 from src.context import ContextEnum, get_context_value
 from src.errors import InputValidationError
-from src.logger import get_logger
-from src.schema.types.fileBrowse_type import (
-    BatchOperationStatus,
-    VideosBatchOperationInput
-)
-from src.resolvers.utils import validate_input
 from src.features.browsing.batch_operation_service import BatchOperationService
+from src.features.browsing.browse_file_service import (
+    BrowseEntry,
+    BrowseFileService,
+    DirectoryEntry,
+    DirectorySearchCriteria,
+    VideoEntry,
+)
+from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.features.browsing.directory_deletion import DirectoryDeletionStrategy
 from src.features.catalog.catalog_service import CatalogService
-from src.features.browsing.browse_file_service import BrowseFileService
+from src.features.catalog.series_service import SeriesPlacement
+from src.logger import get_logger
 from src.platform.storage.absolute_path import AbsolutePath
 from src.platform.storage.resource_handler_service import ResourceHandlerService
+from src.resolvers.utils import series_positions, validate_input
+from src.schema.types.fileBrowse_type import (
+    BatchOperationStatus,
+    CreateDirectoryInput,
+    DirectoryMutationResult,
+    FileBrowseNode,
+    RelativePathInput,
+    SearchInDirectoryInput,
+    VideosBatchOperationInput,
+)
+from src.schema.types.search_type import DirectoryMetadataResult
+from src.schema.types.video_type import Video
 
-logger = get_logger("SubscriptionResolver")
+logger = get_logger("browsing_resolver")
+
+
+async def resolve_browse_directory(input: RelativePathInput, info: strawberry.Info) -> list[FileBrowseNode]:
+    """
+    Resolve function to browse videos in a directory specified by a relative path.
+
+    :param input: The relative path input to browse.
+    :type input: RelativePathInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: List of file browse nodes in the specified directory.
+    :rtype: list[FileBrowseNode]
+    """
+    validated_input = validate_input(input, logger, "RelativePathInput")
+
+    browseFileService: BrowseFileService = get_context_value(info, ContextEnum.BROWSE_FILE_SERVICE)
+    entries = await browseFileService.get_node_list_in_directory(
+        AbsolutePath.from_relative_path(
+            parsedPath=validated_input.parsedPath,
+            handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
+            settings=get_context_value(info, ContextEnum.SETTINGS)
+        ),
+        skipCache=validated_input.skipCache,
+        recursiveCalculation=validated_input.recursiveCalculation
+    )
+    return await to_browse_nodes(entries, info)
+
+
+async def resolve_search_in_directory(input: SearchInDirectoryInput, info: strawberry.Info) -> list[FileBrowseNode]:
+    """
+    Resolve function to search the catalogued videos under a directory and everything
+    below it, by name, author and tags.
+
+    Results are published as ``FileBrowseNode`` — the same shape ``browseDirectory``
+    returns — so the frontend renders them through the table it already has, with every
+    row action working as it does in an ordinary listing.
+
+    :param input: The directory to search and the fields to match.
+    :type input: SearchInDirectoryInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: List of file browse nodes matching the search.
+    :rtype: list[FileBrowseNode]
+    """
+    validated_input = validate_input(input, logger, "SearchInDirectoryInput")
+
+    browseFileService: BrowseFileService = get_context_value(info, ContextEnum.BROWSE_FILE_SERVICE)
+    entries = await browseFileService.search_videos_in_directory(
+        AbsolutePath.from_relative_path(
+            parsedPath=validated_input.path.parsedPath,
+            handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
+            settings=get_context_value(info, ContextEnum.SETTINGS)
+        ),
+        DirectorySearchCriteria(
+            name=validated_input.name.keyWord,
+            author=validated_input.author.keyWord,
+            tags=validated_input.tags,
+        )
+    )
+    return await to_browse_nodes(entries, info)
+
+
+async def resolve_directory_metadata(input: RelativePathInput, info: strawberry.Info) -> DirectoryMetadataResult:
+    """
+    Resolve function to get metadata of a directory specified by a relative path.
+
+    :param input: The relative path input of the directory.
+    :type input: RelativePathInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: Directory metadata result containing total size and last modified time.
+    :rtype: DirectoryMetadataResult
+    """
+    validated_input = validate_input(input, logger, "RelativePathInput")
+    
+    abs_path = AbsolutePath.from_relative_path(
+        parsedPath=validated_input.parsedPath,
+        handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
+        settings=get_context_value(info, ContextEnum.SETTINGS)
+    )
+    if abs_path.is_root_level() or abs_path.is_category_level():
+        return DirectoryMetadataResult(
+            totalSize=0.0,
+            lastModifiedTime=0.0
+        )
+    dirMetadataService: DirMetadataService = get_context_value(info, ContextEnum.DIR_METADATA_SERVICE)
+    size, last_update_time = await dirMetadataService.calculate_directory_metadata(
+        abs_path,
+        skipCache=True,
+        recursiveCalculation=True
+    )
+
+    return DirectoryMetadataResult(
+        totalSize=size,
+        lastModifiedTime=last_update_time
+    )
+
+
+async def resolve_create_directory(input: CreateDirectoryInput, info: strawberry.Info) -> DirectoryMutationResult:
+    """
+    Resolve function to create a directory inside the directory being browsed.
+
+    :param input: Input containing the parent directory path and the new folder name.
+    :type input: CreateDirectoryInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: DirectoryMutationResult naming the directory that now exists.
+    :rtype: DirectoryMutationResult
+    """
+    validated_input = validate_input(input, logger, "CreateDirectoryInput")
+
+    browseFileService: BrowseFileService = get_context_value(info, ContextEnum.BROWSE_FILE_SERVICE)
+    db_path = await browseFileService.create_directory(
+        AbsolutePath.from_relative_path(
+            parsedPath=validated_input.parentPath.parsedPath,
+            handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
+            settings=get_context_value(info, ContextEnum.SETTINGS)
+        ),
+        validated_input.name
+    )
+    return DirectoryMutationResult(success=True, name=validated_input.name, path=db_path)
+
 
 async def resolve_batch_operations(input: VideosBatchOperationInput,
                                    update: bool,
@@ -199,3 +339,59 @@ def _expand_directory_path(dir_path: AbsolutePath, info: strawberry.Info) -> lis
         ]
     else:
         return [(dir_path.category, dir_path)]
+
+
+async def to_browse_nodes(entries: list[BrowseEntry], info: strawberry.Info) -> list[FileBrowseNode]:
+    """
+    Present a listing, resolving the series position of every video row in one lookup.
+
+    :param entries: The listing, in the order it is shown.
+    :type entries: list[BrowseEntry]
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :rtype: list[FileBrowseNode]
+    """
+    documents = [e.document for e in entries if isinstance(e, VideoEntry)]
+    positions = await series_positions(info, documents)
+    return [await to_browse_node(entry, positions) for entry in entries]
+
+
+async def to_browse_node(
+    entry: BrowseEntry, positions: dict[str, SeriesPlacement]
+) -> FileBrowseNode:
+    """
+    Present one directory-listing entry as the GraphQL node the frontend consumes.
+
+    The schema models both rows as a ``Video``, so a directory is given a throwaway
+    ObjectId to satisfy the non-null ``id`` field. That is a quirk of this transport and
+    stays here: the browse service deals in directories and documents, and has no reason
+    to mint identifiers for things that do not have one.
+
+    :param entry: A directory or video row produced by ``BrowseFileService``.
+    :type entry: BrowseEntry
+    :param positions: Series placements for the listing's videos, keyed by video id.
+    :type positions: dict[str, SeriesPlacement]
+    :return: The node in its published shape.
+    :rtype: FileBrowseNode
+    """
+    if isinstance(entry, DirectoryEntry):
+        return FileBrowseNode(
+            node=Video.create_new(
+                id=strawberry.ID(str(ObjectId())),
+                name=entry.name,
+                isDir=True,
+                lastModifyTime=entry.last_modify_time,
+                size=entry.size,
+            )
+        )
+    
+    return FileBrowseNode(
+        node=Video.from_mongoDB(
+            entry.document,
+            isLocked=entry.is_locked,
+            # Empty means "in the directory that was asked about", which is every row of
+            # an ordinary listing — published as null rather than as an empty string.
+            relativePath=entry.relative_dir or None,
+            series=positions.get(str(entry.document.id)),
+        )
+    )

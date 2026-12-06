@@ -3,35 +3,25 @@ import strawberry
 from src.config import Settings
 from src.context import ContextEnum, get_context_value
 from src.errors import DatabaseOperationError
+from src.features.catalog.catalog_service import CatalogService, VideoSearchCriteria
+from src.features.catalog.series_service import SeriesService
+from src.features.catalog.tag_operation_service import TagOperationService
 from src.logger import get_logger
-from src.resolvers.utils import series_positions, to_browse_nodes, validate_input
-from src.schema.types.fileBrowse_type import (
-    FileBrowseNode,
-    RelativePathInput,
-    SearchInDirectoryInput
-)
+from src.resolvers.utils import series_positions, to_video, validate_input
+from src.schema.types.fileBrowse_type import VideoMutationResult
 from src.schema.types.search_type import (
-    DirectoryMetadataResult,
-    LibraryPageInput,
+    Pagination,
     RandomVideosInput,
     SearchFrom,
     SuggestionInput,
     VideoSearchInput,
     VideoSearchResult,
-    Pagination
 )
-from src.schema.types.video_type import Video, VideoTag
-from src.features.browsing.browse_file_service import BrowseFileService, DirectorySearchCriteria
-from src.features.catalog.catalog_service import CatalogService, VideoSearchCriteria
-from src.features.browsing.dir_metadata_service import DirMetadataService
-from src.platform.storage.absolute_path import AbsolutePath
-from src.features.catalog.series_service import SeriesService
-from src.features.catalog.tag_operation_service import TagOperationService
-from src.features.library.library_service import LibraryPage, LibraryService
-from src.schema.permissions import require_user
+from src.schema.types.video_type import UpdateVideoMetadataInput, Video, VideoTag
 
-logger = get_logger("query_resolver")
-    
+logger = get_logger("catalog_resolver")
+
+
 async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) -> VideoSearchResult:
     """
     Resolve function to search for videos based on various criteria.
@@ -81,6 +71,7 @@ async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) 
         ],
     )
 
+
 async def resolve_random_videos(input: RandomVideosInput, info: strawberry.Info) -> list[Video]:
     """
     One random batch for the homepage's Random Picks rail. The batch size is the homepage
@@ -112,65 +103,6 @@ async def resolve_random_videos(input: RandomVideosInput, info: strawberry.Info)
         for video in picks.videos
     ]
 
-async def resolve_my_loved_videos(input: LibraryPageInput, info: strawberry.Info) -> VideoSearchResult:
-    """
-    One page of the videos the requesting user loved, the most recently loved first.
-
-    :param input: The page to read.
-    :type input: LibraryPageInput
-    :param info: Strawberry GraphQL info object.
-    :type info: strawberry.Info
-    :rtype: VideoSearchResult
-    """
-    validated = validate_input(input, logger, "LibraryPageInput")
-    library: LibraryService = get_context_value(info, ContextEnum.LIBRARY_SERVICE)
-    user = await require_user(info)
-    page = await library.loved_page(user.id, validated.page, _library_page_size(info))
-    return await _library_result(page, info)
-
-
-async def resolve_my_view_history(input: LibraryPageInput, info: strawberry.Info) -> VideoSearchResult:
-    """
-    One page of the videos the requesting user watched, the most recently watched first.
-
-    :param input: The page to read.
-    :type input: LibraryPageInput
-    :param info: Strawberry GraphQL info object.
-    :type info: strawberry.Info
-    :rtype: VideoSearchResult
-    """
-    validated = validate_input(input, logger, "LibraryPageInput")
-    library: LibraryService = get_context_value(info, ContextEnum.LIBRARY_SERVICE)
-    user = await require_user(info)
-    page = await library.history_page(user.id, validated.page, _library_page_size(info))
-    return await _library_result(page, info)
-
-
-def _library_page_size(info: strawberry.Info) -> int:
-    settings: Settings = get_context_value(info, ContextEnum.SETTINGS)
-    return settings.page_size_default.library
-
-
-async def _library_result(page: LibraryPage, info: strawberry.Info) -> VideoSearchResult:
-    catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
-    locked = await catalogService.locked_paths(v.path for v in page.videos)
-    positions = await series_positions(info, page.videos)
-    return VideoSearchResult(
-        pagination=Pagination(
-            size=page.page_size,
-            totalCount=page.total_count,
-            currentPageNumber=page.page_number,
-        ),
-        videos=[
-            Video.from_mongoDB(
-                video,
-                isLocked=video.path in locked,
-                series=positions.get(str(video.id)),
-            )
-            for video in page.videos
-        ],
-    )
-
 
 async def resolve_get_top_tags(info: strawberry.Info) -> list[VideoTag]:
     """
@@ -191,6 +123,7 @@ async def resolve_get_top_tags(info: strawberry.Info) -> list[VideoTag]:
         logger.exception(f"Database operation error during get top tags: {e}")
         raise DatabaseOperationError(operation="get top tags",
                                         details=f"Limit-{limit}")
+
 
 async def resolve_get_suggestions(input: SuggestionInput, info: strawberry.Info) -> list[str]:
     """
@@ -214,6 +147,7 @@ async def resolve_get_suggestions(input: SuggestionInput, info: strawberry.Info)
         keyword=validated_input.keyword.keyWord,
     )
 
+
 async def resolve_get_video_by_id(videoId: strawberry.ID, info: strawberry.Info) -> Video:
     """
     Resolve function to retrieve a video by its ID.
@@ -236,67 +170,6 @@ async def resolve_get_video_by_id(videoId: strawberry.ID, info: strawberry.Info)
         isLocked=await catalogService.is_locked(video_model.path),
         series=positions.get(str(video_model.id)),
     )
-
-async def resolve_browse_directory(input: RelativePathInput, info: strawberry.Info) -> list[FileBrowseNode]:
-    """
-    Resolve function to browse videos in a directory specified by a relative path.
-
-    :param input: The relative path input to browse.
-    :type input: RelativePathInput
-    :param info: Strawberry GraphQL info object.
-    :type info: strawberry.Info
-    :return: List of file browse nodes in the specified directory.
-    :rtype: list[FileBrowseNode]
-    """
-    validated_input = validate_input(input, logger, "RelativePathInput")
-
-    browseFileService: BrowseFileService = get_context_value(info, ContextEnum.BROWSE_FILE_SERVICE)
-    entries = await browseFileService.get_node_list_in_directory(
-        AbsolutePath.from_relative_path(
-            parsedPath=validated_input.parsedPath,
-            handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
-            settings=get_context_value(info, ContextEnum.SETTINGS)
-        ),
-        skipCache=validated_input.skipCache,
-        recursiveCalculation=validated_input.recursiveCalculation
-    )
-    return await to_browse_nodes(entries, info)
-
-
-async def resolve_search_in_directory(input: SearchInDirectoryInput, info: strawberry.Info) -> list[FileBrowseNode]:
-    """
-    Resolve function to search the catalogued videos under a directory and everything
-    below it, by name, author and tags.
-
-    Results are published as ``FileBrowseNode`` — the same shape ``browseDirectory``
-    returns — so the frontend renders them through the table it already has, with every
-    row action working as it does in an ordinary listing.
-
-    :param input: The directory to search and the fields to match.
-    :type input: SearchInDirectoryInput
-    :param info: Strawberry GraphQL info object.
-    :type info: strawberry.Info
-    :return: List of file browse nodes matching the search.
-    :rtype: list[FileBrowseNode]
-    """
-    validated_input = validate_input(input, logger, "SearchInDirectoryInput")
-
-    browseFileService: BrowseFileService = get_context_value(info, ContextEnum.BROWSE_FILE_SERVICE)
-    entries = await browseFileService.search_videos_in_directory(
-        AbsolutePath.from_relative_path(
-            parsedPath=validated_input.path.parsedPath,
-            handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
-            settings=get_context_value(info, ContextEnum.SETTINGS)
-        ),
-        DirectorySearchCriteria(
-            name=validated_input.name.keyWord,
-            author=validated_input.author.keyWord,
-            tags=validated_input.tags,
-        )
-    )
-    return await to_browse_nodes(entries, info)
-
-
 
 
 async def resolve_search_series_by_prefix(prefix: str, limit: int, info: strawberry.Info) -> list[str]:
@@ -323,6 +196,7 @@ async def resolve_search_series_by_prefix(prefix: str, limit: int, info: strawbe
         logger.exception(f"Database operation error during search series by prefix: {e}")
         raise DatabaseOperationError(operation="search series by prefix",
                                         details=f"Prefix-{prefix}, Limit-{limit}")
+
 
 async def resolve_get_series_videos(name: str, info: strawberry.Info) -> list[Video]:
     """
@@ -358,37 +232,36 @@ async def resolve_get_series_videos(name: str, info: strawberry.Info) -> list[Vi
         logger.exception(f"Database operation error during get series videos: {e}")
         raise DatabaseOperationError(operation="get series videos", details=f"Name-{name}")
 
-async def resolve_directory_metadata(input: RelativePathInput, info: strawberry.Info) -> DirectoryMetadataResult:
-    """
-    Resolve function to get metadata of a directory specified by a relative path.
 
-    :param input: The relative path input of the directory.
-    :type input: RelativePathInput
+async def resolve_update_video_metadata(input: UpdateVideoMetadataInput, info: strawberry.Info) -> VideoMutationResult:
+    """
+    Resolve function to update the metadata of a video.
+
+    :param input: Input containing the video ID and new metadata.
+    :type input: UpdateVideoMetadataInput
     :param info: Strawberry GraphQL info object.
     :type info: strawberry.Info
-    :return: Directory metadata result containing total size and last modified time.
-    :rtype: DirectoryMetadataResult
+    :return: VideoMutationResult containing a success flag and the updated video.
+    :rtype: VideoMutationResult
     """
-    validated_input = validate_input(input, logger, "RelativePathInput")
-    
-    abs_path = AbsolutePath.from_relative_path(
-        parsedPath=validated_input.parsedPath,
-        handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
-        settings=get_context_value(info, ContextEnum.SETTINGS)
-    )
-    if abs_path.is_root_level() or abs_path.is_category_level():
-        return DirectoryMetadataResult(
-            totalSize=0.0,
-            lastModifiedTime=0.0
-        )
-    dirMetadataService: DirMetadataService = get_context_value(info, ContextEnum.DIR_METADATA_SERVICE)
-    size, last_update_time = await dirMetadataService.calculate_directory_metadata(
-        abs_path,
-        skipCache=True,
-        recursiveCalculation=True
-    )
+    validated_input = validate_input(input, logger, "UpdateVideoMetadataInput")
 
-    return DirectoryMetadataResult(
-        totalSize=size,
-        lastModifiedTime=last_update_time
-    )
+    catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+    video_model = await catalogService.update_metadata(validated_input)
+    return VideoMutationResult(success=True, video=await to_video(video_model, info))
+
+
+async def resolve_delete_video(videoId: strawberry.ID, info: strawberry.Info) -> VideoMutationResult:
+    """
+    Resolve function to delete a video by its ID.
+
+    :param videoId: The ID of the video to delete.
+    :type videoId: strawberry.ID
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: VideoMutationResult flagging success; no video is returned, it is gone.
+    :rtype: VideoMutationResult
+    """
+    catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+    await catalogService.delete_video(str(videoId))
+    return VideoMutationResult(success=True, video=None)

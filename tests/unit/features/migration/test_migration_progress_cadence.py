@@ -8,10 +8,9 @@ import asyncio
 
 import pytest
 
-from src.features.browsing.dir_metadata_service import DirMetadataService
 from src.features.catalog.series_service import SeriesService
 from src.features.library.library_service import LibraryService
-from src.features.migration.migration_task_service import MigrationTaskService
+from src.features.migration.migration_state_machine import MigrationStateMachine
 from src.platform.jobs.task_model import TaskStatus
 
 pytestmark = pytest.mark.unit
@@ -23,7 +22,7 @@ COPY_DURATION = 0.5
 
 
 # Scenario: a copy lasting several intervals reports a frame per interval
-#   Given a migration service whose progress_flush_interval is 0.05 seconds
+#   Given a migration state machine whose progress_flush_interval is 0.05 seconds
 #   And a PENDING migration of "movie_a.mp4" from Test-category to Target-category
 #   And a target storage whose streamed write takes 0.5 seconds
 #   When the worker runs the task to the end
@@ -31,16 +30,11 @@ COPY_DURATION = 0.5
 #       (a hard-coded one-second sample would report at most one)
 #   And the stored status is COMPLETED
 async def test_the_copy_loop_samples_at_the_flush_interval(
-    init_db, two_category_settings, two_cat_handler_service, redis_cache,
+    init_db, two_cat_handler_service,
     video_factory, task_factory, target_dir, monkeypatch,
 ):
-    svc = MigrationTaskService(
+    machine = MigrationStateMachine(
         resource_handler_service=two_cat_handler_service,
-        dir_metadata_service=DirMetadataService(
-            settings=two_category_settings,
-            resource_handler_service=two_cat_handler_service,
-            cache=redis_cache,
-        ),
         series_service=SeriesService(),
         library_service=LibraryService(view_history_limit=1000),
         progress_flush_interval=INTERVAL,
@@ -58,7 +52,7 @@ async def test_the_copy_loop_samples_at_the_flush_interval(
 
     monkeypatch.setattr(target_handler, "write_file_streaming", slow_write)
 
-    frames = [frame async for frame in svc.run_task(str(task.id))]
+    frames = [frame async for frame in machine.run_task(str(task.id))]
 
     sampled = [
         f for f in frames if f.status == TaskStatus.PROCESSING and f.message is None

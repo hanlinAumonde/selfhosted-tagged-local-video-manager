@@ -65,9 +65,9 @@ def _interrupt_reading_after_first_chunk(handler, monkeypatch, interrupt) -> Non
     monkeypatch.setattr(handler, "read_file_streaming", read_in_small_chunks)
 
 
-def _cancel_mid_copy(svc, handler, task, monkeypatch) -> None:
+def _cancel_mid_copy(machine, handler, task, monkeypatch) -> None:
     _interrupt_reading_after_first_chunk(
-        handler, monkeypatch, cancel_and_wait_for_the_worker_to_notice(svc, task, monkeypatch)
+        handler, monkeypatch, cancel_and_wait_for_the_worker_to_notice(machine, task, monkeypatch)
     )
 
 
@@ -82,13 +82,13 @@ class TestLocalStorageKeepsTheReplacedFile:
     #   And the source file still holds the content of "incoming"
     #   And the target directory holds no staging file
     async def test_a_cancel_during_the_copy_keeps_the_replaced_file(
-        self, two_cat_task_svc, two_cat_handler_service, overwrite_task,
+        self, two_cat_machine, two_cat_handler_service, overwrite_task,
         local_resource_dir, target_dir, monkeypatch,
     ):
         source_handler = two_cat_handler_service.get_handler("Test-category")
-        _cancel_mid_copy(two_cat_task_svc, source_handler, overwrite_task, monkeypatch)
+        _cancel_mid_copy(two_cat_machine, source_handler, overwrite_task, monkeypatch)
 
-        await _drain(two_cat_task_svc.run_task(str(overwrite_task.id)))
+        await _drain(two_cat_machine.run_task(str(overwrite_task.id)))
 
         assert (await MigrationTaskModel.get(overwrite_task.id)).status == TaskStatus.CANCELLED
         assert (target_dir / "movie_a.mp4").read_bytes() == EXISTING
@@ -104,7 +104,7 @@ class TestLocalStorageKeepsTheReplacedFile:
     #   And the target file still holds the content of "existing"
     #   And the target directory holds no staging file
     async def test_a_failed_copy_keeps_the_replaced_file(
-        self, two_cat_task_svc, two_cat_handler_service, overwrite_task,
+        self, two_cat_machine, two_cat_handler_service, overwrite_task,
         target_dir, monkeypatch,
     ):
         async def fail():
@@ -113,7 +113,7 @@ class TestLocalStorageKeepsTheReplacedFile:
         source_handler = two_cat_handler_service.get_handler("Test-category")
         _interrupt_reading_after_first_chunk(source_handler, monkeypatch, fail)
 
-        await _drain(two_cat_task_svc.run_task(str(overwrite_task.id)))
+        await _drain(two_cat_machine.run_task(str(overwrite_task.id)))
 
         assert (await MigrationTaskModel.get(overwrite_task.id)).status == TaskStatus.FAILED
         assert (target_dir / "movie_a.mp4").read_bytes() == EXISTING
@@ -127,7 +127,7 @@ class TestLocalStorageKeepsTheReplacedFile:
     #   And the target file still holds the content of "existing"
     #   And the record of "existing" still exists
     async def test_a_cancel_accepted_after_the_last_chunk_keeps_the_replaced_file(
-        self, two_cat_task_svc, two_cat_handler_service, overwrite_task,
+        self, two_cat_machine, two_cat_handler_service, overwrite_task,
         target_dir, monkeypatch,
     ):
         target_handler = two_cat_handler_service.get_handler("Target-category")
@@ -140,7 +140,7 @@ class TestLocalStorageKeepsTheReplacedFile:
 
         monkeypatch.setattr(target_handler, "write_file_streaming", write_then_cancel)
 
-        await _drain(two_cat_task_svc.run_task(str(overwrite_task.id)))
+        await _drain(two_cat_machine.run_task(str(overwrite_task.id)))
 
         assert (await MigrationTaskModel.get(overwrite_task.id)).status == TaskStatus.CANCELLED
         assert (target_dir / "movie_a.mp4").read_bytes() == EXISTING
@@ -153,13 +153,13 @@ class TestLocalStorageKeepsTheReplacedFile:
     #   Then the staging file no longer exists
     #   And the target file still holds the content of "existing"
     async def test_recovering_a_crashed_copy_discards_only_the_staging_file(
-        self, two_cat_task_svc, overwrite_task, target_dir,
+        self, two_cat_machine, overwrite_task, target_dir,
     ):
         await overwrite_task.set({MigrationTaskModel.status: TaskStatus.PROCESSING})
         staging = _staging_file(target_dir, overwrite_task)
         staging.write_bytes(b"partial")
 
-        await two_cat_task_svc.plan_recovery()
+        await two_cat_machine.plan_recovery()
 
         assert not staging.exists()
         assert (target_dir / "movie_a.mp4").read_bytes() == EXISTING
@@ -172,13 +172,13 @@ class TestLocalStorageKeepsTheReplacedFile:
     #   And the target file holds the content of "incoming"
     #   And the target directory holds no staging file
     async def test_a_crash_after_the_copy_still_publishes_the_staged_file(
-        self, two_cat_task_svc, overwrite_task, target_dir,
+        self, two_cat_machine, overwrite_task, target_dir,
     ):
         await overwrite_task.set({MigrationTaskModel.status: TaskStatus.COMMITTING})
         _staging_file(target_dir, overwrite_task).write_bytes(INCOMING)
 
-        await two_cat_task_svc.plan_recovery()
-        await _drain(two_cat_task_svc.run_task(str(overwrite_task.id)))
+        await two_cat_machine.plan_recovery()
+        await _drain(two_cat_machine.run_task(str(overwrite_task.id)))
 
         assert (await MigrationTaskModel.get(overwrite_task.id)).status == TaskStatus.COMPLETED
         assert (target_dir / "movie_a.mp4").read_bytes() == INCOMING
@@ -191,7 +191,7 @@ class TestLocalStorageKeepsTheReplacedFile:
     #   Then the stored status is COMPLETED
     #   And the target file holds the content of "incoming"
     async def test_retrying_the_database_phase_after_publishing_succeeds(
-        self, two_cat_task_svc, overwrite_task, target_dir,
+        self, two_cat_machine, overwrite_task, target_dir,
     ):
         await overwrite_task.set({
             MigrationTaskModel.status: TaskStatus.FAILED,
@@ -199,8 +199,8 @@ class TestLocalStorageKeepsTheReplacedFile:
         })
         (target_dir / "movie_a.mp4").write_bytes(INCOMING)
 
-        await two_cat_task_svc.prepare_retry(str(overwrite_task.id))
-        await _drain(two_cat_task_svc.run_task(str(overwrite_task.id)))
+        await two_cat_machine.prepare_retry(str(overwrite_task.id))
+        await _drain(two_cat_machine.run_task(str(overwrite_task.id)))
 
         assert (await MigrationTaskModel.get(overwrite_task.id)).status == TaskStatus.COMPLETED
         assert (target_dir / "movie_a.mp4").read_bytes() == INCOMING
@@ -213,9 +213,9 @@ class TestLocalStorageKeepsTheReplacedFile:
     #   And the only entry in the target directory is the target file
     #   And only one video record has the target path
     async def test_a_completed_overwrite_leaves_no_staging_file(
-        self, two_cat_task_svc, overwrite_task, target_dir,
+        self, two_cat_machine, overwrite_task, target_dir,
     ):
-        await _drain(two_cat_task_svc.run_task(str(overwrite_task.id)))
+        await _drain(two_cat_machine.run_task(str(overwrite_task.id)))
 
         assert (target_dir / "movie_a.mp4").read_bytes() == INCOMING
         assert _entries(target_dir) == ["movie_a.mp4"]
@@ -228,7 +228,7 @@ class TestLocalStorageKeepsTheReplacedFile:
     #   Then the target file has the inode the source had
     #   And the only entry in the target directory is the target file
     async def test_an_overwrite_inside_one_mount_links_and_replaces(
-        self, two_cat_task_svc, video_factory, task_factory, local_resource_dir,
+        self, two_cat_machine, video_factory, task_factory, local_resource_dir,
     ):
         target_db = "Test-category/Test-resource/shelf/movie_a.mp4"
         shelf = local_resource_dir / "shelf"
@@ -242,7 +242,7 @@ class TestLocalStorageKeepsTheReplacedFile:
         )
         source_inode = (local_resource_dir / "movie_a.mp4").stat().st_ino
 
-        await _drain(two_cat_task_svc.run_task(str(task.id)))
+        await _drain(two_cat_machine.run_task(str(task.id)))
 
         assert (shelf / "movie_a.mp4").stat().st_ino == source_inode
         assert _entries(shelf) == ["movie_a.mp4"]
@@ -292,13 +292,13 @@ class TestAtomicStorageKeepsTheReplacedFile:
     #   Then the stored status is CANCELLED
     #   And the target still holds the content of "existing"
     async def test_a_cancelled_upload_keeps_the_replaced_object(
-        self, two_cat_task_svc, two_cat_handler_service, atomic_target,
+        self, two_cat_machine, two_cat_handler_service, atomic_target,
         overwrite_task, target_dir, monkeypatch,
     ):
         source_handler = two_cat_handler_service.get_handler("Test-category")
-        _cancel_mid_copy(two_cat_task_svc, source_handler, overwrite_task, monkeypatch)
+        _cancel_mid_copy(two_cat_machine, source_handler, overwrite_task, monkeypatch)
 
-        await _drain(two_cat_task_svc.run_task(str(overwrite_task.id)))
+        await _drain(two_cat_machine.run_task(str(overwrite_task.id)))
 
         assert (await MigrationTaskModel.get(overwrite_task.id)).status == TaskStatus.CANCELLED
         assert (target_dir / "movie_a.mp4").read_bytes() == EXISTING
@@ -312,11 +312,11 @@ class TestAtomicStorageKeepsTheReplacedFile:
     #   And the target holds the content of "incoming"
     #   And only one video record has the target path
     async def test_a_cancel_after_the_upload_completed_finishes_the_migration(
-        self, two_cat_task_svc, atomic_target, overwrite_task, target_dir, monkeypatch,
+        self, two_cat_machine, atomic_target, overwrite_task, target_dir, monkeypatch,
     ):
         _cancel_right_after_the_upload(atomic_target, overwrite_task, monkeypatch)
 
-        await _drain(two_cat_task_svc.run_task(str(overwrite_task.id)))
+        await _drain(two_cat_machine.run_task(str(overwrite_task.id)))
 
         assert (await MigrationTaskModel.get(overwrite_task.id)).status == TaskStatus.COMPLETED
         assert (target_dir / "movie_a.mp4").read_bytes() == INCOMING
@@ -329,14 +329,14 @@ class TestAtomicStorageKeepsTheReplacedFile:
     #   Then the stored status is CANCELLED
     #   And the target does not exist
     async def test_a_late_cancel_without_overwrite_removes_the_upload(
-        self, two_cat_task_svc, atomic_target, video_factory, task_factory,
+        self, two_cat_machine, atomic_target, video_factory, task_factory,
         target_dir, monkeypatch,
     ):
         await video_factory(name="incoming", path=SOURCE_DB)
         task = await task_factory(source_path=SOURCE_DB, target_path=TARGET_DB)
         _cancel_right_after_the_upload(atomic_target, task, monkeypatch)
 
-        await _drain(two_cat_task_svc.run_task(str(task.id)))
+        await _drain(two_cat_machine.run_task(str(task.id)))
 
         assert (await MigrationTaskModel.get(task.id)).status == TaskStatus.CANCELLED
         assert not (target_dir / "movie_a.mp4").exists()

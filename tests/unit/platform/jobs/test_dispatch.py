@@ -151,7 +151,7 @@ class TestRecover:
         await reindex_task_factory(status=TaskStatus.COMPLETED)
 
         # When the dispatcher recovers its queue with the reindex machine
-        await dispatcher.recover(ReindexStateMachine())
+        await dispatcher.recover(await ReindexStateMachine().plan_recovery())
 
         # Then the CLEANING_UP and PENDING task ids are delivered, and the COMPLETED one is not
         assert sorted(broker.delivered) == sorted([str(orphan.id), str(pending.id)])
