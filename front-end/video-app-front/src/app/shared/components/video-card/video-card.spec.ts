@@ -76,15 +76,16 @@ describe('VideoCard', () => {
     expect(text()).not.toMatch(/\d+:\d\d/);
   });
 
-  it('cannot be opened while a migration holds the video', async () => {
+  it('shows a video a migration is holding like any other', async () => {
     /*
       Given video "busy" is held by a migration
-      Then the card says "Migrating" and has no link
+      Then the card does not say "Migrating"
+      And it links to "/video/busy"
     */
     await show(aSearchedVideo({ id: 'busy', isLocked: true }));
 
-    expect(text()).toContain('Migrating');
-    expect(link()!.hasAttribute('href')).toBe(false);
+    expect(text()).not.toContain('Migrating');
+    expect(link()!.getAttribute('href')).toBe('/video/busy');
   });
 
   it('shows the thumbnail once it arrives', async () => {

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { ThemeService } from './theme.service';
+import { PageStateService } from '../Page-state-service/page-state.service';
 
 const STORAGE_KEY = 'app-theme';
 const root = document.documentElement;
@@ -29,7 +30,7 @@ describe('ThemeService', () => {
   const page = () => ({
     dark: root.classList.contains('dark'),
     colorScheme: root.style.colorScheme,
-    saved: localStorage.getItem(STORAGE_KEY),
+    saved: TestBed.inject(PageStateService).getPreference(STORAGE_KEY),
   });
 
   describe('initial theme', () => {

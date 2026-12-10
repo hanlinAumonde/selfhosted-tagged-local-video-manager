@@ -305,9 +305,9 @@ class MigrationStateMachine(TaskStateMachine[MigrationTaskModel]):
                 await self.seriesService.detach([str(conflicting.id)])
                 await self.libraryService.forget([str(conflicting.id)])
 
-        video.path = target_path
-        video.category = task.target_category
-        await video.save()
+        # $set of the two fields only: viewCount and lovedCount move under the web process
+        # while this copy is held, and a save() would put back the values it was read with.
+        await video.set({VideoModel.path: target_path, VideoModel.category: task.target_category})
 
         await self._update_task_status(task, TaskStatus.CLEANING_UP)
 

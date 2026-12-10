@@ -9,11 +9,12 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { take } from 'rxjs/operators';
+import { filter, take } from 'rxjs/operators';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { GqlService } from '../../services/GQL-service/GQL.service';
 import { VideoEditPanel } from '../../shared/components/video-edit-panel/video-edit-panel';
@@ -44,6 +45,7 @@ import { AuthService } from '../../services/auth-service/auth.service';
     MatIconModule,
     MatChipsModule,
     MatProgressSpinnerModule,
+    MatTooltipModule,
     RouterLink,
     SeriesPanel,
     VideoPlayerHost,
@@ -66,6 +68,7 @@ export class VideoPlayer {
   private videoDataLoaded = toSignal(this.route.data)
 
   searchPageApi = environment.searchpage_api;
+  readonly lockedEditHint = 'This video is being migrated and cannot be edited';
 
   video = signal<ResultState<VideoDetail | null>>(this.gqlService.initialSignalData<VideoDetail | null>(null));
   
@@ -113,6 +116,21 @@ export class VideoPlayer {
 
         // Re-fetch video data for updates
         return this.gqlService.getVideoByIdQuery(currentId);
+      })
+    ).subscribe(result => {
+      if (!result.loading && result.data) {
+        this.video.set(result);
+      }
+    });
+
+    // A migration end names directories, not videos, and the page does not know the
+    // video's path: a locked video asks again whether it is still locked.
+    this.videoUpdateEventService.onLocalEvent().pipe(
+      takeUntilDestroyed(),
+      filter(event => event.type === VideoUpdateType.Migrated),
+      switchMap(() => {
+        const current = this.video().data;
+        return current?.isLocked ? this.gqlService.getVideoByIdQuery(current.id) : EMPTY;
       })
     ).subscribe(result => {
       if (!result.loading && result.data) {
@@ -193,7 +211,7 @@ export class VideoPlayer {
     this.stateService.setState<SearchPageParam>(
       environment.searchpage_api, 
       { tags: [tagName]}, 
-      true
+      'crossTab'
     );
   }
 
@@ -201,7 +219,7 @@ export class VideoPlayer {
     this.stateService.setState<SearchPageParam>(
       environment.searchpage_api, 
       { author: author }, 
-      true
+      'crossTab'
     );
   }
 

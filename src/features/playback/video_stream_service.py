@@ -39,12 +39,7 @@ class VideoStreamService:
         if not video:
             raise VideoNotFoundError(video_id)
 
-        handler = self.resourceHandlerService.get_handler(video.category)
-        video_fs_path = AbsolutePath.from_existing_path(
-            path=video.path, 
-            category=video.category,
-            handler=handler
-        ).FS_format_path()
+        handler, video_fs_path = self._locate(video)
         # One round-trip answers both "is it there" and "how big is it": on S3 each of
         # those used to be its own request, on every Range request a player sends.
         file_info = await handler.stat(video_fs_path)
@@ -74,7 +69,7 @@ class VideoStreamService:
             content_length = end - start + 1
 
             return StreamingResponse(
-                self._iter_file_chunks(handler, video_fs_path, STREAM_CHUNK_SIZE, start, content_length),
+                self._iter_file_chunks(video_id, handler, video_fs_path, STREAM_CHUNK_SIZE, start, content_length),
                 status_code=status.HTTP_206_PARTIAL_CONTENT,
                 headers={
                     "Content-Range": f"bytes {start}-{end}/{file_size}",
@@ -87,7 +82,7 @@ class VideoStreamService:
 
         else:
             return StreamingResponse(
-                self._iter_file_chunks(handler, video_fs_path, STREAM_CHUNK_SIZE, 0, int(file_size)),
+                self._iter_file_chunks(video_id, handler, video_fs_path, STREAM_CHUNK_SIZE, 0, int(file_size)),
                 headers={
                     "Accept-Ranges": "bytes",
                     "Content-Length": str(file_size),
@@ -117,6 +112,7 @@ class VideoStreamService:
         )
 
     async def _iter_file_chunks(self, 
+                                video_id: str,
                                 handler: BaseResourceHandler, 
                                 path: str,
                                 chunk_size: int, 
@@ -125,6 +121,13 @@ class VideoStreamService:
         """
         Asynchronously read a file in chunks and yield the bytes for streaming.
 
+        A response can outlive the file it started on: a migration may move the video
+        and delete the original while a player is still reading. Each chunk opens the
+        file afresh, so a failed read asks the record where the video is now and carries
+        on from the same offset there; the bytes are the same, only their home changed.
+
+        :param video_id: The video being streamed, to find it again if it moves.
+        :type video_id: str
         :param handler: The resource handler to read the file
         :type handler: BaseResourceHandler
         :param path: The file system path to the video file
@@ -137,17 +140,47 @@ class VideoStreamService:
         :type content_length: int
         :return: An asynchronous generator yielding chunks of file data
         :rtype: AsyncGenerator[bytes, None]
+        :raises Exception: The storage's error, when the read fails and the record does
+            not point anywhere else.
         """
         remaining = content_length
         offset = start
         while remaining > 0:
             read_size = min(chunk_size, remaining)
-            chunk = await handler.read_file_chunk(path, offset, read_size)
+            try:
+                chunk = await handler.read_file_chunk(path, offset, read_size)
+            except Exception:
+                moved = await self._moved_location(video_id, handler, path)
+                if moved is None:
+                    raise
+                handler, path = moved
+                logger.info(f"Video {video_id} moved mid-stream; reading on from {path}")
+                chunk = await handler.read_file_chunk(path, offset, read_size)
             if not chunk:
                 break
             offset += len(chunk)
             remaining -= len(chunk)
             yield chunk
+
+    def _locate(self, video: VideoModel) -> tuple[BaseResourceHandler, str]:
+        handler = self.resourceHandlerService.get_handler(video.category)
+        fs_path = AbsolutePath.from_existing_path(
+            path=video.path,
+            category=video.category,
+            handler=handler
+        ).FS_format_path()
+        return handler, fs_path
+
+    async def _moved_location(self,
+                              video_id: str,
+                              handler: BaseResourceHandler,
+                              path: str) -> tuple[BaseResourceHandler, str] | None:
+        """Where the record now places the video, or None if that is still ``path``."""
+        video = await VideoModel.get(video_id)
+        if video is None:
+            return None
+        located = self._locate(video)
+        return None if located == (handler, path) else located
 
     def get_video_mime_type(self, file_path: str, handler: BaseResourceHandler) -> str:
         """

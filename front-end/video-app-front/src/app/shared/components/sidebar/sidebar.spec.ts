@@ -51,14 +51,14 @@ describe('Sidebar', () => {
       And the shared state is still there
     */
     const states = TestBed.inject(PageStateService);
-    states.setState('search', { title: 'cat' }, false);
-    states.setState('shared', { title: 'dog' }, true);
+    states.setState('search', { title: 'cat' }, 'tab');
+    states.setState('shared', { title: 'dog' }, 'crossTab');
 
     links()[1].click();
     await fixture.whenStable();
 
-    expect(states.getState('search', false)).toBeUndefined();
-    expect(states.getState('shared', true)).toEqual({ title: 'dog' });
+    expect(states.takeState('search', 'tab')).toBeUndefined();
+    expect(states.takeState('shared', 'crossTab')).toEqual({ title: 'dog' });
   });
 
   it('scrolls the page back to the top', async () => {
@@ -110,11 +110,11 @@ describe('Sidebar', () => {
       Then the state this tab kept is gone
     */
     const states = TestBed.inject(PageStateService);
-    states.setState('search', { title: 'cat' }, false);
+    states.setState('search', { title: 'cat' }, 'tab');
 
     profileLink()!.click();
     await fixture.whenStable();
 
-    expect(states.getState('search', false)).toBeUndefined();
+    expect(states.takeState('search', 'tab')).toBeUndefined();
   });
 });

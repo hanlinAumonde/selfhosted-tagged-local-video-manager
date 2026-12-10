@@ -301,7 +301,7 @@ describe('Homepage', () => {
     await answerRandom(batchOf(BATCH));
     await answerRails(Object.fromEntries(SORT_OF_RAIL.map(sort => [sort, [aSearchedVideo()]])));
     const states = TestBed.inject(PageStateService);
-    states.setState('/search_refresh_key', { page: 4 }, false);
+    states.setState('/search_refresh_key', { page: 4 }, 'tab');
 
     const more = await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonHarness.with({ text: 'More' }));
     await more[1].click();
@@ -309,7 +309,7 @@ describe('Homepage', () => {
 
     expect(TestBed.inject(Router).url).toBe('/search?currentPageNumber=1');
     expect(TestBed.inject(Location).getState()).toMatchObject({ sortBy: VideoSortOption.MostViewed });
-    expect(states.getState('/search_refresh_key', false)).toBeUndefined();
+    expect(states.takeState('/search_refresh_key', 'tab')).toBeUndefined();
   });
 
   it('opens a tag in a new tab, handing it over to that tab', async () => {
@@ -327,7 +327,7 @@ describe('Homepage', () => {
     expect([cats.getAttribute('href'), cats.target]).toEqual(['/search?currentPageNumber=1', '_blank']);
 
     cats.click();
-    expect(TestBed.inject(PageStateService).getState('/search', true)).toEqual({ tags: ['cats'] });
+    expect(TestBed.inject(PageStateService).takeState('/search', 'crossTab')).toEqual({ tags: ['cats'] });
   });
 
   it('refreshes the sorted rails on any change, but redraws the random picks only on a deletion', async () => {

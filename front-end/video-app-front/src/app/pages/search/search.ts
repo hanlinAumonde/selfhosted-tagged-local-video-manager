@@ -183,9 +183,9 @@ export class Search {
     // Read through the router's Location rather than the window: same values in a browser,
     // and the only ones that exist under a test's mock platform location.
     const stateFound = [
-      this.stateService.getState<SearchPageParam>(environment.searchpage_api + environment.refreshKey, false),
+      this.stateService.takeState<SearchPageParam>(environment.searchpage_api + environment.refreshKey, 'tab'),
       this.location.getState() as SearchPageParam | undefined,
-      this.stateService.getState<SearchPageParam>(environment.searchpage_api, true)
+      this.stateService.takeState<SearchPageParam>(environment.searchpage_api, 'crossTab')
     ].find(hasStatePredicate);
 
     const hasUrlParams = this.route.snapshot.queryParamMap.has('currentPageNumber');

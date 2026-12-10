@@ -78,16 +78,17 @@ describe('VideoMetaDataResolver', () => {
     expect(toast).toHaveBeenCalledWith(expect.stringContaining('Failed to resolve video metadata'), ToastType.Error);
   });
 
-  it('sends the user home while a migration holds the video', async () => {
+  it('opens a video a migration is holding like any other', async () => {
     /*
       Given video "busy" is held by a migration
       When the user opens "/video/busy"
-      Then the user lands on the home page and a warning toast says it is being migrated
+      Then the user stays on "/video/busy"
+      And no toast is shown
     */
     const busy = aVideoDetail({ id: 'busy', isLocked: true });
 
-    expect(await open('/video/busy', op => op.flushData({ getVideoById: busy }))).toBe('/home');
+    expect(await open('/video/busy', op => op.flushData({ getVideoById: busy }))).toBe('/video/busy');
 
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining('being migrated'), ToastType.Warning);
+    expect(toast).not.toHaveBeenCalled();
   });
 });

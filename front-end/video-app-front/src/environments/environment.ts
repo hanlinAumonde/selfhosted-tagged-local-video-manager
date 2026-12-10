@@ -15,6 +15,8 @@ export const environment = {
     videoUpdateChannel: "video-updates",
     authChannel: "video-app-auth",
     VIEW_MODE_STORAGE_KEY: "file-browser-view-mode",
+    PICK_TAGS_STORAGE_PREFIX: 'homepage-pick-tags:',
+    RANDOM_PICKS_BATCH_SIZE: 10,
     containerIds: {
         rootMainContainerId: "root-main-container"
     },

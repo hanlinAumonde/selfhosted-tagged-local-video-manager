@@ -27,15 +27,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge, Subscription } from 'rxjs';
 import { ToastType } from '../../shared/models/toast.model';
 
-/** A remembered preference only — storage may be unavailable, and the table is a fine fallback. */
-function readStoredViewMode(): FileBrowserViewMode {
-  try {
-    return localStorage.getItem(environment.VIEW_MODE_STORAGE_KEY) === 'grid' ? 'grid' : 'table';
-  } catch {
-    return 'table';
-  }
-}
-
 @Component({
   selector: 'app-file-browser',
   imports: [
@@ -64,7 +55,7 @@ export class FileBrowser implements OnDestroy{
   currentPath = signal<string[]>([]);
   directoryContents = signal(this.gqlService.initialSignalData<BrowseDirectoryDetail>([]));
   selectedIds = signal<Set<string>>(new Set());
-  viewMode = signal<FileBrowserViewMode>(readStoredViewMode());
+  viewMode = signal<FileBrowserViewMode>(this.readStoredViewMode());
 
   private directorySubscription: Subscription | null = null;
 
@@ -103,6 +94,10 @@ export class FileBrowser implements OnDestroy{
       }));
   });
 
+  private readStoredViewMode(): FileBrowserViewMode {
+    return this.stateService.getPreference<string>(environment.VIEW_MODE_STORAGE_KEY) === 'grid' ? 'grid' : 'table';
+  }
+
   private setRefreshState(scrollTop: number = 0, sortIndex: number = 0, order: boolean = false, currentPath?: string[]) {
     this.stateService.setState<ManagementRefreshState>(
       environment.management_api + environment.refreshKey + environment.scrollKey,
@@ -111,14 +106,14 @@ export class FileBrowser implements OnDestroy{
         sortCriteria: { index: sortIndex, order: order },
         currentPath: currentPath
       } as ManagementRefreshState,
-      false
+      'tab'
     );
   }
 
   private getRefreshState(): ManagementRefreshState | undefined {
-    return this.stateService.getState<ManagementRefreshState>(
+    return this.stateService.takeState<ManagementRefreshState>(
       environment.management_api + environment.refreshKey + environment.scrollKey,
-      false
+      'tab'
     );
   }
 
@@ -390,11 +385,7 @@ export class FileBrowser implements OnDestroy{
   toggleViewMode() {
     const next: FileBrowserViewMode = this.viewMode() === 'table' ? 'grid' : 'table';
     this.viewMode.set(next);
-    try {
-      localStorage.setItem(environment.VIEW_MODE_STORAGE_KEY, next);
-    } catch {
-      // Not remembered across reloads; the switch itself still happened.
-    }
+    this.stateService.setPreference(environment.VIEW_MODE_STORAGE_KEY, next);
   }
 
   // ─── DOM Utilities ─────────────────────────────────────────────────

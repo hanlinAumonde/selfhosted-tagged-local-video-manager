@@ -2,22 +2,17 @@ import { Component, computed, input, ChangeDetectionStrategy } from '@angular/co
 import { RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
-import { MatIconModule } from '@angular/material/icon';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { SearchedVideo } from '../../models/GQL-result.model';
 import { FileThumbnail } from '../file-thumbnail/file-thumbnail';
 
 @Component({
   selector: 'app-video-card',
-  imports: [RouterLink, MatCardModule, MatChipsModule, MatIconModule, MatTooltipModule, FileThumbnail],
+  imports: [RouterLink, MatCardModule, MatChipsModule, FileThumbnail],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './video-card.html',
 })
 export class VideoCard {
   video = input<SearchedVideo | null>(null);
-
-  /** A video held by a migration task cannot be opened until the task settles. */
-  isLocked = computed(() => this.video()?.isLocked ?? false);
 
   formattedDuration = computed(() => {
     const totalSeconds = this.video()?.duration ?? 0.0;

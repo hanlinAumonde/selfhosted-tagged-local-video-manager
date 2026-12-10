@@ -1,3 +1,4 @@
+import { PageStateService } from '../../services/Page-state-service/page-state.service';
 import { ComponentFixture, DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -255,7 +256,7 @@ describe('FileBrowser', () => {
 
     expect(element().querySelector('app-file-browse-grid')).not.toBeNull();
     expect(element().querySelector('app-file-browse-table')).toBeNull();
-    expect(localStorage.getItem('file-browser-view-mode')).toBe('grid');
+    expect(TestBed.inject(PageStateService).getPreference('file-browser-view-mode')).toBe('grid');
   });
 
   it('says when the directory failed to load', async () => {

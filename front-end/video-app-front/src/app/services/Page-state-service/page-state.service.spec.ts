@@ -2,9 +2,6 @@ import { TestBed } from '@angular/core/testing';
 
 import { PageStateService } from './page-state.service';
 
-const THIS_TAB = false;
-const CROSS_TAB = true;
-
 describe('PageStateService', () => {
   let state: PageStateService;
 
@@ -16,110 +13,159 @@ describe('PageStateService', () => {
   afterEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+    vi.restoreAllMocks();
   });
 
-  describe('getState / setState', () => {
+  describe('handed-over states (read once)', () => {
     it('hands a tab-only state back once', () => {
       /*
         Given a search state { page: 3, tags: ["4k"] } was saved for this tab under "search"
-        When it is read
+        When it is taken as a cross-tab state
+        Then nothing comes back
+        When it is taken for this tab
         Then the same state comes back
-        And it is not visible to other tabs
-        When it is read again
+        When it is taken for this tab again
         Then nothing comes back
       */
-      state.setState('search', { page: 3, tags: ['4k'] }, THIS_TAB);
+      state.setState('search', { page: 3, tags: ['4k'] }, 'tab');
 
-      expect(state.getState('search', CROSS_TAB)).toBeUndefined();
-      expect(state.getState('search', THIS_TAB)).toEqual({ page: 3, tags: ['4k'] });
-      expect(state.getState('search', THIS_TAB)).toBeUndefined();
+      expect(state.takeState('search', 'crossTab')).toBeUndefined();
+      expect(state.takeState('search', 'tab')).toEqual({ page: 3, tags: ['4k'] });
+      expect(state.takeState('search', 'tab')).toBeUndefined();
     });
 
     it('hands a cross-tab state back once', () => {
       /*
         Given a search state { tags: ["4k"] } was saved for other tabs under "search"
-        When it is read as a cross-tab state
+        When it is taken as a cross-tab state
         Then the same state comes back
-        When it is read again
+        When it is taken again
         Then nothing comes back
       */
-      state.setState('search', { tags: ['4k'] }, CROSS_TAB);
+      state.setState('search', { tags: ['4k'] }, 'crossTab');
 
-      expect(state.getState('search', CROSS_TAB)).toEqual({ tags: ['4k'] });
-      expect(state.getState('search', CROSS_TAB)).toBeUndefined();
+      expect(state.takeState('search', 'crossTab')).toEqual({ tags: ['4k'] });
+      expect(state.takeState('search', 'crossTab')).toBeUndefined();
     });
 
     it('keeps tab-only and cross-tab states under the same key apart', () => {
       /*
         Given state "tab" was saved for this tab and state "shared" for other tabs, both under "search"
-        When each is read
-        Then the tab-only read returns "tab" and the cross-tab read returns "shared"
+        When each is taken
+        Then the tab-only take returns "tab" and the cross-tab take returns "shared"
       */
-      state.setState('search', 'tab', THIS_TAB);
-      state.setState('search', 'shared', CROSS_TAB);
+      state.setState('search', 'tab', 'tab');
+      state.setState('search', 'shared', 'crossTab');
 
-      expect(state.getState('search', THIS_TAB)).toBe('tab');
-      expect(state.getState('search', CROSS_TAB)).toBe('shared');
-    });
-
-    it('returns nothing for a key never saved', () => {
-      /*
-        Given nothing was saved under "search"
-        When it is read for this tab and as a cross-tab state
-        Then nothing comes back either way
-      */
-      expect(state.getState('search', THIS_TAB)).toBeUndefined();
-      expect(state.getState('search', CROSS_TAB)).toBeUndefined();
+      expect(state.takeState('search', 'tab')).toBe('tab');
+      expect(state.takeState('search', 'crossTab')).toBe('shared');
     });
 
     it('round-trips values that look empty', () => {
       /*
-        Given 0, false, an empty string and an empty list were saved under four keys
-        When each is read
-        Then each comes back as saved rather than as nothing
+        Given 0, "", false and [] were saved for this tab under four keys
+        When each is taken
+        Then each comes back as saved, not as nothing
       */
-      const values = { zero: 0, no: false, blank: '', none: [] as string[] };
-      for (const [key, value] of Object.entries(values)) state.setState(key, value, THIS_TAB);
+      const saved: [string, unknown][] = [['zero', 0], ['blank', ''], ['no', false], ['none', []]];
+      for (const [key, value] of saved) state.setState(key, value, 'tab');
 
-      for (const [key, value] of Object.entries(values)) {
-        expect(state.getState(key, THIS_TAB)).toEqual(value);
-      }
-    });
-  });
-
-  describe('clearing', () => {
-    beforeEach(() => {
-      state.setState('search', 'tab search', THIS_TAB);
-      state.setState('browse', 'tab browse', THIS_TAB);
-      state.setState('search', 'shared search', CROSS_TAB);
+      expect(saved.map(([key]) => state.takeState(key, 'tab'))).toEqual([0, '', false, []]);
     });
 
     it('clears one key in one scope only', () => {
       /*
-        Given states were saved under "search" and "browse" for this tab, and under "search" for other tabs
+        Given state "a" for this tab under "search", state "b" for other tabs under "search",
+          and state "c" for this tab under "home"
         When the tab-only "search" state is cleared
-        Then the tab-only "search" read returns nothing
-        And the tab-only "browse" and the cross-tab "search" states still come back
+        Then taking it returns nothing
+        And the cross-tab "search" state and the tab-only "home" state are still there
       */
-      state.clearState('search', THIS_TAB);
+      state.setState('search', 'a', 'tab');
+      state.setState('search', 'b', 'crossTab');
+      state.setState('home', 'c', 'tab');
 
-      expect(state.getState('search', THIS_TAB)).toBeUndefined();
-      expect(state.getState('browse', THIS_TAB)).toBe('tab browse');
-      expect(state.getState('search', CROSS_TAB)).toBe('shared search');
+      state.clearState('search', 'tab');
+
+      expect(state.takeState('search', 'tab')).toBeUndefined();
+      expect(state.takeState('search', 'crossTab')).toBe('b');
+      expect(state.takeState('home', 'tab')).toBe('c');
     });
 
-    it('clears every tab-only state but no cross-tab one', () => {
+    it('clears every tab-only state but no cross-tab state or preference', () => {
       /*
-        Given states were saved under "search" and "browse" for this tab, and under "search" for other tabs
-        When all tab-only states are cleared
+        Given tab-only states under "search" and "home", a cross-tab state under "search",
+          and the preference "theme" set to "dark"
+        When all tab states are cleared
         Then neither tab-only state comes back
-        And the cross-tab "search" state still comes back
+        And the cross-tab state and the "theme" preference still do
       */
+      state.setState('search', 'a', 'tab');
+      state.setState('home', 'b', 'tab');
+      state.setState('search', 'shared', 'crossTab');
+      state.setPreference('theme', 'dark');
+
       state.clearAllTabStates();
 
-      expect(state.getState('search', THIS_TAB)).toBeUndefined();
-      expect(state.getState('browse', THIS_TAB)).toBeUndefined();
-      expect(state.getState('search', CROSS_TAB)).toBe('shared search');
+      expect([state.takeState('search', 'tab'), state.takeState('home', 'tab')]).toEqual([undefined, undefined]);
+      expect(state.takeState('search', 'crossTab')).toBe('shared');
+      expect(state.getPreference('theme')).toBe('dark');
+    });
+  });
+
+  describe('preferences (kept)', () => {
+    it('keeps a preference across reads', () => {
+      /*
+        Given the preference "pick-tags" was set to ["cats", "4k"]
+        When it is read twice
+        Then both reads return ["cats", "4k"]
+      */
+      state.setPreference('pick-tags', ['cats', '4k']);
+
+      expect(state.getPreference('pick-tags')).toEqual(['cats', '4k']);
+      expect(state.getPreference('pick-tags')).toEqual(['cats', '4k']);
+    });
+
+    it('returns nothing for a preference never set', () => {
+      /*
+        Given no preference "view-mode" was set
+        When it is read
+        Then nothing comes back
+      */
+      expect(state.getPreference('view-mode')).toBeUndefined();
+    });
+
+    it('reads a preference stored as plain text before values were JSON-encoded', () => {
+      /*
+        Given localStorage holds the plain text grid under "view-mode", as older versions wrote it
+        When the preference "view-mode" is read
+        Then "grid" comes back
+      */
+      localStorage.setItem('view-mode', 'grid');
+
+      expect(state.getPreference('view-mode')).toBe('grid');
+    });
+
+    it('returns nothing when the browser refuses to read storage', () => {
+      /*
+        Given reading localStorage throws, as in a browser that blocks site data
+        When the preference "view-mode" is read
+        Then nothing comes back and no error escapes
+      */
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('blocked', 'SecurityError'); });
+
+      expect(state.getPreference('view-mode')).toBeUndefined();
+    });
+
+    it('lets a refused write go without an error', () => {
+      /*
+        Given writing localStorage throws, as when storage is full or blocked
+        When the preference "view-mode" is set to "grid"
+        Then no error escapes
+      */
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+
+      expect(() => state.setPreference('view-mode', 'grid')).not.toThrow();
     });
   });
 });

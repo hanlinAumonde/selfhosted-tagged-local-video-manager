@@ -44,8 +44,8 @@ describe('Search', () => {
       ],
     });
     apollo = apolloAsInTheApp();
-    if (options.handedOver) TestBed.inject(PageStateService).setState('/search', options.handedOver, true);
-    if (options.keptByThisTab) TestBed.inject(PageStateService).setState('/search_refresh_key', options.keptByThisTab, false);
+    if (options.handedOver) TestBed.inject(PageStateService).setState('/search', options.handedOver, 'crossTab');
+    if (options.keptByThisTab) TestBed.inject(PageStateService).setState('/search_refresh_key', options.keptByThisTab, 'tab');
     harness = await RouterTestingHarness.create();
     await TestBed.inject(Router).navigate(['/search'], {
       queryParams: options.page ? { currentPageNumber: options.page } : {},

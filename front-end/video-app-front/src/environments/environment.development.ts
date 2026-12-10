@@ -17,10 +17,12 @@ export const environment = {
     videoUpdateChannel: "video-updates",
     authChannel: "video-app-auth",
     VIEW_MODE_STORAGE_KEY: "file-browser-view-mode",
+    PICK_TAGS_STORAGE_PREFIX: 'homepage-pick-tags:',
     containerIds: {
         rootMainContainerId: "root-main-container"
     },
     visibleTagsCountInManagement: 3,
+    RANDOM_PICKS_BATCH_SIZE: 10,
     VALIDATION_RULES:{
         NAME_MAX_LENGTH: 200,
         AUTHOR_MAX_LENGTH: 50,

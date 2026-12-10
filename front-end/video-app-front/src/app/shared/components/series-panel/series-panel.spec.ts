@@ -115,16 +115,19 @@ describe('SeriesPanel', () => {
     expect(text()).toContain('No videos in this series.');
   });
 
-  it('cannot open a video that a migration holds', async () => {
+  it('lists a video a migration holds like any other', async () => {
     /*
       Given series "Saga" holds video "busy" that a migration holds
-      Then the entry of "busy" has no link
+      Then the entry of "busy" links to "/video/busy"
+      And it shows no migration spinner and no migration hint
     */
     await showPanel('Saga');
     await answer('Saga', member('v1', 1), member('busy', 2, { isLocked: true }));
 
-    expect(entry('busy').querySelector('a')!.hasAttribute('href')).toBe(false);
-    expect(entry('v1').querySelector('a')!.hasAttribute('href')).toBe(true);
+    const busy = entry('busy');
+    expect(busy.querySelector('a')!.getAttribute('href')).toBe('/video/busy');
+    expect(busy.querySelector('mat-icon')).toBeNull();
+    expect(busy.querySelector('[title*="migrated"]')).toBeNull();
   });
 
   it('reloads in place when one of its videos changes', async () => {

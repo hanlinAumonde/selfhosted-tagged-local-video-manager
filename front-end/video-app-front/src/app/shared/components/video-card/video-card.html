@@ -1,36 +1,16 @@
 @if (video()) {
-  <!-- A locked video gets a null routerLink: the anchor renders without an href, so the
-       click does nothing at all rather than being intercepted after the fact. -->
-  <a
-    [routerLink]="isLocked() ? null : ['/video', video()!.id]"
-    [attr.aria-disabled]="isLocked() ? true : null"
-    target="_blank"
-  >
-    <mat-card
-      class="@container w-full transition-shadow m-3"
-      [class.hover:shadow-lg]="!isLocked()"
-      [class.cursor-pointer]="!isLocked()"
-      [class.cursor-not-allowed]="isLocked()"
-      [class.opacity-60]="isLocked()"
-      [matTooltip]="isLocked() ? 'This video is being migrated and cannot be opened' : ''"
-    >
+  <!-- Cards are seen by every user, so a migration is not shown here: playback keeps
+       working while the file moves, and only admins have a use for the lock. -->
+  <a [routerLink]="['/video', video()!.id]" target="_blank">
+    <mat-card class="@container w-full transition-shadow m-3 hover:shadow-lg cursor-pointer">
       <!-- 16:9 -->
       <div class="relative w-full pt-[56.25%] rounded-t-md bg-gray-200 dark:bg-gray-700 overflow-hidden">
         <!-- Keyed by id alone, so a refreshed copy of the same video keeps its image. -->
         <app-file-thumbnail
           class="absolute top-0 left-0"
-          [class.grayscale]="isLocked()"
           [videoId]="video()!.id"
           [alt]="video()!.name"
         />
-        @if(isLocked()){
-          <div class="absolute inset-0 flex items-center justify-center bg-black/45">
-            <div class="flex items-center gap-[2cqw] rounded-[4cqw] bg-black/75 px-[3cqw] py-[1.5cqw]">
-              <mat-icon class="text-white! text-[6cqw]! w-[6cqw]! h-[6cqw]! leading-none">sync</mat-icon>
-              <span class="text-white! text-[5cqw] font-semibold">Migrating</span>
-            </div>
-          </div>
-        }
         @if(video()?.duration && video()!.duration > 0){
           <div
             class="absolute rounded-[6cqw] bottom-[3cqw] right-[3cqw] bg-black/70!">

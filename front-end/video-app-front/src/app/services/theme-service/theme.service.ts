@@ -1,8 +1,10 @@
-import { effect, Injectable, signal } from '@angular/core';
+import { effect, inject, Injectable, signal } from '@angular/core';
+import { PageStateService } from '../Page-state-service/page-state.service';
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly STORAGE_KEY = 'app-theme';
+  private stateService = inject(PageStateService);
 
   isDark = signal<boolean>(this.loadTheme());
 
@@ -17,8 +19,8 @@ export class ThemeService {
   }
 
   private loadTheme(): boolean {
-    const stored = localStorage.getItem(this.STORAGE_KEY);
-    if (stored !== null) {
+    const stored = this.stateService.getPreference<string>(this.STORAGE_KEY);
+    if (stored !== undefined) {
       return stored === 'dark';
     }
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -27,6 +29,6 @@ export class ThemeService {
   private applyTheme(dark: boolean): void {
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-    localStorage.setItem(this.STORAGE_KEY, dark ? 'dark' : 'light');
+    this.stateService.setPreference(this.STORAGE_KEY, dark ? 'dark' : 'light');
   }
 }

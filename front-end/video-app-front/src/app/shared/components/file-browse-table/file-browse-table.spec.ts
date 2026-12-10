@@ -128,9 +128,10 @@ describe('FileBrowseTable', () => {
       Given the listing holds video "busy.mp4" that a migration is holding
       Then its row says "Migrating" and its checkbox is disabled
       When its menu is opened
-      Then play, edit, migrate and delete are all disabled
+      Then play is available and links to "/video/busy"
+      And edit, migrate and delete are disabled
     */
-    await showTable(listed(aBrowseNode({ name: 'busy.mp4', isLocked: true })));
+    await showTable(listed(aBrowseNode({ id: 'busy', name: 'busy.mp4', isLocked: true })));
 
     expect(cells('busy.mp4')[2]).toContain('Migrating');
     expect(await (await checkboxOf('busy.mp4')).isDisabled()).toBe(true);
@@ -139,11 +140,12 @@ describe('FileBrowseTable', () => {
     const items = await TestbedHarnessEnvironment.documentRootLoader(fixture).getAllHarnesses(MatMenuItemHarness);
     const states = await Promise.all(items.map(async item => [await item.getText(), await item.isDisabled()]));
     expect(states).toEqual([
-      ['Play Video', true],
+      ['Play Video', false],
       ['Edit', true],
       ['Migrate', true],
       ['Delete', true],
     ]);
+    expect(document.querySelector('.mat-mdc-menu-panel a')!.getAttribute('href')).toBe('/video/busy');
   });
 
   it('reports a click on a row but not on its checkbox or menu button', async () => {

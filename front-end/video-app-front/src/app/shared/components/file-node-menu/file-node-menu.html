@@ -13,12 +13,12 @@
       <span>Delete all</span>
     </button>
   } @else {
-    <!-- Every file operation is unavailable while a migration holds the file.
-         The backend rejects them too; disabling here just avoids a pointless
-         round trip and a confusing error. -->
-    <button mat-menu-item [disabled]="isLocked(item().node)">
+    <!-- Playing goes on while a migration holds the file: an open stream follows it to
+         its new home. Every other file operation is unavailable; the backend rejects
+         them too, so disabling here just avoids a pointless round trip and a confusing error. -->
+    <button mat-menu-item>
       <a
-        [routerLink]="isLocked(item().node) ? null : videoPage(item().node)"
+        [routerLink]="videoPage(item().node)"
         target="_blank"
         class="flex items-center"
       >

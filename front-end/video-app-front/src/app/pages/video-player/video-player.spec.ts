@@ -91,6 +91,7 @@ describe('VideoPlayer', () => {
   const page = () => harness.routeNativeElement!;
   const text = () => page().textContent!.replace(/\s+/g, ' ');
   const heart = () => page().querySelector<HTMLButtonElement>('#love-icon')!;
+  const editButton = () => page().querySelector<HTMLButtonElement>('button:has(mat-icon[fonticon="build"])')!;
   const lovedCount = () => page().querySelector('#loved-count')!.textContent!.trim();
   const linkTo = (label: string) =>
     [...page().querySelectorAll<HTMLAnchorElement>('a')].find(a => a.textContent!.trim() === label)!;
@@ -246,7 +247,6 @@ describe('VideoPlayer', () => {
       Then the page still shows "Trip 2"
     */
     await openVideo({ name: 'Trip', loved: true });
-    const editButton = () => page().querySelector<HTMLButtonElement>('button:has(mat-icon[fonticon="build"])')!;
 
     editButton().click();
     const [component, config] = dialog.open.mock.lastCall!;
@@ -287,10 +287,10 @@ describe('VideoPlayer', () => {
     }
 
     linkTo('bob').click();
-    expect(states.getState('/search', true)).toEqual({ author: 'bob' });
+    expect(states.takeState('/search', 'crossTab')).toEqual({ author: 'bob' });
 
     linkTo('beach').click();
-    expect(states.getState('/search', true)).toEqual({ tags: ['beach'] });
+    expect(states.takeState('/search', 'crossTab')).toEqual({ tags: ['beach'] });
   });
 
   it('reloads the video when it is changed elsewhere', async () => {
@@ -352,6 +352,52 @@ describe('VideoPlayer', () => {
     heart().click();
     await settle();
     expect(await answerLoved(true, 1)).toEqual({ videoId: 'v1', loved: true });
+  });
+
+  it('does not offer editing a video that is being migrated', async () => {
+    /*
+      Given an admin on the page of video "v1", which is being migrated
+      Then the edit button is disabled
+      And it says the video is being migrated
+    */
+    await openVideo({ isLocked: true });
+
+    expect(editButton().disabled).toBe(true);
+    expect(editButton().getAttribute('aria-label')).toContain('being migrated');
+  });
+
+  it('offers editing again once a migration ends in this tab', async () => {
+    /*
+      Given an admin on the page of video "v1", which is being migrated
+      When a migration tracked by this tab ends
+      Then "v1" is asked for again
+      When it arrives no longer locked
+      Then the edit button can be clicked
+    */
+    await openVideo({ isLocked: true });
+
+    TestBed.inject(VideoUpdateEventService).emitMigrated('Test-category/a', 'Target-category/b');
+    await settle();
+    const op = apollo.expectOne(GetVideoByIdDocument);
+    expect(op.operation.variables).toEqual({ videoId: 'v1' });
+    op.flushData({ getVideoById: aVideoDetail({ id: 'v1', isLocked: false }) });
+    await settle();
+
+    expect(editButton().disabled).toBe(false);
+  });
+
+  it('does not ask for an unlocked video again when a migration ends', async () => {
+    /*
+      Given an admin on the page of video "v1", which is not being migrated
+      When a migration tracked by this tab ends
+      Then "v1" is not asked for again
+    */
+    await openVideo({ isLocked: false });
+
+    TestBed.inject(VideoUpdateEventService).emitMigrated('Test-category/a', 'Target-category/b');
+    await settle();
+
+    apollo.expectNone(GetVideoByIdDocument);
   });
 
   it('checks the session when the video fails to load, and leaves for the login page if it is gone', async () => {
