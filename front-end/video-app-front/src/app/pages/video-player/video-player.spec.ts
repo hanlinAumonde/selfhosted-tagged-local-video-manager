@@ -92,6 +92,7 @@ describe('VideoPlayer', () => {
   const text = () => page().textContent!.replace(/\s+/g, ' ');
   const heart = () => page().querySelector<HTMLButtonElement>('#love-icon')!;
   const editButton = () => page().querySelector<HTMLButtonElement>('button:has(mat-icon[fonticon="build"])')!;
+  const deleteButton = () => page().querySelector<HTMLButtonElement>('button:has(mat-icon[fonticon="delete"])')!;
   const lovedCount = () => page().querySelector('#loved-count')!.textContent!.trim();
   const linkTo = (label: string) =>
     [...page().querySelectorAll<HTMLAnchorElement>('a')].find(a => a.textContent!.trim() === label)!;
@@ -320,10 +321,10 @@ describe('VideoPlayer', () => {
     expect(page().querySelector('h1')!.textContent).toBe('Trip 2');
   });
 
-  it('leaves for the home page when the video is deleted elsewhere', async () => {
+  it('leaves for the home page when the video is deleted', async () => {
     /*
       Given the page of video "v1"
-      When "v1" is deleted elsewhere
+      When "v1" is deleted
       Then a warning toast says the video was deleted
       And the user lands on the home page
     */
@@ -354,25 +355,28 @@ describe('VideoPlayer', () => {
     expect(await answerLoved(true, 1)).toEqual({ videoId: 'v1', loved: true });
   });
 
-  it('does not offer editing a video that is being migrated', async () => {
+  it('does not offer editing / deleting a video that is being migrated', async () => {
     /*
       Given an admin on the page of video "v1", which is being migrated
       Then the edit button is disabled
+      And the delete button is disabled
       And it says the video is being migrated
     */
     await openVideo({ isLocked: true });
 
     expect(editButton().disabled).toBe(true);
+    expect(deleteButton().disabled).toBe(true);
     expect(editButton().getAttribute('aria-label')).toContain('being migrated');
+    expect(deleteButton().getAttribute('aria-label')).toContain('being migrated');
   });
 
-  it('offers editing again once a migration ends in this tab', async () => {
+  it('offers editing / deleting again once a migration ends in this tab', async () => {
     /*
       Given an admin on the page of video "v1", which is being migrated
       When a migration tracked by this tab ends
       Then "v1" is asked for again
       When it arrives no longer locked
-      Then the edit button can be clicked
+      Then the edit / delete button can be clicked
     */
     await openVideo({ isLocked: true });
 
@@ -384,6 +388,7 @@ describe('VideoPlayer', () => {
     await settle();
 
     expect(editButton().disabled).toBe(false);
+    expect(deleteButton().disabled).toBe(false);
   });
 
   it('does not ask for an unlocked video again when a migration ends', async () => {

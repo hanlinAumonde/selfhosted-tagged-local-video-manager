@@ -20,7 +20,7 @@ import { GqlService } from '../../services/GQL-service/GQL.service';
 import { VideoEditPanel } from '../../shared/components/video-edit-panel/video-edit-panel';
 import { SeriesPanel } from '../../shared/components/series-panel/series-panel';
 import { VideoPlayerHost } from '../../shared/components/video-player-host/video-player-host';
-import { VideoEditPanelData } from '../../shared/models/panels.model';
+import { DeleteCheckPanelData, DeleteType, VideoEditPanelData } from '../../shared/models/panels.model';
 import { 
   ResultState, 
   VideoDetail, 
@@ -37,6 +37,7 @@ import { VideoUpdateType } from '../../shared/models/events.model';
 import { switchMap, EMPTY } from 'rxjs';
 import { ToastType } from '../../shared/models/toast.model';
 import { AuthService } from '../../services/auth-service/auth.service';
+import { DeleteCheckPanel } from '../../shared/components/delete-check-panel/delete-check-panel';
 
 @Component({
   selector: 'app-video-player',
@@ -69,6 +70,7 @@ export class VideoPlayer {
 
   searchPageApi = environment.searchpage_api;
   readonly lockedEditHint = 'This video is being migrated and cannot be edited';
+  readonly lockedDeleteHint = 'This video is being migrated and cannot be deleted';
 
   video = signal<ResultState<VideoDetail | null>>(this.gqlService.initialSignalData<VideoDetail | null>(null));
   
@@ -205,6 +207,21 @@ export class VideoPlayer {
         }
       }
     )
+  }
+
+  onDeleteClick(){
+    const videoData = this.video().data;
+    if (!videoData) return;
+
+    const dialogData = {
+      deleteType: DeleteType.Single,
+      videoIds: new Set<string>([videoData.id])
+    } as DeleteCheckPanelData;
+
+    this.dialog.open(DeleteCheckPanel, {
+      width: '400px',
+      data: dialogData
+    });
   }
 
   onTagClick(tagName: string) {
