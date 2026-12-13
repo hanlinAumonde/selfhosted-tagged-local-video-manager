@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { HarnessLoader } from '@angular/cdk/testing';
+import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
 import { MatButtonHarness } from '@angular/material/button/testing';
 import { MatRadioButtonHarness } from '@angular/material/radio/testing';
 import { MatSlideToggleHarness } from '@angular/material/slide-toggle/testing';
@@ -13,11 +14,13 @@ import { BatchPanelData, BatchPanelVideoItem } from '../../models/panels.model';
 import { ToastType } from '../../models/toast.model';
 import { ToastService } from '../../../services/toast-service/toast.service';
 import { VideoUpdateEventService } from '../../../services/video-update-event-service/video-update-event.service';
-import { BatchResultType, BatchUpdateSubscriptionDocument } from '../../../core/graphql/generated/graphql';
+import { BatchResultType, BatchUpdateSubscriptionDocument, GetSuggestionsDocument } from '../../../core/graphql/generated/graphql';
 import { apolloAsInTheApp } from '../../../../testing/apollo-testing';
 
 /** Apollo hands results to subscribers asynchronously. */
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));
+/** Tag suggestions are asked for this long after typing pauses. */
+const TAG_SUGGESTION_DEBOUNCE = 500;
 
 const item = (id: string, seriesName: string | null = null, seriesOrder: number | null = null): BatchPanelVideoItem =>
   ({ id, name: id, seriesName, seriesOrder });
@@ -70,13 +73,29 @@ describe('BatchOperationPanel', () => {
     await settle();
   }
 
-  const typeCreator = (name: string) => type('search', name);
+  const typeAuthor = (name: string) => type('search', name);
   const typeSeriesName = (name: string) => type('Search or type a new series name', name);
 
-  async function enterTag(list: 'add' | 'remove', tag: string) {
+  /** Types a tag and lets its suggestions arrive, none matching, which is when Enter is taken. */
+  async function typeTag(list: 'add' | 'remove', tag: string) {
     await type(`Enter a tag to ${list}`, tag);
+    await new Promise(resolve => setTimeout(resolve, TAG_SUGGESTION_DEBOUNCE + 50));
+    apollo.match(op => op.query === GetSuggestionsDocument && op.variables['input'].keyword.keyWord === tag)
+      .forEach(op => op.flushData({ getSuggestions: [] }));
+    await settle();
+  }
+
+  async function enterTag(list: 'add' | 'remove', tag: string) {
+    await typeTag(list, tag);
     input(`Enter a tag to ${list}`).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
+  }
+
+  /** The options a tag list offers once the user clicks it. */
+  async function offeredBy(list: 'add' | 'remove') {
+    const field = await loader.getHarness(MatAutocompleteHarness.with({ selector: `[placeholder="Enter a tag to ${list}"]` }));
+    await field.focus();
+    return Promise.all((await field.getOptions()).map(async option => (await option.getText()).replace(/\s+/g, ' ').trim()));
   }
 
   const chips = (list: 'add' | 'remove') => {
@@ -143,10 +162,10 @@ describe('BatchOperationPanel', () => {
     await settle();
   }
 
-  /** Opens the panel for two videos with a creator typed, ready to save. */
+  /** Opens the panel for two videos with an author typed, ready to save. */
   async function readyToSave() {
     await openPanel(forVideos(item('v1'), item('v2')));
-    await typeCreator('bob');
+    await typeAuthor('bob');
   }
 
   // ─── Scenarios ─────────────────────────────────────────────────────
@@ -155,33 +174,34 @@ describe('BatchOperationPanel', () => {
     it('cannot be saved until something would change', async () => {
       /*
         Given the panel is opened for videos "v1" and "v2"
-        Then "Edit" is disabled
+        Then it offers "Author", "Edit" is disabled
         When the user turns on "Modify series" but leaves the series name blank
         Then "Edit" is still disabled
-        When the user types the creator "  bob  "
+        When the user types the author "  bob  "
         Then "Edit" is enabled
       */
       await openPanel(forVideos(item('v1'), item('v2')));
       expect(text()).toContain('2 video(s) selected');
+      expect([...element().querySelectorAll('label')].map(l => l.textContent!.trim())).toContain('Author');
       expect(await isEnabled(SAVE)).toBe(false);
 
       await modifySeries();
       expect(await isEnabled(SAVE)).toBe(false);
 
-      await typeCreator('  bob  ');
+      await typeAuthor('  bob  ');
       expect(await isEnabled(SAVE)).toBe(true);
     });
 
-    it('sends the creator, the tags to add and the tags to remove in one update', async () => {
+    it('sends the author, the tags to add and the tags to remove in one update', async () => {
       /*
         Given the panel is opened for videos "v1" and "v2"
-        When the user types the creator "  bob  ", adds tag "new" and removes tag "old"
+        When the user types the author "  bob  ", adds tag "new" and removes tag "old"
         And saves
         Then one batch update is sent for "v1" and "v2" without a directory
-        And it carries the creator "bob", adds ["new"], removes ["old"] and has no series operation
+        And it carries the author "bob", adds ["new"], removes ["old"] and has no series operation
       */
       await openPanel(forVideos(item('v1'), item('v2')));
-      await typeCreator('  bob  ');
+      await typeAuthor('  bob  ');
       await enterTag('add', 'new');
       await enterTag('remove', 'old');
 
@@ -215,6 +235,23 @@ describe('BatchOperationPanel', () => {
       await enterTag('add', 'drama');
       expect(chips('add')).toEqual(['drama']);
       expect(chips('remove')).toEqual([]);
+    });
+
+    it('offers to add a new tag with Enter in the add list only', async () => {
+      /*
+        Given the panel is open for two videos
+        When the user types "zzz" in the add list, and no tag matches it
+        Then the add list says Enter adds "zzz"
+        When the user types "zzz" in the remove list, and no tag matches it
+        Then the remove list says nothing about Enter
+      */
+      await openPanel(forVideos(item('v1'), item('v2')));
+
+      await typeTag('add', 'zzz');
+      expect(await offeredBy('add')).toEqual(['No tags to suggest Press Enter to add "zzz"']);
+
+      await typeTag('remove', 'zzz');
+      expect(await offeredBy('remove')).toEqual(['No tags to suggest']);
     });
 
     it('describes the series the selection is in now', async () => {
@@ -304,7 +341,7 @@ describe('BatchOperationPanel', () => {
       await chooseClear();
       expect(text()).toContain('Series will be removed from all selected videos.');
 
-      // Only the series changes: no tag lists, creator or order ride along.
+      // Only the series changes: no tag lists, author or order ride along.
       expect(await sentInput()).toEqual({ videoIds: ['a', 'b'], relativePath: {}, seriesOperation: { clear: true } });
     });
   });

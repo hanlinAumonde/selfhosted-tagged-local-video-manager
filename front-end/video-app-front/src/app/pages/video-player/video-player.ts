@@ -27,11 +27,10 @@ import {
   VideoMutationDetail, 
   VideoRecordViewDetail 
 } from '../../shared/models/GQL-result.model';
+import { UNKNOWN_AUTHOR } from '../../shared/models/author.model';
 import { environment } from '../../../environments/environment';
-import { SearchPageParam } from '../../shared/models/search.model';
 import { Title } from '@angular/platform-browser';
 import { ToastService } from '../../services/toast-service/toast.service';
-import { PageStateService } from '../../services/Page-state-service/page-state.service';
 import { VideoUpdateEventService } from '../../services/video-update-event-service/video-update-event.service';
 import { VideoUpdateType } from '../../shared/models/events.model';
 import { switchMap, EMPTY } from 'rxjs';
@@ -57,7 +56,6 @@ import { DeleteCheckPanel } from '../../shared/components/delete-check-panel/del
 export class VideoPlayer {
   private route = inject(ActivatedRoute);
   private gqlService = inject(GqlService);
-  private stateService = inject(PageStateService);
   private dialog = inject(MatDialog);
   private title = inject(Title);
   private toastService = inject(ToastService);
@@ -68,7 +66,11 @@ export class VideoPlayer {
   private hasRecordedView = signal<boolean>(false);
   private videoDataLoaded = toSignal(this.route.data)
 
-  searchPageApi = environment.searchpage_api;
+  readonly videoSearchPage = environment.videosearch_api;
+  readonly authorPage = environment.authorpage_api;
+  /** Empty and Unknown alike mean nobody named the author, so there is no page to link to. */
+  author = computed(() => this.video().data?.author || UNKNOWN_AUTHOR);
+  isAuthorKnown = computed(() => this.author() !== UNKNOWN_AUTHOR);
   readonly lockedEditHint = 'This video is being migrated and cannot be edited';
   readonly lockedDeleteHint = 'This video is being migrated and cannot be deleted';
 
@@ -188,7 +190,6 @@ export class VideoPlayer {
     if (!videoData) return;
 
     const dialogData: VideoEditPanelData = {
-      mode: 'full',
       video: videoData as VideoDetail,
     };
 
@@ -222,22 +223,6 @@ export class VideoPlayer {
       width: '400px',
       data: dialogData
     });
-  }
-
-  onTagClick(tagName: string) {
-    this.stateService.setState<SearchPageParam>(
-      environment.searchpage_api, 
-      { tags: [tagName]}, 
-      'crossTab'
-    );
-  }
-
-  onAuthorClick(author: string) {
-    this.stateService.setState<SearchPageParam>(
-      environment.searchpage_api, 
-      { author: author }, 
-      'crossTab'
-    );
   }
 
   toVideoDetailResultState(updatedData: VideoMutationDetail | VideoRecordViewDetail, 

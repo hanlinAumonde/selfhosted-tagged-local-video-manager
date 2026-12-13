@@ -17,48 +17,18 @@ describe('PageStateService', () => {
   });
 
   describe('handed-over states (read once)', () => {
-    it('hands a tab-only state back once', () => {
+    it('hands a state back once', () => {
       /*
-        Given a search state { page: 3, tags: ["4k"] } was saved for this tab under "search"
-        When it is taken as a cross-tab state
-        Then nothing comes back
-        When it is taken for this tab
-        Then the same state comes back
-        When it is taken for this tab again
-        Then nothing comes back
-      */
-      state.setState('search', { page: 3, tags: ['4k'] }, 'tab');
-
-      expect(state.takeState('search', 'crossTab')).toBeUndefined();
-      expect(state.takeState('search', 'tab')).toEqual({ page: 3, tags: ['4k'] });
-      expect(state.takeState('search', 'tab')).toBeUndefined();
-    });
-
-    it('hands a cross-tab state back once', () => {
-      /*
-        Given a search state { tags: ["4k"] } was saved for other tabs under "search"
-        When it is taken as a cross-tab state
+        Given the state { page: 3, tags: ["4k"] } was saved under "browser"
+        When it is taken
         Then the same state comes back
         When it is taken again
         Then nothing comes back
       */
-      state.setState('search', { tags: ['4k'] }, 'crossTab');
+      state.setState('browser', { page: 3, tags: ['4k'] });
 
-      expect(state.takeState('search', 'crossTab')).toEqual({ tags: ['4k'] });
-      expect(state.takeState('search', 'crossTab')).toBeUndefined();
-    });
-
-    it('keeps tab-only and cross-tab states under the same key apart', () => {
-      /*
-        Given state "tab" was saved for this tab and state "shared" for other tabs, both under "search"
-        When each is taken
-        Then the tab-only take returns "tab" and the cross-tab take returns "shared"
-      */
-      state.setState('search', 'tab', 'tab');
-      state.setState('search', 'shared', 'crossTab');
-
-      expect(state.takeState('search', 'tab')).toBe('tab');
-      expect(state.takeState('search', 'crossTab')).toBe('shared');
+      expect(state.takeState('browser')).toEqual({ page: 3, tags: ['4k'] });
+      expect(state.takeState('browser')).toBeUndefined();
     });
 
     it('round-trips values that look empty', () => {
@@ -68,47 +38,25 @@ describe('PageStateService', () => {
         Then each comes back as saved, not as nothing
       */
       const saved: [string, unknown][] = [['zero', 0], ['blank', ''], ['no', false], ['none', []]];
-      for (const [key, value] of saved) state.setState(key, value, 'tab');
+      for (const [key, value] of saved) state.setState(key, value);
 
-      expect(saved.map(([key]) => state.takeState(key, 'tab'))).toEqual([0, '', false, []]);
+      expect(saved.map(([key]) => state.takeState(key))).toEqual([0, '', false, []]);
     });
 
-    it('clears one key in one scope only', () => {
+    it('clears every state but no preference', () => {
       /*
-        Given state "a" for this tab under "search", state "b" for other tabs under "search",
-          and state "c" for this tab under "home"
-        When the tab-only "search" state is cleared
-        Then taking it returns nothing
-        And the cross-tab "search" state and the tab-only "home" state are still there
-      */
-      state.setState('search', 'a', 'tab');
-      state.setState('search', 'b', 'crossTab');
-      state.setState('home', 'c', 'tab');
-
-      state.clearState('search', 'tab');
-
-      expect(state.takeState('search', 'tab')).toBeUndefined();
-      expect(state.takeState('search', 'crossTab')).toBe('b');
-      expect(state.takeState('home', 'tab')).toBe('c');
-    });
-
-    it('clears every tab-only state but no cross-tab state or preference', () => {
-      /*
-        Given tab-only states under "search" and "home", a cross-tab state under "search",
-          and the preference "theme" set to "dark"
+        Given states under "browser" and "home", and the preference "theme" set to "dark"
         When all tab states are cleared
-        Then neither tab-only state comes back
-        And the cross-tab state and the "theme" preference still do
+        Then neither state comes back
+        And the "theme" preference still does
       */
-      state.setState('search', 'a', 'tab');
-      state.setState('home', 'b', 'tab');
-      state.setState('search', 'shared', 'crossTab');
+      state.setState('browser', 'a');
+      state.setState('home', 'b');
       state.setPreference('theme', 'dark');
 
       state.clearAllTabStates();
 
-      expect([state.takeState('search', 'tab'), state.takeState('home', 'tab')]).toEqual([undefined, undefined]);
-      expect(state.takeState('search', 'crossTab')).toBe('shared');
+      expect([state.takeState('browser'), state.takeState('home')]).toEqual([undefined, undefined]);
       expect(state.getPreference('theme')).toBe('dark');
     });
   });

@@ -1,4 +1,5 @@
 import {
+    SearchAuthorsQuery,
     BatchUpdateSubscriptionSubscription,
     BrowseDirectoryQuery,
     CancelMigrationMutation,
@@ -15,6 +16,7 @@ import {
     MigrationPreflightMutation,
     MigrationProgressSubscription,
     RecordVideoViewMutation,
+    RelatedTagsQuery,
     SetVideoLovedMutation,
     SearchVideosQuery,
     UpdateVideoMetadataMutation
@@ -29,6 +31,10 @@ export interface ResultState<T> {
 export type VideoDetail = GetVideoByIdQuery['getVideoById'];
 
 export type GetTopTagsDetail = GetTopTagsQuery['getTopTags'];
+
+export type AuthorSearchDetail = SearchAuthorsQuery['searchAuthors'];
+
+export type RelatedTagsDetail = RelatedTagsQuery['relatedTags'];
 
 export type SearchVideosDetail = SearchVideosQuery['SearchVideos'];
 export type SearchedVideo = SearchVideosQuery['SearchVideos']['videos'][0];

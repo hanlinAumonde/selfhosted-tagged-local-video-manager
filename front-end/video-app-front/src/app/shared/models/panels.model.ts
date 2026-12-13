@@ -1,8 +1,5 @@
-import { UpdateVideoMetadataInput } from '../../core/graphql/generated/graphql';
 import { BrowsedVideo, VideoDetail } from './GQL-result.model';
 
-
-export type VideoEditPanelMode = 'full' | 'filter';
 
 export interface BatchPanelVideoItem {
   id: string;
@@ -27,15 +24,11 @@ export interface EditFormState {
   tags: string[];
 }
 
-export type SaveEventData = UpdateVideoMetadataInput | string[];
-
 // VideoEditPanel requires: id, name, author, introduction, tags
 export type EditableVideo = VideoDetail | BrowsedVideo;
 
 export interface VideoEditPanelData {
-  mode: VideoEditPanelMode;
-  video?: EditableVideo;
-  selectedTags?: string[];
+  video: EditableVideo;
 }
 
 

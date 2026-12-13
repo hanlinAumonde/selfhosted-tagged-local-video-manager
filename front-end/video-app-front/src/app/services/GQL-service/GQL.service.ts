@@ -3,10 +3,13 @@ import {
   MyLovedVideosGQL,
   MyViewHistoryGQL,
   GetSuggestionsGQL,
-  GetTopTagsAsSuggestionGQL,
   GetTopTagsGQL,
   GetVideoByIdGQL,
   SearchVideosGQL,
+  RelatedTagsGQL,
+  SearchAuthorsGQL,
+  AuthorVideosGQL,
+  AuthorSortOption,
   RandomVideosGQL,
   RecordVideoViewGQL,
   SetVideoLovedGQL,
@@ -55,6 +58,7 @@ import {
 import { ObservableQuery } from '@apollo/client';
 import { DeepPartial } from '@apollo/client/utilities';
 import {
+  AuthorSearchDetail,
   BatchUpdateVideosDetail,
   BrowseDirectoryDetail,
   CancelMigrationTaskDetail,
@@ -68,6 +72,7 @@ import {
   MigrationProgressEvent,
   MigrationSummaryDetail,
   MigrationTaskListDetail,
+  RelatedTagsDetail,
   ResultState,
   SearchVideosDetail,
   SearchedVideo,
@@ -77,7 +82,7 @@ import {
   VideoMutationDetail,
   VideoRecordViewDetail
 } from '../../shared/models/GQL-result.model';
-import { LibraryListKind } from '../../shared/models/search.model';
+import { LibraryListKind, TagSuggestions, VideoFilters } from '../../shared/models/search.model';
 import { Apollo } from 'apollo-angular';
 import { ValidationService } from '../validation-service/validation.service';
 import { ToastService } from '../toast-service/toast.service';
@@ -89,10 +94,12 @@ import { authErrorCode } from '../../core/graphql/auth-error-link';
 })
 export class GqlService {
   private getSuggestionsGQL = inject(GetSuggestionsGQL)
-  private getTopTagsAsSuggestionGQL = inject(GetTopTagsAsSuggestionGQL)
   private getTopTagsGQL = inject(GetTopTagsGQL)
   private getVideoByIdGQL = inject(GetVideoByIdGQL)
   private searchVideosGQL = inject(SearchVideosGQL)
+  private relatedTagsGQL = inject(RelatedTagsGQL)
+  private searchAuthorsGQL = inject(SearchAuthorsGQL)
+  private authorVideosGQL = inject(AuthorVideosGQL)
   private randomVideosGQL = inject(RandomVideosGQL)
   private myLovedVideosGQL = inject(MyLovedVideosGQL)
   private myViewHistoryGQL = inject(MyViewHistoryGQL)
@@ -135,11 +142,12 @@ export class GqlService {
     gqlObservable: Observable<ObservableQuery.Result<TData, "empty" | "complete" | "streaming" | "partial"> | Apollo.MutateResult<TData>>,
     dataExtractor: (data: NonNullable<TData> | NonNullable<DeepPartial<TData>>) => TResult | null,
     isWatchQuery: boolean = true,
+    toastErrors: boolean = true,
   ): Observable<ResultState<TResult>> {
     return gqlObservable.pipe(
         tap(result => {
           // The auth error link has already dealt with these: a redirect or its own toast.
-          if (result.error && !authErrorCode(result.error)) this.reportError(result.error.message);
+          if (toastErrors && result.error && !authErrorCode(result.error)) this.reportError(result.error.message);
         }),
         map(result => ({
           loading: isWatchQuery? (result.loading ?? true) : false,
@@ -148,7 +156,7 @@ export class GqlService {
         })),
         catchError((error) => {
           const message = error.message ?? 'An unknown error occurred';
-          this.reportError(message);
+          if (toastErrors) this.reportError(message);
           return of<ResultState<TResult>>({ loading: false, error: message, data: null });
         }),
       )
@@ -160,42 +168,52 @@ export class GqlService {
 
   // ----------------------------Query----------------------------
 
-  private getTopTagsAsSuggestionQuery(): Observable<ResultState<string[]>>{
-    return this.toResultStateObservable(
-      this.getTopTagsAsSuggestionGQL.fetch(),
-      (data) => {
-        return this.filterUndefinedResult(
-          this.filterUndefinedResult(data?.getTopTags ?? []).map(tag => tag.name)
-        );
-      },
-      false
+  getSuggestionsQuery(formValueChanges: Observable<string | null>, field: SearchField): Observable<ResultState<string[]>> {
+    return this.typingPaused(formValueChanges, field).pipe(
+      switchMap(keyword => keyword ? this.suggestionsOf(keyword, field) : of(this.initialSignalData<string[]>([])))
     )
   }
 
-  getSuggestionsQuery(formValueChanges: Observable<string | null>, field: SearchField): Observable<ResultState<string[]>> {
-    return formValueChanges.pipe(
+  /**
+   * The existing tags to suggest: those matching the typed text or, while there is none, the
+   * ones most common among the videos given, with how many of them carry each.
+   */
+  tagSuggestionsQuery(typed: Observable<string | null>, videoFilters: Observable<VideoFilters>): Observable<TagSuggestions> {
+    return this.typingPaused(typed, SearchField.Tag).pipe(
+      switchMap(keyword => keyword
+        ? this.suggestionsOf(keyword, SearchField.Tag).pipe(
+            map(result => ({ ...result, keyword, data: result.data?.map(name => ({ name })) ?? null })),
+          )
+        : videoFilters.pipe(
+            switchMap(filters => this.relatedTagsQuery(filters)),
+            map(result => ({ ...result, keyword: '' })),
+          )
+      )
+    )
+  }
+
+  private typingPaused(typed: Observable<string | null>, field: SearchField) {
+    return typed.pipe(
       this.validationService.filterValidInput(field),
       debounceTime(500),
       distinctUntilChanged(),
-      switchMap(keyword => 
-        (!keyword || keyword.length < 1)? 
-        (field === SearchField.Tag? this.getTopTagsAsSuggestionQuery() : of(this.initialSignalData<string[]>([]))) 
-        :
-        this.toResultStateObservable(
-          this.getSuggestionsGQL.fetch({
-            variables: {
-              input: {
-                keyword: {
-                  keyWord: keyword
-                },
-                suggestionType: field
-              }
-            } as QueryGetSuggestionsArgs
-          }),
-          (data) => this.filterUndefinedResult(data?.getSuggestions ?? []),
-          false
-        )        
-      )
+    )
+  }
+
+  private suggestionsOf(keyword: string, field: SearchField): Observable<ResultState<string[]>> {
+    return this.toResultStateObservable(
+      this.getSuggestionsGQL.fetch({
+        variables: {
+          input: {
+            keyword: {
+              keyWord: keyword
+            },
+            suggestionType: field
+          }
+        } as QueryGetSuggestionsArgs
+      }),
+      (data) => this.filterUndefinedResult(data?.getSuggestions ?? []),
+      false
     )
   }
 
@@ -225,10 +243,49 @@ export class GqlService {
     } as VideoSearchInput;
     return this.toResultStateObservable(
       this.searchVideosGQL.watch({ variables: { input: input }}).valueChanges,
+      (data) => this.toVideoPage(data.SearchVideos)
+    )
+  }
+
+  private toVideoPage(result: DeepPartial<SearchVideosDetail> | undefined): SearchVideosDetail {
+    return {
+      pagination: result?.pagination ?? { size: 0, currentPageNumber: 0, totalCount: 0 },
+      videos: this.filterUndefinedResult(result?.videos ?? []),
+    } as SearchVideosDetail;
+  }
+
+  searchAuthorsQuery(keyword: string, sortBy: AuthorSortOption, page: number): Observable<ResultState<AuthorSearchDetail>> {
+    return this.toResultStateObservable(
+      this.searchAuthorsGQL.watch({ variables: { input: { keyword, sortBy, currentPageNumber: page } } }).valueChanges,
       (data) => ({
-        pagination: data.SearchVideos?.pagination ?? { size: 0, currentPageNumber: 0, totalCount: 0 },
-        videos: this.filterUndefinedResult(data.SearchVideos?.videos ?? [])
-      } as SearchVideosDetail)
+        pagination: data.searchAuthors?.pagination ?? { size: 0, currentPageNumber: 0, totalCount: 0 },
+        authors: this.filterUndefinedResult(data.searchAuthors?.authors ?? []),
+      } as AuthorSearchDetail)
+    )
+  }
+
+  /** One page of the videos of exactly this author, in a search result's shape. */
+  authorVideosQuery(name: string, sortBy: VideoSortOption, page: number): Observable<ResultState<SearchVideosDetail>> {
+    return this.toResultStateObservable(
+      this.authorVideosGQL.watch({ variables: { input: { name, sortBy, currentPageNumber: page } } }).valueChanges,
+      (data) => this.toVideoPage(data.authorVideos)
+    )
+  }
+
+  /**
+   * The tags found most often on the videos a search matches, each with how many of them
+   * carry it. Fails without a toast: they are an aid to searching, not what was searched for.
+   */
+  private relatedTagsQuery({ tags, author, title }: VideoFilters): Observable<ResultState<RelatedTagsDetail>> {
+    return this.toResultStateObservable(
+      this.relatedTagsGQL.fetch({
+        variables: {
+          input: { tags, author: { keyWord: author || undefined }, titleKeyword: { keyWord: title || undefined } }
+        }
+      }),
+      (data) => this.filterUndefinedResult(data.relatedTags ?? []) as RelatedTagsDetail,
+      false,
+      false
     )
   }
 
@@ -249,13 +306,9 @@ export class GqlService {
   /** One page of the current user's loved videos or watch history, in a search result's shape. */
   myLibraryQuery(list: LibraryListKind, page: number): Observable<ResultState<SearchVideosDetail>> {
     const variables = { input: { page } };
-    const toDetail = (result: DeepPartial<SearchVideosDetail> | undefined) => ({
-      pagination: result?.pagination ?? { size: 0, currentPageNumber: 0, totalCount: 0 },
-      videos: this.filterUndefinedResult(result?.videos ?? []),
-    } as SearchVideosDetail);
     return list === 'loved'
-      ? this.toResultStateObservable(this.myLovedVideosGQL.watch({ variables }).valueChanges, data => toDetail(data.myLovedVideos))
-      : this.toResultStateObservable(this.myViewHistoryGQL.watch({ variables }).valueChanges, data => toDetail(data.myViewHistory));
+      ? this.toResultStateObservable(this.myLovedVideosGQL.watch({ variables }).valueChanges, data => this.toVideoPage(data.myLovedVideos))
+      : this.toResultStateObservable(this.myViewHistoryGQL.watch({ variables }).valueChanges, data => this.toVideoPage(data.myViewHistory));
   }
 
   getVideoByIdQuery(videoId: string): Observable<ResultState<VideoDetail | null>> {

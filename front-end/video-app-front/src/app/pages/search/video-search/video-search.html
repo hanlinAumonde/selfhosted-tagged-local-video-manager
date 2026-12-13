@@ -1,0 +1,120 @@
+<div
+  class="p-6 min-h-[calc(100vh-5rem)] @container"
+  [class]="search().searched ? '' : 'flex flex-col justify-center'"
+>
+  <!-- Main bar -->
+  <div class="flex items-center gap-2 px-4 py-2 mx-auto w-full max-w-5xl rounded-3xl border border-gray-300
+              dark:border-gray-600 bg-white dark:bg-neutral-800 shadow-sm">
+    <app-search-mode-select mode="videos" />
+    <app-tag-chip-input
+      class="flex-1 min-w-0"
+      [inline]="true"
+      label="Tags"
+      placeholder="Search by tags"
+      [relatedTo]="filters()"
+      [value]="search().tags"
+      (valueChange)="onTagsChange($event)"
+      (repeated)="onTagsChange(search().tags)"
+    />
+    <app-bar-menu
+      class="shrink-0 pl-3 border-l border-gray-300 dark:border-gray-600"
+      label="Sort by"
+      [options]="sortOptions"
+      [current]="search().sortBy"
+      (picked)="onSortChange($event)"
+    />
+    <button
+      type="button"
+      aria-label="Search"
+      (click)="onSearch()"
+      [disabled]="searchForm().invalid()"
+      class="w-10 h-10 rounded-full bg-gray-800 hover:bg-gray-700 dark:bg-gray-600 dark:hover:bg-gray-500
+             disabled:bg-gray-400 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0"
+    >
+      <mat-icon fontIcon="search"></mat-icon>
+    </button>
+  </div>
+
+  <!-- Secondary filters -->
+  <div class="flex flex-wrap items-center justify-center gap-3 mt-3 mx-auto w-full max-w-4xl text-sm">
+    @for (filter of textFilters; track filter.key) {
+      <div class="flex-1 min-w-56 flex items-center px-3 py-1 rounded-full border border-gray-300 dark:border-gray-600
+                  bg-white dark:bg-neutral-800">
+        <span class="font-medium px-2 py-0.5 rounded shrink-0" [class]="filter.labelClass">{{ filter.label }}</span>
+        <input
+          type="text"
+          [attr.aria-label]="filter.label"
+          [formField]="searchForm[filter.key]"
+          [matAutocomplete]="suggested"
+          #panel="matAutocompleteTrigger"
+          [class.text-red-500]="searchForm[filter.key]().invalid()"
+          class="flex-1 px-2 py-1 outline-none bg-transparent min-w-0 dark:text-gray-100"
+          (keydown.enter)="panel.closePanel(); onSearch()"
+        />
+        @if (draft()[filter.key]) {
+          <button
+            type="button"
+            [attr.aria-label]="'Clear ' + filter.label"
+            (click)="setText(filter.key, '')"
+            class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 flex items-center"
+          >
+            <mat-icon class="text-lg!" fontIcon="close"></mat-icon>
+          </button>
+        }
+        <mat-autocomplete #suggested="matAutocomplete" (optionSelected)="onSuggestionPicked(filter.key, $event.option.value)">
+          @if (filter.suggestions().loading && draft()[filter.key]) {
+            <mat-option disabled>
+              <mat-progress-spinner diameter="20" mode="indeterminate"></mat-progress-spinner>
+              <span class="ml-2">Loading...</span>
+            </mat-option>
+          } @else {
+            @for (suggestion of filter.suggestions().data; track suggestion) {
+              <mat-option [value]="suggestion">
+                <span class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-full text-sm font-semibold truncate">{{ suggestion }}</span>
+              </mat-option>
+            } @empty {
+              <mat-option disabled>No result</mat-option>
+            }
+          }
+        </mat-autocomplete>
+      </div>
+    }
+  </div>
+
+  @if (search().searched) {
+    <div class="animate-fade-in m-10">
+      @if (results().loading) {
+        <app-pagination [isActive]="false" />
+        <div class="grid @4xl:grid-cols-5 grid-cols-3 gap-4 mb-10 mt-10">
+          @for (card of skeletonCards; track card) {
+            <app-video-card />
+          }
+        </div>
+      } @else if (results().error) {
+        <div class="text-center py-12">
+          <mat-icon fontIcon="error_outline"></mat-icon>
+          <p class="mt-4 text-gray-600 dark:text-gray-400">Failed to load search results</p>
+        </div>
+      } @else if (videos().length > 0) {
+        @if (totalPages() > 1) {
+          <app-pagination
+            [isActive]="true"
+            [currentPage]="search().page"
+            [totalPages]="totalPages()"
+            (pageChanged)="onPageChange($event)"
+          />
+        }
+        <div class="grid @4xl:grid-cols-5 grid-cols-3 gap-4 mb-10 mt-10">
+          @for (video of videos(); track video.id) {
+            <app-video-card [video]="video" />
+          }
+        </div>
+      } @else {
+        <div class="text-center py-12">
+          <mat-icon fontIcon="search_off"></mat-icon>
+          <p class="mt-4 text-gray-600 dark:text-gray-400">No videos found. Try adjusting your search criteria.</p>
+        </div>
+      }
+    </div>
+  }
+</div>

@@ -14,8 +14,7 @@ import {
   DeleteCheckPanelData,
   DeleteType,
   MigrationPanelData,
-  VideoEditPanelData,
-  VideoEditPanelMode
+  VideoEditPanelData
 } from '../../models/panels.model';
 import { isNodeLocked, nodeDirectory } from '../../models/management.model';
 
@@ -57,7 +56,6 @@ export class FileNodeMenu {
     this.dialog.open(VideoEditPanel, {
       width: '500px',
       data: {
-        mode: 'full' as VideoEditPanelMode,
         video: video
       } as VideoEditPanelData
     });

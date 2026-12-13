@@ -3,18 +3,22 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { MatButtonHarness } from '@angular/material/button/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { ApolloTestingModule } from 'apollo-angular/testing';
+import { ApolloTestingController, ApolloTestingModule } from 'apollo-angular/testing';
 
 import { SearchPanel } from './search-panel';
+import { GetSuggestionsDocument } from '../../../core/graphql/generated/graphql';
 import { environment } from '../../../../environments/environment';
 
 /** Apollo hands results to subscribers asynchronously. */
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));
+/** Tag suggestions are asked for this long after typing pauses. */
+const TAG_SUGGESTION_DEBOUNCE = 500;
 
 describe('SearchPanel', () => {
   let fixture: ComponentFixture<SearchPanel>;
   let loader: HarnessLoader;
   let close: ReturnType<typeof vi.fn>;
+  let apollo: ApolloTestingController;
 
   beforeEach(async () => {
     close = vi.fn();
@@ -25,6 +29,7 @@ describe('SearchPanel', () => {
         { provide: MAT_DIALOG_DATA, useValue: { directoryPath: 'local/movies' } },
       ],
     });
+    apollo = TestBed.inject(ApolloTestingController);
     fixture = TestBed.createComponent(SearchPanel);
     loader = TestbedHarnessEnvironment.loader(fixture);
     await settle();
@@ -55,8 +60,16 @@ describe('SearchPanel', () => {
   const typeName = (value: string) => type('Part of the video name', value);
   const typeAuthor = (value: string) => type('Part of the author name', value);
 
-  async function addTag(tag: string) {
-    await type('A video must carry every tag listed', tag);
+  /**
+   * Types a tag, lets the library's tags matching it (`matches`) arrive, which is when Enter
+   * is taken, and presses Enter.
+   */
+  async function addTag(typed: string, matches = [typed]) {
+    await type('A video must carry every tag listed', typed);
+    await new Promise(resolve => setTimeout(resolve, TAG_SUGGESTION_DEBOUNCE + 50));
+    apollo.expectOne(op => op.query === GetSuggestionsDocument && op.variables['input'].keyword.keyWord === typed)
+      .flushData({ getSuggestions: matches });
+    await settle();
     field('A video must carry every tag listed').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
   }
@@ -102,6 +115,21 @@ describe('SearchPanel', () => {
     await settle();
 
     expect(close).toHaveBeenCalledExactlyOnceWith({ name: 'trip', author: 'bob', tags: ['travel'] });
+  });
+
+  it('takes the typed tag as it is, even when other tags are suggested for it', async () => {
+    /*
+      Given the panel is open
+      When the user types tag "trav", the tags matching it, "travel" and "travelogue", arrive and the user presses Enter
+      And searches
+      Then the panel closes with tags "trav"
+    */
+    await addTag('trav', ['travel', 'travelogue']);
+
+    await (await searchButton()).click();
+    await settle();
+
+    expect(close).toHaveBeenCalledExactlyOnceWith({ name: '', author: '', tags: ['trav'] });
   });
 
   it('refuses a name longer than allowed', async () => {

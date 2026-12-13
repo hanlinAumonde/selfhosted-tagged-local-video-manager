@@ -81,6 +81,18 @@ query RandomVideos($input: RandomVideosInput!) {
 }
 """
 
+SEARCH_AUTHORS = """
+query SearchAuthors($input: AuthorSearchInput!) {
+  searchAuthors(input: $input) { pagination { totalCount } authors { name videoCount } }
+}
+"""
+
+AUTHOR_VIDEOS = """
+query AuthorVideos($input: AuthorVideosInput!) {
+  authorVideos(input: $input) { pagination { totalCount } videos { id name author } }
+}
+"""
+
 GET_TOP_TAGS = """
 query GetTopTags {
   getTopTags { name count }

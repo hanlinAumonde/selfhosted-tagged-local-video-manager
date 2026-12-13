@@ -8,6 +8,7 @@ import { Pagination } from '../../../shared/components/pagination/pagination';
 import { VideoCard } from '../../../shared/components/video-card/video-card';
 import { ResultState, SearchVideosDetail } from '../../../shared/models/GQL-result.model';
 import { LibraryListKind } from '../../../shared/models/search.model';
+import { leavePagePastEnd, pageIn, totalPagesOf } from '../../../shared/paged-list';
 
 const TEXT: Record<LibraryListKind, { heading: string; empty: string }> = {
   loved: { heading: 'Loved videos', empty: 'You have not loved any video yet' },
@@ -30,12 +31,7 @@ export class LibraryList {
   readonly list: LibraryListKind = this.route.snapshot.data['list'];
   readonly text = TEXT[this.list];
 
-  private page$ = this.route.queryParamMap.pipe(
-    map(params => {
-      const page = parseInt(params.get('page') ?? '', 10);
-      return isNaN(page) || page < 1 ? 1 : page;
-    }),
-  );
+  private page$ = this.route.queryParamMap.pipe(map(pageIn));
 
   currentPage = toSignal(this.page$, { initialValue: 1 });
 
@@ -46,7 +42,7 @@ export class LibraryList {
   results = toSignal<ResultState<SearchVideosDetail | null>, ResultState<SearchVideosDetail | null>>(
     combineLatest([this.page$, this.events.onEvent().pipe(startWith(null))]).pipe(
       switchMap(([page]) => this.gqlService.myLibraryQuery(this.list, page).pipe(
-        tap(result => this.keepPageInRange(page, result.loading ? null : result.data)),
+        tap(result => leavePagePastEnd(this.router, this.route, page, result)),
       )),
       takeUntilDestroyed(),
     ),
@@ -55,21 +51,9 @@ export class LibraryList {
 
   videos = computed(() => this.results().data?.videos ?? []);
 
-  totalPages = computed(() => {
-    const pagination = this.results().data?.pagination;
-    return pagination && pagination.size > 0 ? Math.ceil(pagination.totalCount / pagination.size) : 0;
-  });
+  totalPages = computed(() => totalPagesOf(this.results().data));
 
   onPageChange(page: number) {
     void this.router.navigate([], { relativeTo: this.route, queryParams: { page } });
-  }
-
-  // The list shrank under the page on screen (emptied elsewhere, or a stale URL): land on
-  // the last page that still has something rather than on an empty one.
-  private keepPageInRange(page: number, data: SearchVideosDetail | null) {
-    const pagination = data?.pagination;
-    if (!pagination || pagination.size === 0) return;
-    const lastPage = Math.max(1, Math.ceil(pagination.totalCount / pagination.size));
-    if (page > lastPage) this.onPageChange(lastPage);
   }
 }

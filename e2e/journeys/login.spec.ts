@@ -36,13 +36,13 @@ test('a visitor is sent to log in and comes back to the page they asked for', as
   */
   await page.goto('/search');
 
-  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fsearch$/);
+  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fsearch%2Fvideos$/);
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
   await expect(page.locator('app-sidebar')).toHaveCount(0);
 
   await logIn(page, env['ADMIN_PASSWORD']);
 
-  await expect(page).toHaveURL(/\/search$/);
+  await expect(page).toHaveURL(/\/search\/videos$/);
   await expect(page.locator('app-header')).toContainText(env['ADMIN_USERNAME']);
 });
 
@@ -119,8 +119,8 @@ test('logging out in one tab sends the other tabs to the login page on their own
 
   await logOut(page);
 
-  await expect(other).toHaveURL(/\/login\?returnUrl=%2Fsearch$/);
+  await expect(other).toHaveURL(/\/login\?returnUrl=%2Fsearch%2Fvideos$/);
 
   await logIn(page, env['ADMIN_PASSWORD']);
-  await expect(other).toHaveURL(/\/search$/);
+  await expect(other).toHaveURL(/\/search\/videos$/);
 });

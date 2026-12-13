@@ -3,15 +3,20 @@ import strawberry
 from src.config import Settings
 from src.context import ContextEnum, get_context_value
 from src.errors import DatabaseOperationError
-from src.features.catalog.catalog_service import CatalogService, VideoSearchCriteria
+from src.features.catalog.catalog_service import CatalogService, VideoSearchCriteria, VideoSearchPage
 from src.features.catalog.series_service import SeriesService
 from src.features.catalog.tag_operation_service import TagOperationService
 from src.logger import get_logger
 from src.resolvers.utils import series_positions, to_video, validate_input
 from src.schema.types.fileBrowse_type import VideoMutationResult
 from src.schema.types.search_type import (
+    Author,
+    AuthorSearchInput,
+    AuthorSearchResult,
+    AuthorVideosInput,
     Pagination,
     RandomVideosInput,
+    RelatedTagsInput,
     SearchFrom,
     SuggestionInput,
     VideoSearchInput,
@@ -53,7 +58,10 @@ async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) 
             sort_by=validated_input.sortBy,
         )
     )
+    return await _video_page(page, info)
 
+
+async def _video_page(page: VideoSearchPage, info: strawberry.Info) -> VideoSearchResult:
     positions = await series_positions(info, page.videos)
     return VideoSearchResult(
         pagination=Pagination(
@@ -70,6 +78,89 @@ async def resolve_search_videos(input: VideoSearchInput, info: strawberry.Info) 
             for video in page.videos
         ],
     )
+
+
+async def resolve_search_authors(input: AuthorSearchInput, info: strawberry.Info) -> AuthorSearchResult:
+    """
+    One page of the authors whose name contains the keyword.
+
+    :param input: The keyword, the order and the page.
+    :type input: AuthorSearchInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: The authors, each with how many videos they have.
+    :rtype: AuthorSearchResult
+    """
+    validated_input = validate_input(input, logger, "AuthorSearchInput")
+
+    settings: Settings = get_context_value(info, ContextEnum.SETTINGS)
+    catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+
+    page = await catalogService.search_authors(
+        keyword=validated_input.keyword,
+        sort_by=validated_input.sortBy,
+        page_number=validated_input.currentPageNumber,
+        page_size=settings.page_size_default.authors,
+    )
+    return AuthorSearchResult(
+        pagination=Pagination(
+            size=page.page_size,
+            totalCount=page.total_count,
+            currentPageNumber=page.page_number,
+        ),
+        authors=[Author(name=a.name, videoCount=a.video_count) for a in page.authors],
+    )
+
+
+async def resolve_author_videos(input: AuthorVideosInput, info: strawberry.Info) -> VideoSearchResult:
+    """
+    One page of an author's videos; empty when nobody has that name.
+
+    :param input: The author's exact name, the order and the page.
+    :type input: AuthorVideosInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: The page, shaped like a video search.
+    :rtype: VideoSearchResult
+    """
+    validated_input = validate_input(input, logger, "AuthorVideosInput")
+
+    settings: Settings = get_context_value(info, ContextEnum.SETTINGS)
+    catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+
+    page = await catalogService.author_videos(
+        author=validated_input.name,
+        sort_by=validated_input.sortBy,
+        page_number=validated_input.currentPageNumber,
+        page_size=settings.page_size_default.author_videos,
+    )
+    return await _video_page(page, info)
+
+
+async def resolve_related_tags(input: RelatedTagsInput, info: strawberry.Info) -> list[VideoTag]:
+    """
+    The tags to narrow a video search with, each with how many videos it would leave.
+
+    :param input: The criteria of the video search.
+    :type input: RelatedTagsInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: The most common tags of the videos found, without the ones already chosen.
+    :rtype: list[VideoTag]
+    """
+    validated_input = validate_input(input, logger, "RelatedTagsInput")
+
+    settings: Settings = get_context_value(info, ContextEnum.SETTINGS)
+    catalogService: CatalogService = get_context_value(info, ContextEnum.CATALOG_SERVICE)
+
+    title, author = validated_input.titleKeyword, validated_input.author
+    related = await catalogService.related_tags(
+        limit=settings.page_size_default.related_tags,
+        title_keyword=title.keyWord if title else None,
+        author=author.keyWord if author else None,
+        tags=validated_input.tags,
+    )
+    return [VideoTag(name=tag.name, count=tag.count) for tag in related]
 
 
 async def resolve_random_videos(input: RandomVideosInput, info: strawberry.Info) -> list[Video]:

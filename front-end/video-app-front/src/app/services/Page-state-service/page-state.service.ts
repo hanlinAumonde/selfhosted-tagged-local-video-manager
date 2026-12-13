@@ -1,39 +1,28 @@
 import { Injectable } from "@angular/core";
 
-/** 'tab' lives in sessionStorage and dies with the tab; 'crossTab' reaches the tab about to open. */
-export type StateScope = 'tab' | 'crossTab';
-
 /*
   The only place in the app that touches Web Storage (pinned by storage-access.guard.spec.ts),
   so a value's format, its error handling and what logout clears are decided once.
 
   Two kinds of value go through it:
-  - states: handed from one page to another and read once (takeState removes them);
+  - states: what a page left for its next visit in this tab, kept in sessionStorage and
+    read once (takeState removes them);
   - preferences: kept in localStorage until changed, and never cleared wholesale.
 */
 @Injectable({providedIn: 'root'})
 export class PageStateService {
 
-    setState<T>(key: string, value: T, scope: StateScope): void {
-        this.storage(scope).setItem(key, JSON.stringify(value));
+    setState<T>(key: string, value: T): void {
+        sessionStorage.setItem(key, JSON.stringify(value));
     }
 
-    takeState<T>(key: string, scope: StateScope): T | undefined {
-        const storage = this.storage(scope);
-        const item = storage.getItem(key);
+    takeState<T>(key: string): T | undefined {
+        const item = sessionStorage.getItem(key);
         if (item === null) return undefined;
-        storage.removeItem(key);
+        sessionStorage.removeItem(key);
         return JSON.parse(item) as T;
     }
 
-    clearState(key: string, scope: StateScope): void {
-        this.storage(scope).removeItem(key);
-    }
-
-    /*
-      Tab states only: preferences (the saved theme among them) share localStorage, so it
-      is never cleared wholesale.
-    */
     clearAllTabStates(): void {
         sessionStorage.clear();
     }
@@ -64,9 +53,5 @@ export class PageStateService {
         } catch {
             // Not remembered across reloads; the choice itself still applies.
         }
-    }
-
-    private storage(scope: StateScope): Storage {
-        return scope === 'crossTab' ? localStorage : sessionStorage;
     }
 }

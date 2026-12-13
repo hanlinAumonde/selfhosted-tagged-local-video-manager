@@ -90,7 +90,7 @@ describe('FileNodeMenu', () => {
 
       await pick('Edit');
 
-      expect(opened()).toMatchObject({ component: VideoEditPanel, data: { mode: 'full', video: trip.node } });
+      expect(opened()).toMatchObject({ component: VideoEditPanel, data: { video: trip.node } });
     });
 
     it('asks to delete just this video', async () => {

@@ -1,16 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Location } from '@angular/common';
 import { By } from '@angular/platform-browser';
-import { provideRouter, Router } from '@angular/router';
-import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
-import { MatButtonHarness } from '@angular/material/button/testing';
+import { provideRouter } from '@angular/router';
 import { MatTooltip } from '@angular/material/tooltip';
 import { ApolloTestingController, ApolloTestingModule } from 'apollo-angular/testing';
 
 import { Homepage } from './homepage';
-import { GetTopTagsDocument, RandomVideosDocument, SearchVideosDocument, VideoSortOption } from '../../core/graphql/generated/graphql';
+import { GetSuggestionsDocument, GetTopTagsDocument, RandomVideosDocument, SearchVideosDocument, VideoSortOption } from '../../core/graphql/generated/graphql';
 import { HttpClientService } from '../../services/Http-client-service/Http-client.service';
-import { PageStateService } from '../../services/Page-state-service/page-state.service';
 import { VideoUpdateEventService } from '../../services/video-update-event-service/video-update-event.service';
 import { SearchedVideo } from '../../shared/models/GQL-result.model';
 import { apolloAsInTheApp } from '../../../testing/apollo-testing';
@@ -19,6 +15,8 @@ import { aSearchedVideo } from '../../../testing/video-fixtures';
 import { anAdmin, aUser, logInAs } from '../../../testing/auth-testing';
 
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));
+/** Tag suggestions are asked for this long after typing pauses. */
+const TAG_SUGGESTION_DEBOUNCE = 500;
 const RANDOM = 'Random Picks';
 // The sorted global rails: what a user loved or watched lately is on their own pages.
 const RAILS = ['Last Updated', 'Most Viewed'];
@@ -103,6 +101,7 @@ describe('Homepage', () => {
     [...rail(title).querySelectorAll('app-video-card')].map(card => card.querySelector('p.font-semibold')?.textContent!.trim() ?? '(placeholder)');
   const tagLinks = () => [...rail('Top Tags').querySelectorAll<HTMLAnchorElement>('a')];
   const buttonsIn = (title: string) => [...rail(title).querySelectorAll<HTMLButtonElement>('button')];
+  const moreLinks = (title: string) => [...rail(title).querySelectorAll('a')].filter(a => a.textContent!.trim() === 'More');
   const shuffle = () => buttonsIn(RANDOM).find(b => b.textContent!.trim() === 'Shuffle')!;
   const shuffleTooltip = () => fixture.debugElement.queryAll(By.directive(MatTooltip))
     .find(debug => (debug.nativeElement as HTMLElement).contains(shuffle()))!
@@ -110,10 +109,17 @@ describe('Homepage', () => {
   const tagsButton = () => buttonsIn(RANDOM).find(b => b.textContent!.trim().startsWith('Tags'))!;
   const pickTagInput = () => rail(RANDOM).querySelector<HTMLInputElement>('app-tag-chip-input input');
 
-  async function addPickTag(tag: string) {
+  /**
+   * Types a pick tag, lets the library's tags matching it (`matches`) arrive, which is when
+   * Enter is taken, and presses Enter.
+   */
+  async function addPickTag(typed: string, matches = [typed]) {
     const input = pickTagInput()!;
-    input.value = tag;
+    input.value = typed;
     input.dispatchEvent(new Event('input'));
+    await new Promise(resolve => setTimeout(resolve, TAG_SUGGESTION_DEBOUNCE + 50));
+    apollo.expectOne(op => op.query === GetSuggestionsDocument && op.variables['input'].keyword.keyWord === typed)
+      .flushData({ getSuggestions: matches });
     await settle();
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
@@ -151,7 +157,7 @@ describe('Homepage', () => {
     expect(asked.sort()).toEqual([...SORT_OF_RAIL].sort());
     expect([RANDOM, ...RAILS].map(cardsIn)).toEqual([['a', 'b'], ['c'], ['d']]);
     expect(buttonsIn(RANDOM).map(b => b.textContent!.trim())).toEqual(['Tags', 'Shuffle']);
-    for (const title of RAILS) expect(buttonsIn(title).map(b => b.textContent!.trim())).toEqual(['More']);
+    for (const title of RAILS) expect(moreLinks(title)).toHaveLength(1);
     expect(shuffle().querySelector('mat-icon')?.getAttribute('fonticon')).toBe('refresh');
     const hint = tagsButton().previousElementSibling;
     expect(hint?.textContent!.trim()).toBe('Add tags to steer the picks');
@@ -169,7 +175,7 @@ describe('Homepage', () => {
     await answerRails();
 
     expect([RANDOM, ...RAILS].map(emptyNote)).toEqual(Array(3).fill('No videos available. Check back later!'));
-    expect(await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonHarness.with({ text: 'More' }))).toHaveLength(0);
+    expect(RAILS.flatMap(moreLinks)).toEqual([]);
   });
 
   it('draws a new batch on Shuffle, showing placeholders rather than the last batch meanwhile', async () => {
@@ -241,6 +247,21 @@ describe('Homepage', () => {
     expect(await answerRandom(batchOf(BATCH))).toEqual(['cats']);
   });
 
+  it('takes the typed tag as it is, even when other tags are suggested for it', async () => {
+    /*
+      Given the tag filter of the random rail is open
+      When the user types "ca", the tags matching it, "cats" and "cartoon", arrive and the user presses Enter
+      Then "ca" is added, and a new draw is asked for carrying ["ca"]
+    */
+    await answerRandom(batchOf(BATCH));
+    tagsButton().click();
+    await settle();
+
+    await addPickTag('ca', ['cats', 'cartoon']);
+
+    expect(await answerRandom(batchOf(BATCH))).toEqual(['ca']);
+  });
+
   it("remembers each user's pick tags in this browser", async () => {
     /*
       Scenario: F5
@@ -291,43 +312,33 @@ describe('Homepage', () => {
     expect(tagsButton().textContent!.trim()).toBe('Tags');
   });
 
-  it('opens the search page sorted like the rail, on its first page', async () => {
+  it('links "More" of each rail to the search sorted like it', async () => {
     /*
-      Given the home page is shown
-      When the user clicks "More" on "Most Viewed"
-      Then the search page opens on page 1, sorted by MostViewed
-      And the search state this tab kept is forgotten
+      Scenario: F15
+      Given the home page shows its rails
+      Then "More" on "Last Updated" and on "Most Viewed" link to all videos in that order
     */
     await answerRandom(batchOf(BATCH));
     await answerRails(Object.fromEntries(SORT_OF_RAIL.map(sort => [sort, [aSearchedVideo()]])));
-    const states = TestBed.inject(PageStateService);
-    states.setState('/search_refresh_key', { page: 4 }, 'tab');
 
-    const more = await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonHarness.with({ text: 'More' }));
-    await more[1].click();
-    await settle();
-
-    expect(TestBed.inject(Router).url).toBe('/search?currentPageNumber=1');
-    expect(TestBed.inject(Location).getState()).toMatchObject({ sortBy: VideoSortOption.MostViewed });
-    expect(states.takeState('/search_refresh_key', 'tab')).toBeUndefined();
+    expect(RAILS.flatMap(moreLinks).map(a => a.getAttribute('href'))).toEqual([
+      '/search/videos?sort=LastUpdate',
+      '/search/videos?sort=MostViewed',
+    ]);
   });
 
-  it('opens a tag in a new tab, handing it over to that tab', async () => {
+  it('links a top tag to its videos, in a new tab', async () => {
     /*
-      Given the top tags hold "cats"
-      Then "cats" links to the search page on page 1, in a new tab
-      When the user clicks "cats"
-      Then the tag "cats" is handed over to the tab that opens
+      Scenario: F15
+      Given the top tags hold "cats & dogs"
+      Then it links to the videos with that tag, in a new tab
     */
     await answerRandom();
     await answerRails();
-    await answerTags(['cats', 3]);
-    const [cats] = tagLinks();
+    await answerTags(['cats & dogs', 3]);
+    const [tag] = tagLinks();
 
-    expect([cats.getAttribute('href'), cats.target]).toEqual(['/search?currentPageNumber=1', '_blank']);
-
-    cats.click();
-    expect(TestBed.inject(PageStateService).takeState('/search', 'crossTab')).toEqual({ tags: ['cats'] });
+    expect([tag.getAttribute('href'), tag.target]).toEqual(['/search/videos?tag=cats%20%26%20dogs', '_blank']);
   });
 
   it('refreshes the sorted rails on any change, but redraws the random picks only on a deletion', async () => {

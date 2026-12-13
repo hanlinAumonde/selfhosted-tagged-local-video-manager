@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN_STORAGE_STATE, USER_STORAGE_STATE } from '../support/global-setup';
 import { content, openDirectory } from '../support/file-browser';
+import { foundVideos, searchByTitle } from '../support/search';
 
 /*
   What an ordinary user (test_user, created by the e2e init-admin) may see. Logged in
@@ -53,10 +54,8 @@ test('an ordinary user can play and love a video but not edit it', async ({ page
   await expect(content(adminPage).getByText('viewing', { exact: true })).toBeVisible();
   await admin.close();
 
-  await page.goto('/search');
-  await content(page).locator('input[type="text"]').first().fill('viewing');
-  await content(page).locator('button:has(> mat-icon[fonticon="search"])').click();
-  const results = content(page).locator('app-video-card p.font-semibold');
+  await searchByTitle(page, 'viewing');
+  const results = foundVideos(page);
   await expect(results).toHaveText(['viewing']);
 
   const [player] = await Promise.all([context.waitForEvent('page'), results.first().click()]);

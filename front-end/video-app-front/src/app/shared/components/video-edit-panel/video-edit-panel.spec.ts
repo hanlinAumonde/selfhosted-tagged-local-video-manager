@@ -16,6 +16,7 @@ import { ToastService } from '../../../services/toast-service/toast.service';
 import { VideoUpdateEventService } from '../../../services/video-update-event-service/video-update-event.service';
 import {
   GetSeriesVideosDocument,
+  GetSuggestionsDocument,
   SearchSeriesByPrefixDocument,
   UpdateVideoMetadataDocument,
 } from '../../../core/graphql/generated/graphql';
@@ -26,6 +27,8 @@ import { apolloAsInTheApp } from '../../../../testing/apollo-testing';
 const tick = (ms = 0) => new Promise<void>(resolve => setTimeout(resolve, ms));
 /** The series name field waits this long after typing before it asks for suggestions. */
 const SUGGESTION_DEBOUNCE = 300;
+/** The tag field waits this long after typing before it asks for suggestions. */
+const TAG_SUGGESTION_DEBOUNCE = 500;
 
 const aVideo = (overrides: Parameters<typeof aBrowseNode>[0] = {}): EditableVideo =>
   aBrowseNode({ id: 'v1', name: 'Trip', author: 'bob', ...overrides }).node;
@@ -60,7 +63,7 @@ describe('VideoEditPanel', () => {
     await settle();
   }
 
-  const editVideo = (video: EditableVideo) => openPanel({ mode: 'full', video });
+  const editVideo = (video: EditableVideo) => openPanel({ video });
 
   async function settle() {
     await tick();
@@ -73,8 +76,8 @@ describe('VideoEditPanel', () => {
   const text = () => element().textContent!.replace(/\s+/g, ' ');
   const field = (placeholder: string) =>
     element().querySelector<HTMLInputElement>(`[placeholder="${placeholder}"]`);
-  // The tag field shares the creator field's placeholder.
-  const creatorField = () => [...element().querySelectorAll<HTMLInputElement>('input[placeholder="search"]')]
+  // The tag field shares the author field's placeholder.
+  const authorField = () => [...element().querySelectorAll<HTMLInputElement>('input[placeholder="search"]')]
     .find(input => !input.closest('app-tag-chip-input'))!;
   const tagField = () => element().querySelector<HTMLInputElement>('app-tag-chip-input input')!;
 
@@ -84,8 +87,17 @@ describe('VideoEditPanel', () => {
     await settle();
   }
 
-  async function addTag(tag: string) {
+  /** Types a tag and lets its suggestions arrive, none matching, which is when Enter is taken. */
+  async function typeTag(tag: string) {
     await typeInto(tagField(), tag);
+    await tick(TAG_SUGGESTION_DEBOUNCE + 50);
+    apollo.match(op => op.query === GetSuggestionsDocument && op.variables['input'].keyword.keyWord === tag)
+      .forEach(op => op.flushData({ getSuggestions: [] }));
+    await settle();
+  }
+
+  async function addTag(tag: string) {
+    await typeTag(tag);
     tagField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
   }
@@ -93,7 +105,7 @@ describe('VideoEditPanel', () => {
   const chips = () => [...element().querySelectorAll('mat-chip')].map(chip => chip.textContent!.replace('cancel', '').trim());
 
   const button = (label: RegExp) => loader.getHarness(MatButtonHarness.with({ text: label }));
-  const SAVE = /^(Save|Saving\.\.\.|Apply Filter)$/;
+  const SAVE = /^(Save|Saving\.\.\.)$/;
   const isEnabled = async (label: RegExp) => !(await (await button(label)).isDisabled());
 
   async function press(label: RegExp) {
@@ -173,7 +185,8 @@ describe('VideoEditPanel', () => {
 
       expect(text()).toContain('Edit video metadata');
       expect(field('Title-video')!.value).toBe('Trip');
-      expect(creatorField().value).toBe('bob');
+      expect(authorField().value).toBe('bob');
+      expect(authorField().closest('section')!.querySelector('label')!.textContent!.trim()).toBe('Author:');
       expect(field('Enter introduction')!.value).toBe('Holiday');
       expect(element().querySelector('#edit-loved')).toBeNull();
       expect(chips()).toEqual(['travel']);
@@ -183,14 +196,14 @@ describe('VideoEditPanel', () => {
     it('saves the edited details and announces the video', async () => {
       /*
         Given the panel is editing video "v1" titled "Trip" by "bob", tagged "travel"
-        When the user retitles it "Trip 2", erases the creator, adds tag "beach" and saves
-        Then the update for "v1" carries title "Trip 2", creator "Unknown", tags "travel" and "beach", no series and no loved flag
+        When the user retitles it "Trip 2", erases the author, adds tag "beach" and saves
+        Then the update for "v1" carries title "Trip 2", author "Unknown", tags "travel" and "beach", no series and no loved flag
         And "v1" is announced as updated, a success toast is shown and the panel closes with the saved video
       */
       await editVideo(aVideo({ tags: withTags('travel') }));
 
       await typeInto(field('Title-video')!, 'Trip 2');
-      await typeInto(creatorField(), '');
+      await typeInto(authorField(), '');
       await addTag('beach');
       const op = await save();
 
@@ -201,6 +214,21 @@ describe('VideoEditPanel', () => {
       expect(announced).toHaveBeenCalledExactlyOnceWith(['v1']);
       expect(toast).toHaveBeenCalledExactlyOnceWith('Video information updated successfully.', ToastType.Success);
       expect(close).toHaveBeenCalledExactlyOnceWith({ success: true, video: saved });
+    });
+
+    it('offers to add a new tag with Enter', async () => {
+      /*
+        Given the panel is open for a video
+        When the user types tag "zzz", and no tag matches it
+        Then the tag field says Enter adds "zzz"
+      */
+      await editVideo(aVideo());
+
+      await typeTag('zzz');
+      const tags = await loader.getHarness(MatAutocompleteHarness.with({ ancestor: 'app-tag-chip-input' }));
+      await tags.focus();
+      const options = await Promise.all((await tags.getOptions()).map(option => option.getText()));
+      expect(options.map(text => text.replace(/\s+/g, ' ').trim())).toEqual(['No tags to suggest Press Enter to add "zzz"']);
     });
 
     it('requires a title', async () => {
@@ -363,27 +391,6 @@ describe('VideoEditPanel', () => {
 
       await toggleModifySeries();
       expect(seriesNameField().value).toBe('Saga');
-    });
-  });
-
-  describe('choosing tags for a filter', () => {
-    it('collects tags only and hands them back', async () => {
-      /*
-        Given the panel is opened to filter by tags with "a" already chosen
-        Then only the tags field is shown
-        When the user adds tag "b" and applies the filter
-        Then the panel closes with tags "a" and "b" and nothing is sent to the backend
-      */
-      await openPanel({ mode: 'filter', selectedTags: ['a'] });
-      expect(text()).toContain('Filter tags');
-      expect(field('Title-video')).toBeNull();
-      expect(chips()).toEqual(['a']);
-
-      await addTag('b');
-      await press(SAVE);
-
-      expect(close).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
-      apollo.expectNone(UpdateVideoMetadataDocument);
     });
   });
 

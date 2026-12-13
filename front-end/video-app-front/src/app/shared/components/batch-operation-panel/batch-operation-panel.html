@@ -15,7 +15,7 @@
       }
     </div>
 
-    <!-- Creator -->
+    <!-- Author -->
     <mat-accordion>
       <mat-expansion-panel>
           <mat-expansion-panel-header>
@@ -23,7 +23,7 @@
               <label 
                 class="text-sm font-semibold text-blue-700 dark:text-blue-300 
                   bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
-                Creator
+                Author
               </label>
             </mat-panel-title>
             <mat-panel-description>(Optional)</mat-panel-description>
@@ -92,8 +92,8 @@
           [formField]="batchForm.addTags"
           label=""
           placeholder="Enter a tag to add"
+          [addHint]="true"
           chipClass="bg-white! dark:bg-gray-600! border! border-green-300! dark:border-green-600!"
-          emptyHint="No tag suggestions available, type Enter to add as new tag"
           [disallowed]="model().removeTags"
           (rejected)="conflictingTag.set($event)" />
 
@@ -104,7 +104,6 @@
           label=""
           placeholder="Enter a tag to remove"
           chipClass="bg-white! dark:bg-gray-600! border! border-red-300! dark:border-red-600!"
-          emptyHint="No tag suggestions available, type Enter to add as new tag"
           [disallowed]="model().addTags"
           (rejected)="conflictingTag.set($event)" />
       </mat-expansion-panel>

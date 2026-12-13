@@ -14,12 +14,12 @@ import { firstValueFrom, Subscription } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { SearchField, SeriesFieldInput, SeriesOrderEntryInput } from '../../../core/graphql/generated/graphql';
 import {
-  VideoEditPanelMode,
   VideoEditPanelData,
   EditableVideo,
   BatchPanelVideoItem,
   SeriesEdit,
 } from '../../models/panels.model';
+import { UNKNOWN_AUTHOR } from '../../models/author.model';
 import { GqlService } from '../../../services/GQL-service/GQL.service';
 import { VideoMutationDetail, SeriesVideosDetail } from '../../models/GQL-result.model';
 import { maxLengthRule, seriesEditSchema, tagListRule } from '../../../services/validation-service/validation.rules';
@@ -53,27 +53,22 @@ import { TagChipInput } from '../tag-chip-input/tag-chip-input';
   templateUrl: './video-edit-panel.html'
 })
 export class VideoEditPanel {
-  private dialogRef: MatDialogRef<VideoEditPanel, string[] | VideoMutationDetail> = inject(MatDialogRef);
-  private data = inject<VideoEditPanelData>(MAT_DIALOG_DATA);
+  private dialogRef: MatDialogRef<VideoEditPanel, VideoMutationDetail> = inject(MatDialogRef);
+  readonly video: EditableVideo = inject<VideoEditPanelData>(MAT_DIALOG_DATA).video;
   private gqlService = inject(GqlService);
   private toastService = inject(ToastService);
   private videoUpdateEventService = inject(VideoUpdateEventService);
   private destroyRef = inject(DestroyRef);
 
-  mode: VideoEditPanelMode = this.data.mode;
-  video = signal<EditableVideo | undefined>(this.data.video);
-
   protected model = signal({
-    name: this.data.video?.name ?? '',
-    author: this.data.video?.author ?? '',
-    introduction: this.data.video?.introduction ?? '',
-    tags: this.data.mode === 'full'
-      ? (this.data.video?.tags.map(tag => tag.name) ?? [])
-      : [...(this.data.selectedTags ?? [])],
+    name: this.video.name,
+    author: this.video.author,
+    introduction: this.video.introduction,
+    tags: this.video.tags.map(tag => tag.name),
     series: {
       modify: false,
       action: 'set',
-      name: this.data.video?.seriesName ?? '',
+      name: this.video.seriesName ?? '',
       members: [],
     } as SeriesEdit,
   });
@@ -82,8 +77,6 @@ export class VideoEditPanel {
     this.model,
     path => {
       apply(path.tags, tagListRule);
-      // Filter mode collects tags and nothing else; the other fields are not even rendered.
-      if (this.mode !== 'full') return;
       required(path.name, { message: 'Title is required' });
       maxLengthRule(path.name, environment.VALIDATION_RULES.NAME_MAX_LENGTH);
       maxLengthRule(path.author, environment.VALIDATION_RULES.AUTHOR_MAX_LENGTH);
@@ -107,22 +100,12 @@ export class VideoEditPanel {
   */
   private membersSubscription?: Subscription;
 
-  currentVideoId = computed(() => this.video()?.id ?? null);
-
-  authorSuggestions = this.mode === 'full'
-    ? toSignal(
-        this.gqlService.getSuggestionsQuery(
-          toObservable(computed(() => this.model().author)),
-          SearchField.Author
-        ),
-        { initialValue: this.gqlService.initialSignalData<string[]>([]) }
-      )
-    : signal(this.gqlService.initialSignalData<string[]>([]));
-
-  isFullMode = computed(() => this.mode === 'full');
-
-  saveButtonText = computed(() =>
-    this.mode === 'filter' ? 'Apply Filter' : (this.editForm().submitting() ? 'Saving...' : 'Save')
+  authorSuggestions = toSignal(
+    this.gqlService.getSuggestionsQuery(
+      toObservable(computed(() => this.model().author)),
+      SearchField.Author
+    ),
+    { initialValue: this.gqlService.initialSignalData<string[]>([]) }
   );
 
   constructor() {
@@ -157,16 +140,14 @@ export class VideoEditPanel {
         series: {
           ...current.series,
           action: 'set',
-          name: this.video()?.seriesName ?? '',
+          name: this.video.seriesName ?? '',
           members: [],
         },
       }));
       return;
     }
 
-    const current = this.video();
-    if (!current) return;
-    const existingName = current.seriesName ?? '';
+    const existingName = this.video.seriesName ?? '';
     if (existingName) {
       this.committedSeriesName.set(existingName);
       this.loadSeriesMembers(existingName);
@@ -186,12 +167,11 @@ export class VideoEditPanel {
   }
 
   private currentVideoAsItem(): BatchPanelVideoItem {
-    const v = this.video()!;
     return {
-      id: v.id,
-      name: v.name,
-      seriesName: v.seriesName ?? null,
-      seriesOrder: v.seriesOrder ?? null,
+      id: this.video.id,
+      name: this.video.name,
+      seriesName: this.video.seriesName ?? null,
+      seriesOrder: this.video.seriesOrder ?? null,
     };
   }
 
@@ -251,13 +231,13 @@ export class VideoEditPanel {
     }));
     if (orders.length === 0) {
       // include the current video itself.
-      orders.push({ videoId: this.video()!.id, order: 1 });
+      orders.push({ videoId: this.video.id, order: 1 });
     }
     return { clear: false, name, orders };
   }
 
   private affectedVideoIds(seriesInput: SeriesFieldInput | undefined): string[] {
-    const ids = new Set<string>([this.video()!.id]);
+    const ids = new Set<string>([this.video.id]);
     for (const entry of seriesInput?.orders ?? []) {
       ids.add(entry.videoId);
     }
@@ -271,23 +251,16 @@ export class VideoEditPanel {
 
   private async save(): Promise<null> {
     const draft = this.model();
-
-    if (this.mode === 'filter') {
-      this.dialogRef.close(draft.tags);
-      return null;
-    }
-    if (!this.video()) return null;
-
     const seriesInput = this.buildSeriesInput();
 
     try {
       const result = await firstValueFrom(
         this.gqlService.updateVideoMetadataMutation(
-          this.video()!.id,
+          this.video.id,
           draft.tags,
           draft.name,
           draft.introduction,
-          draft.author || 'Unknown',
+          draft.author || UNKNOWN_AUTHOR,
           seriesInput,
         ).pipe(takeUntilDestroyed(this.destroyRef)),
         { defaultValue: null },

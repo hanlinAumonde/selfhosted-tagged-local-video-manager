@@ -3,6 +3,7 @@ from beanie import Document, Indexed, PydanticObjectId, before_event, Insert, Re
 import pymongo
 
 from src.config import get_settings
+from src.constants.catalog import UNKNOWN_AUTHOR
 
 class VideoModel(Document):
     category: str
@@ -13,7 +14,7 @@ class VideoModel(Document):
     size: float
     tags: list[str]
 
-    author: Optional[str] = "Unknown"
+    author: Optional[str] = UNKNOWN_AUTHOR
     introduction: Optional[str] = ""
     viewCount: Optional[int] = 0
     # How many users loved it. Moved only by LibraryService with $inc, so writes here
@@ -41,6 +42,8 @@ class VideoModel(Document):
             [("author", pymongo.ASCENDING)],
             # Most Viewed: view count, then newest on disk
             [("viewCount", pymongo.DESCENDING), ("lastModifyTime", pymongo.DESCENDING)],
+            # Most Loved: love count, then newest on disk
+            [("lovedCount", pymongo.DESCENDING), ("lastModifyTime", pymongo.DESCENDING)],
             [("duration", pymongo.DESCENDING)],
             [("seriesId", pymongo.ASCENDING)],
         ]

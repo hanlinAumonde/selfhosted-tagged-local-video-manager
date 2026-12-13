@@ -26,6 +26,35 @@ export type AuthUser = {
   username: Scalars['String']['output'];
 };
 
+export type Author = {
+  __typename?: 'Author';
+  name: Scalars['String']['output'];
+  videoCount: Scalars['Int']['output'];
+};
+
+export type AuthorSearchInput = {
+  currentPageNumber?: Scalars['Int']['input'];
+  keyword: Scalars['String']['input'];
+  sortBy: AuthorSortOption;
+};
+
+export type AuthorSearchResult = {
+  __typename?: 'AuthorSearchResult';
+  authors: Array<Author>;
+  pagination: Pagination;
+};
+
+export enum AuthorSortOption {
+  LastUpdate = 'LastUpdate',
+  Name = 'Name'
+}
+
+export type AuthorVideosInput = {
+  currentPageNumber?: Scalars['Int']['input'];
+  name: Scalars['String']['input'];
+  sortBy: VideoSortOption;
+};
+
 export type BatchOperationStatus = {
   __typename?: 'BatchOperationStatus';
   result?: Maybe<VideosBatchOperationResult>;
@@ -306,6 +335,7 @@ export type Pagination = {
 export type Query = {
   __typename?: 'Query';
   SearchVideos: VideoSearchResult;
+  authorVideos: VideoSearchResult;
   browseDirectory: Array<FileBrowseNode>;
   getDirectoryMetadata: DirectoryMetadataResult;
   getMigrationTasks: MigrationTaskListResult;
@@ -317,6 +347,8 @@ export type Query = {
   myLovedVideos: VideoSearchResult;
   myViewHistory: VideoSearchResult;
   randomVideos: Array<Video>;
+  relatedTags: Array<VideoTag>;
+  searchAuthors: AuthorSearchResult;
   searchInDirectory: Array<FileBrowseNode>;
   searchSeriesByPrefix: Array<Scalars['String']['output']>;
 };
@@ -324,6 +356,11 @@ export type Query = {
 
 export type QuerySearchVideosArgs = {
   input: VideoSearchInput;
+};
+
+
+export type QueryAuthorVideosArgs = {
+  input: AuthorVideosInput;
 };
 
 
@@ -372,6 +409,16 @@ export type QueryRandomVideosArgs = {
 };
 
 
+export type QueryRelatedTagsArgs = {
+  input: RelatedTagsInput;
+};
+
+
+export type QuerySearchAuthorsArgs = {
+  input: AuthorSearchInput;
+};
+
+
 export type QuerySearchInDirectoryArgs = {
   input: SearchInDirectoryInput;
 };
@@ -384,6 +431,12 @@ export type QuerySearchSeriesByPrefixArgs = {
 
 export type RandomVideosInput = {
   tags?: Array<Scalars['String']['input']>;
+};
+
+export type RelatedTagsInput = {
+  author?: InputMaybe<SerachKeyword>;
+  tags?: Array<Scalars['String']['input']>;
+  titleKeyword?: InputMaybe<SerachKeyword>;
 };
 
 export type RelativePathInput = {
@@ -536,6 +589,7 @@ export type VideoSearchResult = {
 export enum VideoSortOption {
   LastUpdate = 'LastUpdate',
   Longest = 'Longest',
+  MostLoved = 'MostLoved',
   MostViewed = 'MostViewed'
 }
 
@@ -707,6 +761,27 @@ export type SearchVideosQueryVariables = Exact<{
 
 export type SearchVideosQuery = { __typename?: 'Query', SearchVideos: { __typename?: 'VideoSearchResult', pagination: { __typename?: 'Pagination', size: number, totalCount: number, currentPageNumber: number }, videos: Array<{ __typename?: 'Video', id: string, name: string, author: string, viewCount: number, lovedCount: number, lastModifyTime: number, thumbnail?: string | null, duration: number, isLocked: boolean }> } };
 
+export type RelatedTagsQueryVariables = Exact<{
+  input: RelatedTagsInput;
+}>;
+
+
+export type RelatedTagsQuery = { __typename?: 'Query', relatedTags: Array<{ __typename?: 'VideoTag', name: string, count: number }> };
+
+export type SearchAuthorsQueryVariables = Exact<{
+  input: AuthorSearchInput;
+}>;
+
+
+export type SearchAuthorsQuery = { __typename?: 'Query', searchAuthors: { __typename?: 'AuthorSearchResult', pagination: { __typename?: 'Pagination', size: number, totalCount: number, currentPageNumber: number }, authors: Array<{ __typename?: 'Author', name: string, videoCount: number }> } };
+
+export type AuthorVideosQueryVariables = Exact<{
+  input: AuthorVideosInput;
+}>;
+
+
+export type AuthorVideosQuery = { __typename?: 'Query', authorVideos: { __typename?: 'VideoSearchResult', pagination: { __typename?: 'Pagination', size: number, totalCount: number, currentPageNumber: number }, videos: Array<{ __typename?: 'Video', id: string, name: string, author: string, viewCount: number, lovedCount: number, lastModifyTime: number, thumbnail?: string | null, duration: number, isLocked: boolean }> } };
+
 export type RandomVideosQueryVariables = Exact<{
   input: RandomVideosInput;
 }>;
@@ -718,11 +793,6 @@ export type GetTopTagsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type GetTopTagsQuery = { __typename?: 'Query', getTopTags: Array<{ __typename?: 'VideoTag', name: string, count: number }> };
-
-export type GetTopTagsAsSuggestionQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type GetTopTagsAsSuggestionQuery = { __typename?: 'Query', getTopTags: Array<{ __typename?: 'VideoTag', name: string }> };
 
 export type GetVideoByIdQueryVariables = Exact<{
   videoId: Scalars['ID']['input'];
@@ -1040,6 +1110,42 @@ export const SearchVideosDocument = {"kind":"Document","definitions":[{"kind":"O
       super(apollo);
     }
   }
+export const RelatedTagsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"RelatedTags"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"RelatedTagsInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"relatedTags"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"count"}}]}}]}}]} as unknown as DocumentNode;
+
+  @Injectable({
+    providedIn: 'root'
+  })
+  export class RelatedTagsGQL extends Apollo.Query<RelatedTagsQuery, RelatedTagsQueryVariables> {
+    override document = RelatedTagsDocument;
+    
+    constructor(apollo: Apollo.Apollo) {
+      super(apollo);
+    }
+  }
+export const SearchAuthorsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SearchAuthors"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"AuthorSearchInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"searchAuthors"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"pagination"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"size"}},{"kind":"Field","name":{"kind":"Name","value":"totalCount"}},{"kind":"Field","name":{"kind":"Name","value":"currentPageNumber"}}]}},{"kind":"Field","name":{"kind":"Name","value":"authors"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"videoCount"}}]}}]}}]}}]} as unknown as DocumentNode;
+
+  @Injectable({
+    providedIn: 'root'
+  })
+  export class SearchAuthorsGQL extends Apollo.Query<SearchAuthorsQuery, SearchAuthorsQueryVariables> {
+    override document = SearchAuthorsDocument;
+    
+    constructor(apollo: Apollo.Apollo) {
+      super(apollo);
+    }
+  }
+export const AuthorVideosDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"AuthorVideos"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"AuthorVideosInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"authorVideos"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"pagination"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"size"}},{"kind":"Field","name":{"kind":"Name","value":"totalCount"}},{"kind":"Field","name":{"kind":"Name","value":"currentPageNumber"}}]}},{"kind":"Field","name":{"kind":"Name","value":"videos"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"author"}},{"kind":"Field","name":{"kind":"Name","value":"viewCount"}},{"kind":"Field","name":{"kind":"Name","value":"lovedCount"}},{"kind":"Field","name":{"kind":"Name","value":"lastModifyTime"}},{"kind":"Field","name":{"kind":"Name","value":"thumbnail"}},{"kind":"Field","name":{"kind":"Name","value":"duration"}},{"kind":"Field","name":{"kind":"Name","value":"isLocked"}}]}}]}}]}}]} as unknown as DocumentNode;
+
+  @Injectable({
+    providedIn: 'root'
+  })
+  export class AuthorVideosGQL extends Apollo.Query<AuthorVideosQuery, AuthorVideosQueryVariables> {
+    override document = AuthorVideosDocument;
+    
+    constructor(apollo: Apollo.Apollo) {
+      super(apollo);
+    }
+  }
 export const RandomVideosDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"RandomVideos"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"RandomVideosInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"randomVideos"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"author"}},{"kind":"Field","name":{"kind":"Name","value":"viewCount"}},{"kind":"Field","name":{"kind":"Name","value":"lovedCount"}},{"kind":"Field","name":{"kind":"Name","value":"lastModifyTime"}},{"kind":"Field","name":{"kind":"Name","value":"thumbnail"}},{"kind":"Field","name":{"kind":"Name","value":"duration"}},{"kind":"Field","name":{"kind":"Name","value":"isLocked"}}]}}]}}]} as unknown as DocumentNode;
 
   @Injectable({
@@ -1059,18 +1165,6 @@ export const GetTopTagsDocument = {"kind":"Document","definitions":[{"kind":"Ope
   })
   export class GetTopTagsGQL extends Apollo.Query<GetTopTagsQuery, GetTopTagsQueryVariables> {
     override document = GetTopTagsDocument;
-    
-    constructor(apollo: Apollo.Apollo) {
-      super(apollo);
-    }
-  }
-export const GetTopTagsAsSuggestionDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"GetTopTagsAsSuggestion"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"getTopTags"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"name"}}]}}]}}]} as unknown as DocumentNode;
-
-  @Injectable({
-    providedIn: 'root'
-  })
-  export class GetTopTagsAsSuggestionGQL extends Apollo.Query<GetTopTagsAsSuggestionQuery, GetTopTagsAsSuggestionQueryVariables> {
-    override document = GetTopTagsAsSuggestionDocument;
     
     constructor(apollo: Apollo.Apollo) {
       super(apollo);

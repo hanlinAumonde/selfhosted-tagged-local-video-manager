@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ApolloTestingController, ApolloTestingModule } from 'apollo-angular/testing';
-import { Observable, Subject } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, of } from 'rxjs';
 import { MockInstance } from 'vitest';
 
 import { GqlService } from './GQL.service';
@@ -13,9 +13,9 @@ import {
   DirectoryDeletionStrategy,
   GetMigrationTasksDocument,
   GetSuggestionsDocument,
-  GetTopTagsAsSuggestionDocument,
   GetTopTagsDocument,
   RandomVideosDocument,
+  RelatedTagsDocument,
   SearchField,
   SearchInDirectoryDocument,
 } from '../../core/graphql/generated/graphql';
@@ -196,27 +196,6 @@ describe('GqlService', () => {
       apollo.verify();
     });
 
-    it('offers the top tags when the Tag input is empty', async () => {
-      /*
-        Given suggestions are requested for the Tag field
-        When the input is cleared and 500ms pass
-        Then the top tags are requested instead of getSuggestions
-        And their names are emitted as suggestions
-      */
-      const suggestions = suggestionsFor(SearchField.Tag);
-
-      typed.next('');
-      await vi.advanceTimersByTimeAsync(500);
-
-      apollo.expectOne(GetTopTagsAsSuggestionDocument).flushData({
-        getTopTags: [{ __typename: 'VideoTag', name: '4k' }, { __typename: 'VideoTag', name: 'todo' }],
-      });
-      await tick();
-
-      expect(suggestions.results.at(-1)?.data).toEqual(['4k', 'todo']);
-      apollo.verify();
-    });
-
     it('offers nothing for an empty Name input without asking the backend', async () => {
       /*
         Given suggestions are requested for the Name field
@@ -268,6 +247,81 @@ describe('GqlService', () => {
       await tick();
 
       expect(suggestions.results.map(r => r.data)).toEqual([['abc-current']]);
+    });
+  });
+
+  describe('tagSuggestionsQuery', () => {
+    it('suggests the related tags while nothing is typed, and the matching ones otherwise', async () => {
+      /*
+        Given tags are suggested for the videos tagged "sea"
+        When nothing is typed
+        Then the tags related to "sea" are suggested, with their counts
+        When the videos become those tagged "sea" and "beach"
+        Then the tags related to both are asked for at once
+        When the user types "ca" and 500ms pass
+        Then the tags matching "ca" are suggested, without counts
+        When the videos become those by "bob"
+        Then nothing is asked for while "ca" is still there
+        When the input is cleared and 500ms pass
+        Then the tags related to "bob" are asked for
+      */
+      const typed = new Subject<string>();
+      const videos = new BehaviorSubject({ tags: ['sea'], author: '', title: '' });
+      const suggestions = record(service.tagSuggestionsQuery(typed, videos));
+      const askedAbout = () => {
+        const op = apollo.expectOne(RelatedTagsDocument);
+        op.flushData({ relatedTags: [tag('sun', 7)] });
+        return op.operation.variables['input'];
+      };
+
+      typed.next('');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(askedAbout()).toMatchObject({ tags: ['sea'] });
+      await tick();
+      expect(suggestions.results.at(-1)?.data).toMatchObject([{ name: 'sun', count: 7 }]);
+
+      videos.next({ tags: ['sea', 'beach'], author: '', title: '' });
+      expect(askedAbout()).toMatchObject({ tags: ['sea', 'beach'] });
+
+      typed.next('ca');
+      await vi.advanceTimersByTimeAsync(500);
+      const op = apollo.expectOne(GetSuggestionsDocument);
+      expect(op.operation.variables['input']).toEqual({ keyword: { keyWord: 'ca' }, suggestionType: SearchField.Tag });
+      op.flushData({ getSuggestions: ['cat', 'car'] });
+      await tick();
+      expect(suggestions.results.at(-1)?.data).toEqual([{ name: 'cat' }, { name: 'car' }]);
+
+      videos.next({ tags: [], author: 'bob', title: '' });
+      await vi.advanceTimersByTimeAsync(500);
+      apollo.verify();
+
+      typed.next('');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(askedAbout()).toMatchObject({ tags: [], author: { keyWord: 'bob' } });
+    });
+
+    it('tells which text each set of suggestions answers', async () => {
+      /*
+        Given tags are suggested for the whole library
+        When nothing is typed and the related tags arrive
+        Then they answer ""
+        When the user types "ca", 500ms pass and the matching tags arrive
+        Then they answer "ca"
+      */
+      const typed = new Subject<string>();
+      const suggestions = record(service.tagSuggestionsQuery(typed, of({ tags: [], author: '', title: '' })));
+
+      typed.next('');
+      await vi.advanceTimersByTimeAsync(500);
+      apollo.expectOne(RelatedTagsDocument).flushData({ relatedTags: [tag('sun', 7)] });
+      await tick();
+      expect(suggestions.results.at(-1)).toMatchObject({ keyword: '', data: [{ name: 'sun', count: 7 }] });
+
+      typed.next('ca');
+      await vi.advanceTimersByTimeAsync(500);
+      apollo.expectOne(GetSuggestionsDocument).flushData({ getSuggestions: ['cat'] });
+      await tick();
+      expect(suggestions.results.at(-1)).toMatchObject({ keyword: 'ca', data: [{ name: 'cat' }] });
     });
   });
 

@@ -23,6 +23,55 @@ export const SEARCH_VIDEOS = gql`
   }
 `;
 
+export const RELATED_TAGS = gql`
+  query RelatedTags($input: RelatedTagsInput!) {
+    relatedTags(input: $input) {
+      name
+      count
+    }
+  }
+`;
+
+export const SEARCH_AUTHORS = gql`
+  query SearchAuthors($input: AuthorSearchInput!) {
+    searchAuthors(input: $input) {
+      pagination {
+        size
+        totalCount
+        currentPageNumber
+      }
+      authors {
+        name
+        videoCount
+      }
+    }
+  }
+`;
+
+// The same video fields as SearchVideos: the author page draws them with VideoCard.
+export const AUTHOR_VIDEOS = gql`
+  query AuthorVideos($input: AuthorVideosInput!) {
+    authorVideos(input: $input) {
+      pagination {
+        size
+        totalCount
+        currentPageNumber
+      }
+      videos {
+        id
+        name
+        author
+        viewCount
+        lovedCount
+        lastModifyTime
+        thumbnail
+        duration
+        isLocked
+      }
+    }
+  }
+`;
+
 // The same card fields as SearchVideos' videos, so a pick renders with VideoCard as-is.
 export const RANDOM_VIDEOS = gql`
   query RandomVideos($input: RandomVideosInput!) {
@@ -48,14 +97,6 @@ export const GET_TOP_TAGS = gql`
     }
   }
 `
-
-export const GET_TOP_TAGS_AS_SUGGESTION = gql`
-  query GetTopTagsAsSuggestion {
-    getTopTags {
-      name
-    }
-  }
-`;
 
 export const GET_VIDEO_BY_ID = gql`
   query GetVideoById($videoId: ID!) {

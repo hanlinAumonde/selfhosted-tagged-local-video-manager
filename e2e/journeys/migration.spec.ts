@@ -40,9 +40,11 @@ test('a video migrated to another mount leaves the listing on its own and arrive
   // Nothing the user sees depends on the WebSocket alone: a file this small is copied
   // before the dialog closes, and closing it lists the directory afresh anyway. So the
   // frame itself is checked, or a broken nginx upgrade or progress relay would pass.
+  // The task's own frame says it, or, when the copy ended before the page subscribed, the
+  // summary the stream opens with.
   let completedOverWebSocket = false;
   page.on('websocket', socket => socket.on('framereceived', frame => {
-    if (String(frame.payload).includes('"status":"COMPLETED"')) completedOverWebSocket = true;
+    if (/"status":"COMPLETED"|"completed":1\b/.test(String(frame.payload))) completedOverWebSocket = true;
   }));
   let reloaded = false;
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) reloaded = true; });

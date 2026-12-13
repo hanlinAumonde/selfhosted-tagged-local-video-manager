@@ -105,15 +105,13 @@ export class FileBrowser implements OnDestroy{
         scrollPosition: scrollTop,
         sortCriteria: { index: sortIndex, order: order },
         currentPath: currentPath
-      } as ManagementRefreshState,
-      'tab'
+      } as ManagementRefreshState
     );
   }
 
   private getRefreshState(): ManagementRefreshState | undefined {
     return this.stateService.takeState<ManagementRefreshState>(
-      environment.management_api + environment.refreshKey + environment.scrollKey,
-      'tab'
+      environment.management_api + environment.refreshKey + environment.scrollKey
     );
   }
 

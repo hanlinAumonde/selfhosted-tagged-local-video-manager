@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -42,6 +43,8 @@ describe.each(LISTS)('LibraryList ($list)', ({ list, document, field, heading, e
     });
     apollo = apolloAsInTheApp();
     router = TestBed.inject(Router);
+    // As the app does on start: without it the router ignores the back button.
+    router.setUpLocationChangeListener();
     harness = await RouterTestingHarness.create(url);
     await settle();
   }
@@ -157,14 +160,24 @@ describe.each(LISTS)('LibraryList ($list)', ({ list, document, field, heading, e
 
   it('falls back to the last page when the list shrank under the one shown', async () => {
     /*
-      Given the page is opened with ?page=3
+      Given page 1 was shown, then the page is opened with ?page=3
       When the backend says the list is only 25 long (2 pages)
       Then the URL moves to ?page=2 and page 2 is asked for
+      When the user goes back
+      Then page 1 is shown, not page 3 again
     */
-    await open(`/me/${list}?page=3`);
+    await open(`/me/${list}?page=1`);
+    await answer([aSearchedVideo({ id: 'v1' })], { totalCount: 45 });
+    await harness.navigateByUrl(`/me/${list}?page=3`);
+    await settle();
     await answer([], { page: 3, totalCount: 25 });
 
     expect(router.url).toBe(`/me/${list}?page=2`);
     expect(await answer([aSearchedVideo({ id: 'v21' })], { page: 2, totalCount: 25 })).toEqual({ input: { page: 2 } });
+
+    TestBed.inject(Location).back();
+    await settle();
+    expect(router.url).toBe(`/me/${list}?page=1`);
+    expect(await answer([aSearchedVideo({ id: 'v1' })], { totalCount: 25 })).toEqual({ input: { page: 1 } });
   });
 });

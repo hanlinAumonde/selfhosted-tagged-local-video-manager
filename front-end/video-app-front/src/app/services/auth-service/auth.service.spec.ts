@@ -310,13 +310,13 @@ describe('AuthService', () => {
         And the saved theme is still there
       */
       const states = TestBed.inject(PageStateService);
-      states.setState('search', { title: 'cat' }, 'tab');
+      states.setState('search', { title: 'cat' });
       localStorage.setItem('app-theme', 'dark');
       cacheSomething();
 
       await logout();
 
-      expect(states.takeState('search', 'tab')).toBeUndefined();
+      expect(states.takeState('search')).toBeUndefined();
       expect(cacheContents()).toEqual({});
       expect(terminate).toHaveBeenCalledOnce();
       expect(localStorage.getItem('app-theme')).toBe('dark');
@@ -441,7 +441,7 @@ describe('AuthService', () => {
       await loadAs(alice);
       await router.navigateByUrl('/search?title=cat');
       const states = TestBed.inject(PageStateService);
-      states.setState('search', { title: 'cat' }, 'tab');
+      states.setState('search', { title: 'cat' });
       cacheSomething();
 
       otherTab.postMessage({ type: 'logout' });
@@ -450,7 +450,7 @@ describe('AuthService', () => {
       await tick();
       apollo.expectNone(LogoutDocument);
       expect(auth.currentUser()).toBeNull();
-      expect(states.takeState('search', 'tab')).toBeUndefined();
+      expect(states.takeState('search')).toBeUndefined();
       expect(cacheContents()).toEqual({});
       expect(terminate).toHaveBeenCalledOnce();
       expect(location()).toEqual({ path: '/login', returnUrl: '/search?title=cat' });

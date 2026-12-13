@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { TestKey } from '@angular/cdk/testing';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
 import { ApolloTestingController, ApolloTestingModule } from 'apollo-angular/testing';
 
 import { TagChipInput } from './tag-chip-input';
-import { GetSuggestionsDocument } from '../../../core/graphql/generated/graphql';
+import { GetSuggestionsDocument, RelatedTagsDocument } from '../../../core/graphql/generated/graphql';
 import { apolloAsInTheApp } from '../../../../testing/apollo-testing';
 
 const tick = (ms = 0) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -42,16 +43,28 @@ describe('TagChipInput', () => {
     await settle();
   }
 
-  async function enter(text: string) {
+  /** Types the text and lets its suggestions arrive, which is when Enter is taken. */
+  async function typeAndAnswer(text: string, suggestions: string[] = []) {
     await type(text);
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    apollo.match(GetSuggestionsDocument).forEach(op => op.flushData({ getSuggestions: suggestions }));
+    await settle();
+  }
+
+  async function pressEnter() {
     input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
+  }
+
+  async function enter(text: string, suggestions: string[] = []) {
+    await typeAndAnswer(text, suggestions);
+    await pressEnter();
   }
 
   it('adds the typed tag on Enter, trimmed, and clears the input', async () => {
     /*
       Given the list holds "a"
-      When the user types "  b  " and presses Enter
+      When the user types "  b  ", its suggestions arrive and the user presses Enter
       Then the list holds "a" and "b", and the input is empty
     */
     await showTags(['a']);
@@ -79,6 +92,81 @@ describe('TagChipInput', () => {
     await settle();
 
     expect(tags()).toEqual(['car']);
+  });
+
+  it('suggests the most common tags of the library while nothing is typed', async () => {
+    /*
+      Given the parent names no videos to relate the tags to
+      When nothing is typed
+      Then the most common tags of the library are asked for and suggested, with their counts
+      When the user picks "beach (312)"
+      Then the list holds "beach"
+    */
+    await showTags(['a']);
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    const op = apollo.expectOne(RelatedTagsDocument);
+    expect(op.operation.variables['input']).toEqual({
+      tags: [], author: { keyWord: undefined }, titleKeyword: { keyWord: undefined },
+    });
+    op.flushData({ relatedTags: [['beach', 312], ['sea', 40]].map(([name, count]) => ({ __typename: 'VideoTag', name, count })) });
+    await settle();
+
+    const autocomplete = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatAutocompleteHarness);
+    await autocomplete.focus();
+    const options = await Promise.all((await autocomplete.getOptions()).map(option => option.getText()));
+    expect(options.map(text => text.replace(/\s+/g, ' '))).toEqual(['beach (312)', 'sea (40)']);
+    await autocomplete.selectOption({ text: /^beach/ });
+    await settle();
+
+    expect(tags()).toEqual(['a', 'beach']);
+  });
+
+  /** The options the panel lists, opened by focusing the input. */
+  async function offered(): Promise<string[]> {
+    const autocomplete = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatAutocompleteHarness);
+    await autocomplete.focus();
+    const options = await Promise.all((await autocomplete.getOptions()).map(option => option.getText()));
+    return options.map(text => text.replace(/\s+/g, ' ').trim());
+  }
+
+  it('offers to add the typed text with Enter when no tag matches it', async () => {
+    /*
+      Given an input that offers to add new tags
+      When the user types "zzz", which no tag matches
+      Then the only option says there are no tags to suggest, and that Enter adds "zzz"
+    */
+    await showTags([]);
+    fixture.componentRef.setInput('addHint', true);
+
+    await type('zzz');
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    apollo.expectOne(GetSuggestionsDocument).flushData({ getSuggestions: [] });
+    await settle();
+
+    expect(await offered()).toEqual(['No tags to suggest Press Enter to add "zzz"']);
+  });
+
+  it('says nothing about Enter unless it offers to add new tags', async () => {
+    /*
+      Given an input that offers to add new tags, nothing typed and the library has no tags
+      Then the only option says there are no tags to suggest
+      Given instead an input that does not offer to add new tags
+      When the user types "zzz", which no tag matches
+      Then the only option says there are no tags to suggest, and nothing about Enter
+    */
+    await showTags([]);
+    fixture.componentRef.setInput('addHint', true);
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    apollo.expectOne(RelatedTagsDocument).flushData({ relatedTags: [] });
+    await settle();
+    expect(await offered()).toEqual(['No tags to suggest']);
+
+    fixture.componentRef.setInput('addHint', false);
+    await type('zzz');
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    apollo.expectOne(GetSuggestionsDocument).flushData({ getSuggestions: [] });
+    await settle();
+    expect(await offered()).toEqual(['No tags to suggest']);
   });
 
   it('does not add a blank, a duplicate, a too long or one tag too many', async () => {
@@ -139,5 +227,111 @@ describe('TagChipInput', () => {
     await settle();
 
     expect(element().textContent).toContain('Too many tags');
+  });
+
+  it.each([
+    ['BEACH', ['beach']],
+    ['bea', ['beachside', 'beach']],
+  ])('adds "%s" as typed on Enter, not a suggestion that fits it', async (typed, suggestions) => {
+    /*
+      Given the user typed text and its suggestions have arrived
+      When the user presses Enter
+      Then the typed text itself is added, and the input is empty
+    */
+    await showTags([]);
+
+    await enter(typed, suggestions);
+
+    expect(tags()).toEqual([typed]);
+    expect(input().value).toBe('');
+  });
+
+  it('ignores Enter until the suggestions for the text as it is now have arrived', async () => {
+    /*
+      Given the user typed "ca" and its suggestions "cat" and "car" are shown
+      When the user goes on to type "cab" and presses Enter at once
+      Then nothing is added and "cab" stays in the input
+      When the suggestions for "cab" have been asked for but not arrived, and the user presses Enter
+      Then nothing is added
+      When they arrive and the user presses Enter
+      Then "cab" is added
+    */
+    await showTags([]);
+    await typeAndAnswer('ca', ['cat', 'car']);
+
+    await type('cab');
+    await pressEnter();
+    expect(tags()).toEqual([]);
+    expect(input().value).toBe('cab');
+
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    const op = apollo.expectOne(GetSuggestionsDocument);
+    await pressEnter();
+    expect(tags()).toEqual([]);
+
+    op.flushData({ getSuggestions: ['cabin'] });
+    await settle();
+    await pressEnter();
+    expect(tags()).toEqual(['cab']);
+  });
+
+  it('shows it is still looking while the suggestions trail the typing', async () => {
+    /*
+      Given the user typed "ca" and its suggestions "cat" and "car" are shown
+      When the user goes on to type "cab"
+      Then the only option says it is loading
+      When the suggestions for "cab" arrive, being "cabin"
+      Then "cabin" is offered
+    */
+    await showTags([]);
+    await typeAndAnswer('ca', ['cat', 'car']);
+
+    await type('cab');
+    expect(await offered()).toEqual(['Loading...']);
+
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    apollo.expectOne(GetSuggestionsDocument).flushData({ getSuggestions: ['cabin'] });
+    await settle();
+    expect(await offered()).toEqual(['cabin']);
+  });
+
+  it('takes Enter at once when the text goes back to one already answered', async () => {
+    /*
+      Given the user typed "ab" and its suggestions are shown
+      When the user types "abc" and goes back to "ab" before typing pauses
+      Then no new suggestions are asked for
+      And Enter adds "ab"
+    */
+    await showTags([]);
+    await typeAndAnswer('ab', ['abbey']);
+
+    await type('abc');
+    await type('ab');
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    apollo.expectNone(GetSuggestionsDocument);
+
+    await pressEnter();
+    expect(tags()).toEqual(['ab']);
+  });
+
+  it('adds only the highlighted suggestion on Enter', async () => {
+    /*
+      Given the user typed "ca" and the suggestions are "cat" and "car"
+      When the user moves down to "car" and presses Enter
+      Then only "car" is added, not the typed "ca"
+    */
+    await showTags([]);
+    const autocomplete = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatAutocompleteHarness);
+    await autocomplete.enterText('ca');
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    apollo.expectOne(GetSuggestionsDocument).flushData({ getSuggestions: ['cat', 'car'] });
+    await settle();
+
+    const host = await autocomplete.host();
+    await host.sendKeys(TestKey.DOWN_ARROW, TestKey.DOWN_ARROW);
+    await host.sendKeys(TestKey.ENTER);
+    await settle();
+
+    expect(tags()).toEqual(['car']);
   });
 });

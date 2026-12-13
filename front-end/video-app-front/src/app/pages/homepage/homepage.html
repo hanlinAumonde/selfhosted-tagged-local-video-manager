@@ -65,12 +65,9 @@
       <h2 class="text-xl font-semibold text-emerald-600 dark:text-emerald-200
                bg-emerald-200 dark:bg-emerald-600 rounded-3xl px-5 py-1">Last Updated</h2>
       @if(!lastUpdatedVideos().loading && lastUpdatedVideos().data && lastUpdatedVideos().data!.videos.length > 0){
-        <button
-          matButton="tonal"
-          (click)="OnMoreClick('lastUpdate')"
-        >
+        <a matButton="tonal" [routerLink]="videoSearchPage" [queryParams]="{ sort: sorts.LastUpdate }">
           <strong class="text-xl">More</strong>
-        </button>
+        </a>
       }
     </div>
     @if (lastUpdatedVideos().loading) {
@@ -96,12 +93,9 @@
       <h2 class="text-xl font-semibold text-cyan-600 dark:text-cyan-200
                bg-cyan-200 dark:bg-cyan-600 rounded-3xl px-5 py-1">Most Viewed</h2>
       @if(!mostViewedVideos().loading && mostViewedVideos().data && mostViewedVideos().data!.videos.length > 0){
-        <button 
-          matButton="tonal" 
-          (click)="OnMoreClick('mostViewed')"
-        >
+        <a matButton="tonal" [routerLink]="videoSearchPage" [queryParams]="{ sort: sorts.MostViewed }">
           <strong class="text-xl">More</strong>
-        </button>
+        </a>
       }
     </div>
     @if (mostViewedVideos().loading) {
@@ -132,10 +126,9 @@
       } @else {
         @for (tag of topTags().data; track tag.name) {
         <a
-          [routerLink]="[searchPageApi]"
-          [queryParams]="{ currentPageNumber: 1 }"
+          [routerLink]="videoSearchPage"
+          [queryParams]="{ tag: tag.name }"
           target="_blank"
-          (click)="onTagClick(tag.name)"
           class="px-3 py-1.5 rounded-full dark:bg-stone-800 hover:dark:bg-stone-500 text-white 
                  bg-stone-500 hover:bg-stone-800 cursor-pointer text-md transition-colors">
             <span class="font-bold">{{ tag.name }}</span> (<span class="italic">{{ tag.count }}</span>)

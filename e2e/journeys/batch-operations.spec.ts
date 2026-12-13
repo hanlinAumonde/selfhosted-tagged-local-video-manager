@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { content, editVideo, listedNames, openDirectory, row, tagsOf } from '../support/file-browser';
+import { enterTag } from '../support/tag-input';
 
 /*
   Batch operations act on several videos at once and report progress over a
@@ -43,8 +44,7 @@ test('tags added and removed in a batch reach every selected video and only thos
   for (const [placeholder, tag] of [['Enter a tag to add', 'coast'], ['Enter a tag to remove', 'draft']]) {
     // The tag input's host element carries the placeholder too, so match the <input> only.
     const input = panel.locator(`input[placeholder="${placeholder}"]`);
-    await input.fill(tag);
-    await input.press('Enter');
+    await enterTag(input, tag);
   }
   // Moving focus away closes a suggestion list still covering the buttons.
   await panel.getByRole('heading').click();

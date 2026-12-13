@@ -1,143 +1,141 @@
-<h2 mat-dialog-title><strong class="font-mono">{{ isFullMode() ? 'Edit video metadata' : 'Filter tags' }}</strong></h2>
+<h2 mat-dialog-title><strong class="font-mono">Edit video metadata</strong></h2>
 
 <mat-dialog-content>
   <div class="space-y-6" id="edit-form">
 
-    @if (isFullMode()) {
-      <!-- Title -->
-      <section class="flex flex-col gap-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
-        <label class="text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
-          Title:
-        </label>
-        <mat-form-field appearance="outline" class="w-full">
-          <input matInput [formField]="editForm.name" placeholder="Title-video" />
-          @if (editForm.name().touched() && editForm.name().invalid()) {
-            <mat-error>{{ editForm.name().errors()[0].message }}</mat-error>
-          }
-        </mat-form-field>
-      </section>
-
-      <!-- Creator -->
-      <section class="flex flex-col gap-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
-        <label class="text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
-          Creator:
-        </label>
-        <mat-form-field appearance="outline" class="w-full">
-          <input
-            matInput
-            [formField]="editForm.author"
-            placeholder="search"
-            [matAutocomplete]="authorAuto" />
-          @if (editForm.author().invalid()) {
-            <mat-error>{{ editForm.author().errors()[0].message }}</mat-error>
-          }
-          <mat-icon matSuffix fontIcon="expand_more"></mat-icon>
-          <mat-autocomplete
-            #authorAuto="matAutocomplete"
-            (optionSelected)="selectAuthorSuggestion($event.option.value)">
-            @if(authorSuggestions().loading) {
-              <mat-option disabled>
-                <mat-progress-spinner
-                  diameter="20"
-                  mode="indeterminate">
-                </mat-progress-spinner>
-                <span class="ml-2">Loading...</span>
-              </mat-option>
-            }@else if(authorSuggestions().data && authorSuggestions().data!.length > 0){
-              @for (author of authorSuggestions().data; track author) {
-                <mat-option [value]="author">
-                  <span class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-full text-sm">{{ author }}</span>
-                </mat-option>
-              }
-            }@else{
-              <mat-option disabled>No author-suggestions available</mat-option>
-            }
-          </mat-autocomplete>
-        </mat-form-field>
-      </section>
-
-      <!-- Introduction -->
-      <section class="flex flex-col gap-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
-        <label class="text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
-          Introduction:
-        </label>
-        <mat-form-field appearance="outline" class="w-full">
-          <textarea
-            matInput
-            [formField]="editForm.introduction"
-            placeholder="Enter introduction"
-            rows="4"></textarea>
-          @if (editForm.introduction().invalid()) {
-            <mat-error>{{ editForm.introduction().errors()[0].message }}</mat-error>
-          }
-        </mat-form-field>
-      </section>
-
-      <!-- Series -->
-      <section class="flex flex-col gap-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
-        <label class="text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
-          Series:
-        </label>
-        <div class="flex items-center justify-between">
-          <mat-slide-toggle
-            [formField]="editForm.series.modify"
-            (change)="onModifySeriesToggle($event.checked)">
-            <span class="font-medium">Modify series</span>
-          </mat-slide-toggle>
-          @if (!model().series.modify) {
-            <span class="text-xs text-gray-500 dark:text-gray-400">
-              Series fields stay untouched.
-              @if (video()?.seriesName) {
-                Currently in: <strong>{{ video()?.seriesName }}</strong>
-                @if (video()?.seriesOrder != null) {
-                  (order {{ video()?.seriesOrder }})
-                }
-              } @else {
-                Currently not in any series.
-              }
-            </span>
-          }
-        </div>
-
-        @if (model().series.modify) {
-          <mat-radio-group [formField]="editForm.series.action" class="flex gap-6 mb-3">
-            <mat-radio-button value="set">
-              <span class="font-medium">Assign</span>
-            </mat-radio-button>
-            <mat-radio-button value="clear" class="text-red-700">
-              <span class="font-medium">Clear</span>
-            </mat-radio-button>
-          </mat-radio-group>
-
-          @if (model().series.action === 'set') {
-            <div class="flex flex-col gap-2">
-              <app-series-name-input
-                [formField]="editForm.series.name"
-                (suggestionPicked)="onSeriesSuggestionPicked($event)" />
-
-              <p class="text-xs text-gray-500 dark:text-gray-400">
-                Drag this video to its new position in the series. Only this video can be moved.
-              </p>
-              @if (isLoadingSeriesMembers()) {
-                <div class="flex items-center gap-2 text-xs text-gray-500">
-                  <mat-progress-spinner diameter="16" mode="indeterminate"></mat-progress-spinner>
-                  Loading series members...
-                </div>
-              } @else {
-                <app-series-reorder-list
-                  [items]="model().series.members"
-                  [movableId]="currentVideoId()"
-                  (itemsChange)="onSeriesMembersChange($event)" />
-              }
-            </div>
-          } @else {
-            <p class="text-sm text-red-600 dark:text-red-400">
-              This video will be removed from its current series on save.
-            </p>
-          }
+    <!-- Title -->
+    <section class="flex flex-col gap-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
+      <label class="text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
+        Title:
+      </label>
+      <mat-form-field appearance="outline" class="w-full">
+        <input matInput [formField]="editForm.name" placeholder="Title-video" />
+        @if (editForm.name().touched() && editForm.name().invalid()) {
+          <mat-error>{{ editForm.name().errors()[0].message }}</mat-error>
         }
-      </section>
-    }
+      </mat-form-field>
+    </section>
+
+    <!-- Author -->
+    <section class="flex flex-col gap-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
+      <label class="text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
+        Author:
+      </label>
+      <mat-form-field appearance="outline" class="w-full">
+        <input
+          matInput
+          [formField]="editForm.author"
+          placeholder="search"
+          [matAutocomplete]="authorAuto" />
+        @if (editForm.author().invalid()) {
+          <mat-error>{{ editForm.author().errors()[0].message }}</mat-error>
+        }
+        <mat-icon matSuffix fontIcon="expand_more"></mat-icon>
+        <mat-autocomplete
+          #authorAuto="matAutocomplete"
+          (optionSelected)="selectAuthorSuggestion($event.option.value)">
+          @if(authorSuggestions().loading) {
+            <mat-option disabled>
+              <mat-progress-spinner
+                diameter="20"
+                mode="indeterminate">
+              </mat-progress-spinner>
+              <span class="ml-2">Loading...</span>
+            </mat-option>
+          }@else if(authorSuggestions().data && authorSuggestions().data!.length > 0){
+            @for (author of authorSuggestions().data; track author) {
+              <mat-option [value]="author">
+                <span class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-full text-sm">{{ author }}</span>
+              </mat-option>
+            }
+          }@else{
+            <mat-option disabled>No author-suggestions available</mat-option>
+          }
+        </mat-autocomplete>
+      </mat-form-field>
+    </section>
+
+    <!-- Introduction -->
+    <section class="flex flex-col gap-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
+      <label class="text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
+        Introduction:
+      </label>
+      <mat-form-field appearance="outline" class="w-full">
+        <textarea
+          matInput
+          [formField]="editForm.introduction"
+          placeholder="Enter introduction"
+          rows="4"></textarea>
+        @if (editForm.introduction().invalid()) {
+          <mat-error>{{ editForm.introduction().errors()[0].message }}</mat-error>
+        }
+      </mat-form-field>
+    </section>
+
+    <!-- Series -->
+    <section class="flex flex-col gap-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
+      <label class="text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
+        Series:
+      </label>
+      <div class="flex items-center justify-between">
+        <mat-slide-toggle
+          [formField]="editForm.series.modify"
+          (change)="onModifySeriesToggle($event.checked)">
+          <span class="font-medium">Modify series</span>
+        </mat-slide-toggle>
+        @if (!model().series.modify) {
+          <span class="text-xs text-gray-500 dark:text-gray-400">
+            Series fields stay untouched.
+            @if (video.seriesName) {
+              Currently in: <strong>{{ video.seriesName }}</strong>
+              @if (video.seriesOrder != null) {
+                (order {{ video.seriesOrder }})
+              }
+            } @else {
+              Currently not in any series.
+            }
+          </span>
+        }
+      </div>
+
+      @if (model().series.modify) {
+        <mat-radio-group [formField]="editForm.series.action" class="flex gap-6 mb-3">
+          <mat-radio-button value="set">
+            <span class="font-medium">Assign</span>
+          </mat-radio-button>
+          <mat-radio-button value="clear" class="text-red-700">
+            <span class="font-medium">Clear</span>
+          </mat-radio-button>
+        </mat-radio-group>
+
+        @if (model().series.action === 'set') {
+          <div class="flex flex-col gap-2">
+            <app-series-name-input
+              [formField]="editForm.series.name"
+              (suggestionPicked)="onSeriesSuggestionPicked($event)" />
+
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              Drag this video to its new position in the series. Only this video can be moved.
+            </p>
+            @if (isLoadingSeriesMembers()) {
+              <div class="flex items-center gap-2 text-xs text-gray-500">
+                <mat-progress-spinner diameter="16" mode="indeterminate"></mat-progress-spinner>
+                Loading series members...
+              </div>
+            } @else {
+              <app-series-reorder-list
+                [items]="model().series.members"
+                [movableId]="video.id"
+                (itemsChange)="onSeriesMembersChange($event)" />
+            }
+          </div>
+        } @else {
+          <p class="text-sm text-red-600 dark:text-red-400">
+            This video will be removed from its current series on save.
+          </p>
+        }
+      }
+    </section>
 
     <!-- Tags Section -->
     <section class="flex flex-col gap-3 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30">
@@ -148,7 +146,7 @@
         [formField]="editForm.tags"
         label=""
         placeholder="search"
-        emptyHint="No tag-suggestions available, type Enter to add as new tag" />
+        [addHint]="true" />
     </section>
 
   </div>
@@ -167,7 +165,7 @@
     (click)="handleSave()"
     [disabled]="editForm().invalid() || editForm().submitting()"
     color="primary">
-    {{ saveButtonText() }}
+    {{ editForm().submitting() ? 'Saving...' : 'Save' }}
   </button>
 </mat-dialog-actions>
 

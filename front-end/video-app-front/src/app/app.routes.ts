@@ -1,4 +1,4 @@
-import { Routes } from '@angular/router';
+import { ActivatedRouteSnapshot, Routes } from '@angular/router';
 import { VideoMetaDataResolver } from './route-resolver/video-player.resolver';
 import { ADMIN_ONLY, authGuard, guestGuard } from './route-guards/auth.guard';
 
@@ -30,8 +30,25 @@ export const routes: Routes = [
       {
         path: 'search',
         title: 'Search videos - Tagged Local Video App',
-        loadComponent: () => import('./pages/search/search').then(m => m.Search),
-        data: { headerTitle: 'Search' }
+        data: { headerTitle: 'Search' },
+        children: [
+          { path: '', redirectTo: 'videos', pathMatch: 'full' },
+          {
+            path: 'videos',
+            loadComponent: () => import('./pages/search/video-search/video-search').then(m => m.VideoSearch),
+          },
+          {
+            path: 'authors',
+            title: 'Search authors - Tagged Local Video App',
+            loadComponent: () => import('./pages/search/author-search/author-search').then(m => m.AuthorSearch),
+          },
+        ],
+      },
+      {
+        path: 'author/:name',
+        title: (route: ActivatedRouteSnapshot) => `${route.paramMap.get('name')} - Tagged Local Video App`,
+        loadComponent: () => import('./pages/author/author').then(m => m.AuthorPage),
+        data: { headerTitle: 'Author' }
       },
       {
         path: 'video/:id',

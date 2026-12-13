@@ -6,9 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { TagChipInput } from '../../shared/components/tag-chip-input/tag-chip-input';
 import { AuthService } from '../../services/auth-service/auth.service';
 import { GqlService } from '../../services/GQL-service/GQL.service';
-import { Router, RouterModule } from '@angular/router';
+import { RouterModule } from '@angular/router';
 import { SearchFrom, VideoSortOption } from '../../core/graphql/generated/graphql';
-import { SearchPageParam } from '../../shared/models/search.model';
 import { environment } from '../../../environments/environment';
 import { PageStateService } from '../../services/Page-state-service/page-state.service';
 import { VideoUpdateEventService } from '../../services/video-update-event-service/video-update-event.service';
@@ -25,7 +24,6 @@ import { filter, merge, startWith, Subject, switchMap } from 'rxjs';
 })
 export class Homepage {
   private gqlService = inject(GqlService);
-  private router = inject(Router);
   private stateService = inject(PageStateService);
   private videoUpdateEventService = inject(VideoUpdateEventService);
   private authService = inject(AuthService);
@@ -48,7 +46,8 @@ export class Homepage {
     );
   }
 
-  searchPageApi = environment.searchpage_api;
+  readonly videoSearchPage = environment.videosearch_api;
+  readonly sorts = VideoSortOption;
 
   readonly placeholderCards = Array.from({ length: environment.RANDOM_PICKS_BATCH_SIZE }, (_, i) => i);
 
@@ -126,18 +125,5 @@ export class Homepage {
   private loadPickTags(): string[] {
     const saved = this.stateService.getPreference<unknown>(this.pickTagsKey);
     return Array.isArray(saved) ? saved.filter((tag): tag is string => typeof tag === 'string') : [];
-  }
-
-  OnMoreClick(section: 'lastUpdate' | 'mostViewed'){
-    const sortBy = section === 'mostViewed' ? VideoSortOption.MostViewed : VideoSortOption.LastUpdate;
-    this.stateService.clearState(environment.searchpage_api + environment.refreshKey, 'tab');
-    this.router.navigate([environment.searchpage_api], {
-      state: { sortBy } as SearchPageParam,
-      queryParams: { currentPageNumber: 1 }
-    });
-  }
-
-  onTagClick(tagName: string) {
-    this.stateService.setState<SearchPageParam>(environment.searchpage_api, { tags: [tagName] }, 'crossTab');
   }
 }

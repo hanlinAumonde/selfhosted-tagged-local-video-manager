@@ -3,6 +3,7 @@ from src.schema.permissions import IsAdmin, IsAuthenticated
 from src.schema.types.fileBrowse_type import FileBrowseNode
 from src.schema.types.migration_type import MigrationTaskListResult
 from src.schema.types.search_type import (
+    AuthorSearchResult,
     DirectoryMetadataResult,
     VideoSearchResult,
 )
@@ -14,6 +15,12 @@ from src.schema.types.video_type import Video, VideoTag
 @strawberry.type
 class Query:
     SearchVideos: VideoSearchResult = strawberry.field(resolver=catalog_resolver.resolve_search_videos, permission_classes=[IsAuthenticated])
+
+    searchAuthors: AuthorSearchResult = strawberry.field(resolver=catalog_resolver.resolve_search_authors, permission_classes=[IsAuthenticated])
+
+    authorVideos: VideoSearchResult = strawberry.field(resolver=catalog_resolver.resolve_author_videos, permission_classes=[IsAuthenticated])
+
+    relatedTags: list[VideoTag] = strawberry.field(resolver=catalog_resolver.resolve_related_tags, permission_classes=[IsAuthenticated])
 
     randomVideos: list[Video] = strawberry.field(resolver=catalog_resolver.resolve_random_videos, permission_classes=[IsAuthenticated])
 

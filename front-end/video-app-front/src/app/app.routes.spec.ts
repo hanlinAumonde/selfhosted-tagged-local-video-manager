@@ -1,6 +1,6 @@
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
+import { By, Title } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ApolloTestingModule } from 'apollo-angular/testing';
@@ -10,11 +10,14 @@ import { Me } from './pages/me/me';
 import { Profile } from './pages/me/profile/profile';
 import { LibraryList } from './pages/me/library-list/library-list';
 import { Settings } from './pages/me/settings/settings';
+import { AuthorSearch } from './pages/search/author-search/author-search';
+import { VideoSearch } from './pages/search/video-search/video-search';
+import { AuthorPage } from './pages/author/author';
 import { AuthUser } from './core/graphql/generated/graphql';
 import { apolloAsInTheApp } from '../testing/apollo-testing';
 import { aUser, logInAs } from '../testing/auth-testing';
 
-describe('app routes: the profile page', () => {
+describe('app routes', () => {
   let harness: RouterTestingHarness;
 
   async function start(user: AuthUser | null) {
@@ -72,6 +75,36 @@ describe('app routes: the profile page', () => {
 
     expect(url()).toBe('/me/settings');
     expect(subPage(Settings)).toBeDefined();
+  });
+
+  it('opens the search page on the video search', async () => {
+    /*
+      Scenario: F1
+      Given an ordinary user is logged in
+      When they go to "/search"
+      Then they land on "/search/videos"
+    */
+    await start(aUser());
+
+    await harness.navigateByUrl('/search', VideoSearch);
+
+    expect(url()).toBe('/search/videos');
+  });
+
+  it('lets an ordinary user into the author search and an author page', async () => {
+    /*
+      Given an ordinary user is logged in
+      When they go to "/search/authors", then to "/author/Ann Lee"
+      Then each page opens, the second titled after the author
+    */
+    await start(aUser());
+
+    await harness.navigateByUrl('/search/authors', AuthorSearch);
+    expect(url()).toBe('/search/authors');
+
+    await harness.navigateByUrl('/author/Ann%20Lee', AuthorPage);
+    expect(url()).toBe('/author/Ann%20Lee');
+    expect(TestBed.inject(Title).getTitle()).toBe('Ann Lee - Tagged Local Video App');
   });
 
   it('sends a visitor to log in', async () => {

@@ -5,6 +5,7 @@ from beanie import UpdateResponse
 from bson import ObjectId
 
 from src.config import Settings
+from src.constants.catalog import UNKNOWN_AUTHOR
 from src.features.catalog.series_model import SeriesModel
 from src.features.catalog.series_service import SeriesService
 from src.features.catalog.video_model import VideoModel
@@ -28,7 +29,14 @@ class VideoSortOption(str, Enum):
     """How a result page is ordered. Published over GraphQL as-is."""
     LastUpdate = "LastUpdate"
     MostViewed = "MostViewed"
+    MostLoved = "MostLoved"
     Longest = "Longest"
+
+
+class AuthorSortOption(str, Enum):
+    """How a page of authors is ordered. Published over GraphQL as-is."""
+    LastUpdate = "LastUpdate"
+    Name = "Name"
 
 
 class SearchField(str, Enum):
@@ -44,8 +52,12 @@ _DEFAULT_SORT = [("lastModifyTime", -1)]
 _SORT_BY_OPTION = {
     VideoSortOption.LastUpdate.value: _DEFAULT_SORT,
     VideoSortOption.MostViewed.value: [("viewCount", -1), ("lastModifyTime", -1)],
+    VideoSortOption.MostLoved.value: [("lovedCount", -1), ("lastModifyTime", -1)],
     VideoSortOption.Longest.value: [("duration", -1)],
 }
+
+#: Author values that credit nobody.
+_NO_AUTHOR = (None, "", UNKNOWN_AUTHOR)
 
 
 @dataclass(slots=True)
@@ -77,6 +89,29 @@ class VideoSearchPage:
     total_count: int
     page_size: int
     page_number: int
+
+
+@dataclass(slots=True)
+class AuthorSummary:
+    """An author as the search lists them: the name, and how many videos carry it."""
+    name: str
+    video_count: int
+
+
+@dataclass(slots=True)
+class AuthorSearchPage:
+    """One page of authors."""
+    authors: list[AuthorSummary]
+    total_count: int
+    page_size: int
+    page_number: int
+
+
+@dataclass(slots=True)
+class RelatedTag:
+    """A tag to narrow a search with, and how many videos would be left."""
+    name: str
+    count: int
 
 
 @dataclass(slots=True)
@@ -135,41 +170,167 @@ class CatalogService:
         :rtype: VideoSearchPage
         :raises DatabaseOperationError: If the query itself fails.
         """
-        valid_categories = self.settings.get_valid_categories()
-        if not valid_categories:
+        return await self._video_page(
+            "video search",
+            self._search_filters(criteria.title_keyword, criteria.author, criteria.tags),
+            criteria.sort_by, criteria.page_number, criteria.page_size,
+        )
+
+    async def author_videos(
+        self, author: str, sort_by: str, page_number: int, page_size: int,
+    ) -> VideoSearchPage:
+        """
+        One page of the videos credited to exactly this author.
+
+        Unlike the author filter of ``search_videos``, which matches part of a name, the
+        whole name has to match, case included.
+
+        :param author: The author's name. The placeholder for "nobody" has no videos.
+        :type author: str
+        :param sort_by: A ``VideoSortOption`` value.
+        :type sort_by: str
+        :param page_number: 1-based page to read.
+        :type page_number: int
+        :param page_size: Videos per page.
+        :type page_size: int
+        :return: The page; empty when nobody has that name.
+        :rtype: VideoSearchPage
+        :raises DatabaseOperationError: If the query itself fails.
+        """
+        if author in _NO_AUTHOR:
             return VideoSearchPage(
                 videos=[], locked_paths=set(), total_count=0,
-                page_size=criteria.page_size, page_number=criteria.page_number,
+                page_size=page_size, page_number=page_number,
+            )
+        filters = {**self._search_filters(), "author": author}
+        return await self._video_page("author videos", filters, sort_by, page_number, page_size)
+
+    async def search_authors(
+        self, keyword: str, sort_by: str, page_number: int, page_size: int,
+    ) -> AuthorSearchPage:
+        """
+        One page of the authors whose name contains the keyword, case-insensitively.
+
+        :param keyword: Part of a name, its regex metacharacters already escaped.
+        :type keyword: str
+        :param sort_by: An ``AuthorSortOption`` value.
+        :type sort_by: str
+        :param page_number: 1-based page to read.
+        :type page_number: int
+        :param page_size: Authors per page.
+        :type page_size: int
+        :return: The page, each author with the number of videos carrying their name.
+        :rtype: AuthorSearchPage
+        :raises DatabaseOperationError: If the aggregation fails.
+        """
+        # The name breaks every tie, so an author is never on two pages or on none.
+        if sort_by == AuthorSortOption.Name.value:
+            sort = {"nameKey": 1, "_id": 1}
+        else:
+            sort = {"lastModifyTime": -1, "_id": 1}
+
+        pipeline = [
+            {"$match": {
+                **self._search_filters(),
+                "author": {"$regex": keyword, "$options": "i", "$nin": list(_NO_AUTHOR)},
+            }},
+            {"$group": {
+                "_id": "$author",
+                "videoCount": {"$sum": 1},
+                "lastModifyTime": {"$max": "$lastModifyTime"},
+            }},
+            # Not a case-insensitive collation: that would apply to the $group as well
+            # and merge authors whose names differ only by case.
+            {"$addFields": {"nameKey": {"$toLower": "$_id"}}},
+            {"$facet": {
+                "rows": [{"$sort": sort}, {"$skip": (page_number - 1) * page_size}, {"$limit": page_size}],
+                "total": [{"$count": "count"}],
+            }},
+        ]
+        try:
+            [found] = await VideoModel.aggregate(pipeline).to_list()
+        except Exception as e:
+            logger.exception(f"Database operation error during author search: {e}")
+            raise DatabaseOperationError(
+                operation="author search", details=f"Keyword-{keyword}, Sort-{sort_by}, Page-{page_number}",
             )
 
-        query_filters: dict = {"category": {"$in": valid_categories}}
-        if criteria.title_keyword:
-            query_filters["name"] = {"$regex": criteria.title_keyword, "$options": "i"}
-        if criteria.author:
-            query_filters["author"] = {"$regex": criteria.author, "$options": "i"}
-        if criteria.tags:
-            query_filters["tags"] = {"$all": criteria.tags}
+        return AuthorSearchPage(
+            authors=[AuthorSummary(name=r["_id"], video_count=r["videoCount"]) for r in found["rows"]],
+            total_count=found["total"][0]["count"] if found["total"] else 0,
+            page_size=page_size,
+            page_number=page_number,
+        )
 
-        sort_criteria = _SORT_BY_OPTION.get(criteria.sort_by, _DEFAULT_SORT)
-        skip = (criteria.page_number - 1) * criteria.page_size
+    async def related_tags(
+        self,
+        limit: int,
+        title_keyword: str | None = None,
+        author: str | None = None,
+        tags: list[str] | None = None,
+    ) -> list[RelatedTag]:
+        """
+        The most common other tags among the videos a search with these filters finds.
+
+        :param limit: The most tags to return.
+        :type limit: int
+        :param title_keyword: As in ``search_videos``.
+        :type title_keyword: str | None
+        :param author: As in ``search_videos``.
+        :type author: str | None
+        :param tags: As in ``search_videos``; these are left out of the answer.
+        :type tags: list[str] | None
+        :return: The tags, most common first, then by name; each count is what the search
+            finds once that tag is added.
+        :rtype: list[RelatedTag]
+        :raises DatabaseOperationError: If the aggregation fails.
+        """
+        chosen = tags or []
+        pipeline = [
+            {"$match": self._search_filters(title_keyword, author, chosen)},
+            {"$unwind": "$tags"},
+            {"$match": {"tags": {"$nin": chosen}}},
+            {"$group": {"_id": "$tags", "count": {"$sum": 1}}},
+            {"$sort": {"count": -1, "_id": 1}},
+            {"$limit": limit},
+        ]
+        try:
+            rows = await VideoModel.aggregate(pipeline).to_list()
+        except Exception as e:
+            logger.exception(f"Database operation error during related tags: {e}")
+            raise DatabaseOperationError(
+                operation="related tags", details=f"Title-{title_keyword}, Author-{author}, Tags-{chosen}",
+            )
+        return [RelatedTag(name=row["_id"], count=row["count"]) for row in rows]
+
+    def _search_filters(
+        self, title_keyword: str | None = None, author: str | None = None, tags: list[str] | None = None,
+    ) -> dict:
+        """What a video search matches on; with no arguments, every video still mounted."""
+        filters: dict = {"category": {"$in": self.settings.get_valid_categories()}}
+        if title_keyword:
+            filters["name"] = {"$regex": title_keyword, "$options": "i"}
+        if author:
+            filters["author"] = {"$regex": author, "$options": "i"}
+        if tags:
+            filters["tags"] = {"$all": tags}
+        return filters
+
+    async def _video_page(
+        self, operation: str, filters: dict, sort_by: str, page_number: int, page_size: int,
+    ) -> VideoSearchPage:
+        sort_criteria = _SORT_BY_OPTION.get(sort_by, _DEFAULT_SORT)
+        skip = (page_number - 1) * page_size
 
         try:
-            query = VideoModel.find(query_filters)
+            query = VideoModel.find(filters)
             total_count = await query.count()
-            videos = (
-                await query.sort(sort_criteria)
-                .skip(skip)
-                .limit(criteria.page_size)
-                .to_list()
-            )
+            videos = await query.sort(sort_criteria).skip(skip).limit(page_size).to_list()
         except Exception as e:
-            logger.exception(f"Database operation error during video search: {e}")
+            logger.exception(f"Database operation error during {operation}: {e}")
             raise DatabaseOperationError(
-                operation="video search",
-                details=(
-                    f"Filters-{query_filters}, Sort-{sort_criteria}, "
-                    f"Skip-{skip}, Limit-{criteria.page_size}"
-                ),
+                operation=operation,
+                details=f"Filters-{filters}, Sort-{sort_criteria}, Skip-{skip}, Limit-{page_size}",
             )
 
         for video in videos:
@@ -179,8 +340,8 @@ class CatalogService:
             videos=videos,
             locked_paths=await self.pathLocks.locked_paths(v.path for v in videos),
             total_count=total_count,
-            page_size=criteria.page_size,
-            page_number=criteria.page_number,
+            page_size=page_size,
+            page_number=page_number,
         )
 
     async def random_videos(self, tags: list[str], size: int) -> RandomPicks:

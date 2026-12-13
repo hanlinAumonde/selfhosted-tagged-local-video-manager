@@ -45,20 +45,17 @@ describe('Sidebar', () => {
 
   it('forgets the state this tab kept for the pages when the user navigates', async () => {
     /*
-      Given this tab kept the search page state and another tab shared a state
+      Given this tab kept the search page state
       When the user clicks "Search" in the sidebar
       Then the state this tab kept is gone
-      And the shared state is still there
     */
     const states = TestBed.inject(PageStateService);
-    states.setState('search', { title: 'cat' }, 'tab');
-    states.setState('shared', { title: 'dog' }, 'crossTab');
+    states.setState('search', { title: 'cat' });
 
     links()[1].click();
     await fixture.whenStable();
 
-    expect(states.takeState('search', 'tab')).toBeUndefined();
-    expect(states.takeState('shared', 'crossTab')).toEqual({ title: 'dog' });
+    expect(states.takeState('search')).toBeUndefined();
   });
 
   it('scrolls the page back to the top', async () => {
@@ -110,11 +107,11 @@ describe('Sidebar', () => {
       Then the state this tab kept is gone
     */
     const states = TestBed.inject(PageStateService);
-    states.setState('search', { title: 'cat' }, 'tab');
+    states.setState('search', { title: 'cat' });
 
     profileLink()!.click();
     await fixture.whenStable();
 
-    expect(states.takeState('search', 'tab')).toBeUndefined();
+    expect(states.takeState('search')).toBeUndefined();
   });
 });

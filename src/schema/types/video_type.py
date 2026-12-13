@@ -1,6 +1,7 @@
 from typing import Optional
 import strawberry
 
+from src.constants.catalog import UNKNOWN_AUTHOR
 from src.features.catalog.series_service import SeriesPlacement
 from src.features.catalog.video_model import VideoModel
 from src.schema.loaders import is_loved_by_requester
@@ -89,7 +90,7 @@ class Video:
             lastModifyTime=videoModel.lastModifyTime,
             name=videoModel.name,
             introduction=videoModel.introduction or "",
-            author=videoModel.author or "Unknown",
+            author=videoModel.author or UNKNOWN_AUTHOR,
             lovedCount=videoModel.lovedCount,
             size=int(videoModel.size),
             # A video's tags carry no count: how many videos use a tag is getTopTags' answer.
@@ -129,7 +130,7 @@ class Video:
             lastModifyTime=lastModifyTime,
             name=name,
             introduction="",
-            author="Unknown",
+            author=UNKNOWN_AUTHOR,
             lovedCount=0,
             size=size,
             tags=[],

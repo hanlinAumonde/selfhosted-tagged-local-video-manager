@@ -521,3 +521,30 @@ query RandomVideos($input: RandomVideosInput!) {
   }
 }
 """
+
+
+SEARCH_AUTHORS = """
+query SearchAuthors($input: AuthorSearchInput!) {
+  searchAuthors(input: $input) {
+    pagination { size totalCount currentPageNumber }
+    authors { name videoCount }
+  }
+}
+"""
+
+
+AUTHOR_VIDEOS = """
+query AuthorVideos($input: AuthorVideosInput!) {
+  authorVideos(input: $input) {
+    pagination { size totalCount currentPageNumber }
+    videos { id name author loved lovedCount isLocked seriesName seriesOrder }
+  }
+}
+"""
+
+
+RELATED_TAGS = """
+query RelatedTags($input: RelatedTagsInput!) {
+  relatedTags(input: $input) { name count }
+}
+"""

@@ -15,7 +15,6 @@ import {
   SetVideoLovedDocument,
 } from '../../core/graphql/generated/graphql';
 import { HttpClientService } from '../../services/Http-client-service/Http-client.service';
-import { PageStateService } from '../../services/Page-state-service/page-state.service';
 import { ToastService } from '../../services/toast-service/toast.service';
 import { VideoUpdateEventService } from '../../services/video-update-event-service/video-update-event.service';
 import { ResultState, VideoDetail } from '../../shared/models/GQL-result.model';
@@ -110,7 +109,7 @@ describe('VideoPlayer', () => {
       Given video "v1" named "Trip", by "bob", introduced as "Holiday", tagged "beach", viewed 1520 times,
         3rd in series "Saga"
       When its page is opened
-      Then the page shows "Trip", "bob", "Holiday", "beach", "1.5K" and "Saga #3"
+      Then the page shows "Trip", "bob" as its author, "Holiday", "beach", "1.5K" and "Saga #3"
       And the tab title is "Trip - Tagged Local Video App"
       And the player streams "/video/stream/v1"
       And the series panel lists "Saga"
@@ -121,7 +120,7 @@ describe('VideoPlayer', () => {
     });
     await showPlayer();
 
-    for (const part of ['Trip', 'bob', 'Holiday', 'beach', '1.5K', 'Saga #3']) expect(text()).toContain(part);
+    for (const part of ['Trip', 'bob', 'Holiday', 'beach', '1.5K', 'Saga #3', 'Author:']) expect(text()).toContain(part);
     expect(TestBed.inject(Title).getTitle()).toBe('Trip - Tagged Local Video App');
     expect(page().querySelector('video')!.getAttribute('src')).toMatch(/\/video\/stream\/v1$/);
     expect(page().querySelector('app-series-panel h2')!.textContent!.trim()).toBe('Saga');
@@ -252,7 +251,7 @@ describe('VideoPlayer', () => {
     editButton().click();
     const [component, config] = dialog.open.mock.lastCall!;
     expect(component).toBe(VideoEditPanel);
-    expect(config).toMatchObject({ data: { mode: 'full', video: { id: 'v1' } } });
+    expect(config).toMatchObject({ data: { video: { id: 'v1' } } });
 
     closed.next({
       success: true,
@@ -271,27 +270,30 @@ describe('VideoPlayer', () => {
     expect(page().querySelector('h1')!.textContent).toBe('Trip 2');
   });
 
-  it('hands the author or a tag over to the search tab it opens', async () => {
+  it('links the author to their page and a tag to its videos, in a new tab', async () => {
     /*
-      Given the page of video "v1" by "bob", tagged "beach"
-      Then "bob" and "beach" link to the search page on page 1, in a new tab
-      When the user clicks "bob"
-      Then the author "bob" is handed over to the tab that opens
-      When the user clicks "beach"
-      Then the tag "beach" is handed over to the tab that opens
+      Scenario: F14, F15
+      Given the page of video "v1" by "Ann Lee", tagged "beach"
+      Then "Ann Lee" links to their author page and "beach" to the search for it, each in a new tab
     */
-    await openVideo({ author: 'bob', tags: withTags('beach') });
-    const states = TestBed.inject(PageStateService);
+    await openVideo({ author: 'Ann Lee', tags: withTags('beach') });
 
-    for (const label of ['bob', 'beach']) {
-      expect([linkTo(label).getAttribute('href'), linkTo(label).target]).toEqual(['/search?currentPageNumber=1', '_blank']);
-    }
+    expect(['Ann Lee', 'beach'].map(label => [linkTo(label).getAttribute('href'), linkTo(label).target])).toEqual([
+      ['/author/Ann%20Lee', '_blank'],
+      ['/search/videos?tag=beach', '_blank'],
+    ]);
+  });
 
-    linkTo('bob').click();
-    expect(states.takeState('/search', 'crossTab')).toEqual({ author: 'bob' });
+  it.each(['Unknown', ''])('does not link the author when it is "%s"', async author => {
+    /*
+      Scenario: F14
+      Given the page of a video nobody named the author of
+      Then the page reads "Unknown", which is not a link
+    */
+    await openVideo({ author });
 
-    linkTo('beach').click();
-    expect(states.takeState('/search', 'crossTab')).toEqual({ tags: ['beach'] });
+    expect(text()).toContain('Unknown');
+    expect([...page().querySelectorAll('a')].filter(a => a.textContent!.includes('Unknown'))).toEqual([]);
   });
 
   it('reloads the video when it is changed elsewhere', async () => {
