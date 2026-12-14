@@ -9,7 +9,7 @@ it already has.
 
 import pytest
 
-from src.features.browsing.browse_file_service import DirectoryEntry, VideoEntry
+from src.features.browsing.services.browse_file_service import DirectoryEntry, VideoEntry
 from tests.graphql.helpers import (
     SEARCH_IN_DIRECTORY,
     assert_error_contains,

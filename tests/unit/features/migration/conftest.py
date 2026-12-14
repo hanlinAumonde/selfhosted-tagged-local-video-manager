@@ -5,15 +5,15 @@ from pathlib import Path
 import pytest
 
 from src.config import Settings
-from src.features.browsing.dir_metadata_service import DirMetadataService
-from src.features.catalog.series_service import SeriesService
-from src.features.library.library_service import LibraryService
-from src.features.migration.device_slots import DeviceSlots
-from src.features.migration.migration_service import MigrationService
-from src.features.migration.migration_state_machine import MigrationStateMachine
-from src.features.migration.migration_task_service import MigrationTaskService
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
+from src.features.catalog.services.series_service import SeriesService
+from src.features.library.services.library_service import LibraryService
+from src.features.migration.services.device_slots import DeviceSlots
+from src.features.migration.services.migration_service import MigrationService
+from src.features.migration.services.migration_state_machine import MigrationStateMachine
+from src.features.migration.services.migration_task_service import MigrationTaskService
 from tests.unit.features.migration.migration_helpers import record_directory_refreshes
-from src.platform.jobs.progress_bus import ProgressPublisher
+from src.platform.jobs.progress.progress_publisher import ProgressPublisher
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 

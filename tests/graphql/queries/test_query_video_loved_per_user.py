@@ -11,8 +11,8 @@ from unittest.mock import patch
 import pytest
 
 from src.context import ContextEnum
-from src.features.accounts.user_model import Role
-from src.features.browsing.browse_file_service import VideoEntry
+from src.features.accounts.models.user_model import Role
+from src.features.browsing.services.browse_file_service import VideoEntry
 from tests.graphql.conftest import DEFAULT_ADMIN_ID
 from tests.graphql.helpers import (
     BROWSE_DIRECTORY,

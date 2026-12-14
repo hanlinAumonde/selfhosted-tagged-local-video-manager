@@ -5,8 +5,8 @@ while the worker moves it to another category and deletes the original.
 from fastapi import Request
 import pytest
 
-from src.features.playback import video_stream_service
-from src.features.playback.video_stream_service import VideoStreamService
+from src.features.playback.services import video_stream_service
+from src.features.playback.services.video_stream_service import VideoStreamService
 from tests.integration.helpers import browse_nodes
 from tests.integration.migration.conftest import SOURCE_DIR
 

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from src.features.catalog.video_model import VideoModel
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.catalog.models.video_model import VideoModel
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.platform.storage.base_resource_handler import BaseResourceHandler
 from tests.unit.features.migration.cancel_helpers import (

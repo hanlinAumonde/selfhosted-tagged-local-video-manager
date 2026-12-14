@@ -5,9 +5,9 @@ meanwhile: the view and love counters move under the web process while the worke
 from beanie import PydanticObjectId
 import pytest
 
-from src.features.catalog.video_model import VideoModel
-from src.features.library.library_service import LibraryService
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.catalog.models.video_model import VideoModel
+from src.features.library.services.library_service import LibraryService
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 
 pytestmark = pytest.mark.unit

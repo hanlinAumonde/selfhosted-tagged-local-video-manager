@@ -6,7 +6,7 @@ from bson import ObjectId
 from fastapi import Request, status
 
 from src.errors import InvalidRangeError, VideoFileNotFoundError, VideoNotFoundError
-from src.features.playback.video_stream_service import VideoStreamService
+from src.features.playback.services.video_stream_service import VideoStreamService
 
 pytestmark = pytest.mark.unit
 

@@ -10,7 +10,7 @@ import pytest
 
 from src import config
 from src.config import Settings
-from src.features.catalog.video_model import VideoModel
+from src.features.catalog.models.video_model import VideoModel
 
 pytestmark = pytest.mark.unit
 

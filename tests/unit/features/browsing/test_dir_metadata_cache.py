@@ -5,8 +5,8 @@ from unittest.mock import patch
 import pytest
 
 from src.config import Settings
-from src.features.browsing.dir_metadata_model import DirMetadataModel
-from src.features.browsing.dir_metadata_service import DirMetadataService
+from src.features.browsing.models.dir_metadata_model import DirMetadataModel
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.redis.redis_service import RedisService
 from src.platform.storage.resource_handler_service import ResourceHandlerService

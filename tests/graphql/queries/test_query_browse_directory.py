@@ -10,7 +10,7 @@ mocked).  These tests verify that the resolver:
 from bson import ObjectId
 import pytest
 
-from src.features.browsing.browse_file_service import DirectoryEntry
+from src.features.browsing.services.browse_file_service import DirectoryEntry
 import strawberry
 
 from src.schema.types.video_type import Video

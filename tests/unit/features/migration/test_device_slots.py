@@ -10,8 +10,9 @@ from contextlib import AsyncExitStack
 import pytest
 
 from src.config import Settings
-from src.features.migration.device_slots import Device, DeviceSlots, device_of
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.migration.models.data_objects import Device
+from src.features.migration.services.device_slots import DeviceSlots
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 
 
@@ -67,7 +68,7 @@ class TestDeviceOfAMount:
         settings = _settings()
 
         # When the device of each mount is resolved
-        a, b = device_of(settings, "Local", "A"), device_of(settings, "Local", "B")
+        a, b = DeviceSlots.device_of(settings, "Local", "A"), DeviceSlots.device_of(settings, "Local", "B")
 
         # Then the two device names differ
         assert a.name != b.name
@@ -78,7 +79,7 @@ class TestDeviceOfAMount:
         settings = _settings(tasks={"devices": {"Local/A": "hdd-1", "Local/B": "hdd-1"}})
 
         # When the device of each mount is resolved
-        a, b = device_of(settings, "Local", "A"), device_of(settings, "Local", "B")
+        a, b = DeviceSlots.device_of(settings, "Local", "A"), DeviceSlots.device_of(settings, "Local", "B")
 
         # Then both resolve to the same device name
         assert a.name == b.name
@@ -89,7 +90,7 @@ class TestDeviceOfAMount:
         settings = _settings()
 
         # When the device of each mount is resolved
-        r1, r2, r3 = (device_of(settings, "S3", name) for name in ("R1", "R2", "R3"))
+        r1, r2, r3 = (DeviceSlots.device_of(settings, "S3", name) for name in ("R1", "R2", "R3"))
 
         # Then R1 and R2 resolve to the same device name and R3 to a different one
         assert r1.name == r2.name
@@ -216,7 +217,7 @@ class TestMigrationUsesSlots:
         task = await task_factory(source_path=source_db, target_path=target_db, file_size=100)
 
         # And mount B's device slot already held by someone else
-        target_device = device_of(two_category_settings, "Target-category", "Target-resource")
+        target_device = DeviceSlots.device_of(two_category_settings, "Target-category", "Target-resource")
         async with machine.copy_slots.hold([target_device]):
             # When the task is run
             run = asyncio.create_task(_drain(machine.run_task(str(task.id))))
@@ -247,8 +248,8 @@ class TestMigrationUsesSlots:
 
         # And both devices' slots held by someone else
         devices = [
-            device_of(two_category_settings, "Test-category", "Test-resource"),
-            device_of(two_category_settings, "Target-category", "Target-resource"),
+            DeviceSlots.device_of(two_category_settings, "Test-category", "Test-resource"),
+            DeviceSlots.device_of(two_category_settings, "Target-category", "Target-resource"),
         ]
         async with machine.copy_slots.hold(devices):
             # When the task is run
@@ -273,7 +274,7 @@ class TestDeviceLimits:
             "device_limits": {"ssd-1": 3},
         })
 
-        device = device_of(settings, "Local", "A")
+        device = DeviceSlots.device_of(settings, "Local", "A")
 
         assert device == Device("ssd-1", 3)
 
@@ -288,7 +289,7 @@ class TestDeviceLimits:
             "device_limits": {"ssd-1": 3},
         })
 
-        device = device_of(settings, "Local", "B")
+        device = DeviceSlots.device_of(settings, "Local", "B")
 
         assert device.limit == 1
 
@@ -301,8 +302,8 @@ class TestDeviceLimits:
     def test_limit_applies_to_an_inferred_device_name(self):
         settings = _settings(tasks={"device_limits": {"s3:http://s3:9000/videos": 5}})
 
-        videos = device_of(settings, "S3", "R1")
-        archive = device_of(settings, "S3", "R3")
+        videos = DeviceSlots.device_of(settings, "S3", "R1")
+        archive = DeviceSlots.device_of(settings, "S3", "R3")
 
         assert videos.limit == 5
         assert archive.limit == S3
@@ -318,7 +319,7 @@ class TestDeviceLimits:
             "device_limits": {"ssd-1": 3},
         })
 
-        a, b = device_of(settings, "Local", "A"), device_of(settings, "Local", "B")
+        a, b = DeviceSlots.device_of(settings, "Local", "A"), DeviceSlots.device_of(settings, "Local", "B")
 
         assert a == b == Device("ssd-1", 3)
 

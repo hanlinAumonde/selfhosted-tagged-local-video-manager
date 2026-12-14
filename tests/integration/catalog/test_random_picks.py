@@ -2,7 +2,7 @@
 draw finds, marks as locked, and stops finding.
 """
 
-from src.features.accounts.user_model import Role
+from src.features.accounts.models.user_model import Role
 from tests.integration.conftest import INTEGRATION_ADMIN_ID
 from tests.integration.graphql_documents import CANCEL_MIGRATION_TASK, DELETE_VIDEO, RANDOM_VIDEOS
 from tests.integration.helpers import (

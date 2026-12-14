@@ -9,7 +9,7 @@ import dataclasses
 
 import pytest
 
-from src.platform.jobs.progress import ProgressFrame
+from src.platform.jobs.progress.data_objects import ProgressFrame
 
 pytestmark = pytest.mark.unit
 

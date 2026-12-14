@@ -7,7 +7,7 @@ An author is a name written on videos, so both lookups read the videos themselve
 
 import pytest
 
-from src.features.catalog.catalog_service import AuthorSortOption, VideoSortOption
+from src.features.catalog.services.catalog_service import AuthorSortOption, VideoSortOption
 
 pytestmark = pytest.mark.unit
 

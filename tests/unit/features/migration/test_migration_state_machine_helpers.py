@@ -5,8 +5,8 @@ import time
 from beanie import PydanticObjectId
 import pytest
 
-from src.features.migration.migration_state_machine import MigrationStateMachine
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.migration.services.migration_state_machine import MigrationStateMachine
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 
 pytestmark = pytest.mark.unit

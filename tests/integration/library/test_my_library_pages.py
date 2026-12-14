@@ -6,7 +6,7 @@ admin deletes must leave both pages together.
 
 import asyncio
 
-from src.features.accounts.user_model import Role
+from src.features.accounts.models.user_model import Role
 from tests.integration.conftest import INTEGRATION_ADMIN_ID
 from tests.integration.graphql_documents import (
     DELETE_VIDEO,

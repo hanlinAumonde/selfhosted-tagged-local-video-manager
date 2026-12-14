@@ -8,9 +8,9 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi import Request
 
-from src.features.catalog.video_model import VideoModel
-from src.features.playback import video_stream_service
-from src.features.playback.video_stream_service import VideoStreamService
+from src.features.catalog.models.video_model import VideoModel
+from src.features.playback.services import video_stream_service
+from src.features.playback.services.video_stream_service import VideoStreamService
 
 pytestmark = pytest.mark.unit
 

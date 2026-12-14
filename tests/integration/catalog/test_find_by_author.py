@@ -2,7 +2,7 @@
 authors a plain user finds, with exactly the videos carrying them now.
 """
 
-from src.features.accounts.user_model import Role
+from src.features.accounts.models.user_model import Role
 from tests.integration.conftest import INTEGRATION_ADMIN_ID
 from tests.integration.graphql_documents import AUTHOR_VIDEOS, BATCH_UPDATE_SUBSCRIPTION, SEARCH_AUTHORS
 from tests.integration.helpers import (

@@ -13,8 +13,8 @@ from src.schema.types.pydantic_types.batch_operation_type import (
     VideosBatchOperationInputModel
 )
 from src.schema.types.video_type import SeriesOrderEntryInput, Video
-from src.features.browsing.batch_operation_service import BatchProgress, BatchResultType
-from src.features.browsing.directory_deletion import DirectoryDeletionStrategy
+from src.features.browsing.services.batch_operation_service import BatchProgress, BatchResultType
+from src.features.browsing.models.data_objects import DirectoryDeletionStrategy
 
 BatchResultTypeEnum = Annotated[BatchResultType, strawberry.enum]
 DirectoryDeletionStrategyEnum = Annotated[DirectoryDeletionStrategy, strawberry.enum]

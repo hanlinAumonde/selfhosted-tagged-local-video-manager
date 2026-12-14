@@ -7,7 +7,7 @@ were added, so following one never lands on an empty page.
 
 import pytest
 
-from src.features.catalog.catalog_service import VideoSearchCriteria
+from src.features.catalog.services.catalog_service import VideoSearchCriteria
 
 pytestmark = pytest.mark.unit
 

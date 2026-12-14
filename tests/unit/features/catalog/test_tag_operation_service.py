@@ -6,8 +6,8 @@ import pytest
 from beanie.odm.bulk import BulkWriter
 from pymongo.errors import BulkWriteError
 
-from src.features.catalog.video_tag_model import VideoTagModel
-from src.features.catalog.tag_operation_service import TagOperationService
+from src.features.catalog.models.video_tag_model import VideoTagModel
+from src.features.catalog.services.tag_operation_service import TagOperationService
 
 pytestmark = pytest.mark.unit
 

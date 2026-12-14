@@ -7,7 +7,7 @@ really travels: Set-Cookie on login, the cookie on every later request.
 
 import pytest
 
-from src.features.accounts.user_model import Role
+from src.features.accounts.models.user_model import Role
 from tests.integration.graphql_documents import CHANGE_PASSWORD, GET_TOP_TAGS, LOGIN, LOGOUT, ME
 
 pytestmark = pytest.mark.integration

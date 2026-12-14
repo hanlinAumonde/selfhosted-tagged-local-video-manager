@@ -21,9 +21,11 @@ from src.config import init_settings
 from src.constants.accounts import ADMIN_PASSWORD_ENV, ADMIN_USERNAME_ENV, DEFAULT_ADMIN_USERNAME
 from src.db.setup_mongo import setup_mongo
 from src.errors import AuthUnavailableError, InputValidationError, UserNotFoundError
-from src.features.accounts.account_service import AccountService
-from src.features.accounts.session_store import SessionStore
-from src.features.accounts.user_model import Role
+
+from src.features.accounts.services.account_service import AccountService
+from src.features.accounts.services.session_store import SessionStore
+from src.features.accounts.models.user_model import Role
+
 from src.platform.redis.redis_service import RedisService
 
 

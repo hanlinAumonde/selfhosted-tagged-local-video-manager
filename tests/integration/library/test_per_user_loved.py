@@ -3,7 +3,7 @@ Journey: two users love and watch the same videos. Each sees only their own mark
 keeps their own history, over counts that are shared by everyone.
 """
 
-from src.features.accounts.user_model import Role
+from src.features.accounts.models.user_model import Role
 from tests.integration.conftest import INTEGRATION_ADMIN_ID
 from tests.integration.graphql_documents import GET_VIDEO_BY_ID, RECORD_VIDEO_VIEW, SEARCH_VIDEOS, SET_VIDEO_LOVED
 from tests.integration.helpers import (

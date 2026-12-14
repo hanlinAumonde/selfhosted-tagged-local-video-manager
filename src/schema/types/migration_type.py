@@ -3,10 +3,10 @@ from typing import Optional
 
 import strawberry
 
-from src.features.migration import migration_task_service
-from src.features.migration import migration_service
-from src.features.migration.migration_task_model import MigrationTaskModel
-from src.platform.jobs.progress import ProgressFrame
+from src.features.migration.services import migration_task_service
+from src.features.migration.services import migration_service
+from src.features.migration.models.migration_task_model import MigrationTaskModel
+from src.platform.jobs.progress.data_objects import ProgressFrame
 from src.schema.types.fileBrowse_type import RelativePathInput
 from src.schema.types.scalars import BigInt
 from src.schema.types.pydantic_types.migration_type import (

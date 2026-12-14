@@ -4,9 +4,9 @@ from bson import ObjectId
 import pytest
 
 from src.context import ContextEnum
-from src.features.accounts.user_model import Role
-from src.features.catalog.video_model import VideoModel
-from src.features.library.view_history_model import ViewHistoryModel
+from src.features.accounts.models.user_model import Role
+from src.features.catalog.models.video_model import VideoModel
+from src.features.library.models.view_history_model import ViewHistoryModel
 from tests.graphql.conftest import DEFAULT_ADMIN_ID
 from tests.graphql.helpers import (
     RECORD_VIDEO_VIEW,

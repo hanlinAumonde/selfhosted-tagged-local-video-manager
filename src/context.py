@@ -3,35 +3,40 @@ from urllib.parse import urlsplit
 from enum import Enum
 import strawberry
 from typing import Annotated
+
 from fastapi import Depends, WebSocketException, status
 from starlette.requests import HTTPConnection
 from starlette.responses import Response
-from src.config import Settings, get_settings
 
+from src.config import Settings, get_settings
 from src.config import Settings
-from src.features.browsing.batch_operation_service import BatchOperationService
-from src.features.browsing.browse_file_service import BrowseFileService
-from src.features.catalog.catalog_service import CatalogService
-from src.features.browsing.dir_metadata_service import DirMetadataService
-from src.platform.media.ffmpeg_service import FFmpegService
-from src.features.migration.migration_service import MigrationService
 from src.constants.tasks import MIGRATION_EXECUTOR_KEY
-from src.features.migration.migration_task_service import MigrationTaskService
-from src.features.migration.migration_task_model import MigrationTaskModel
-from src.workers.dispatch import Queue, TaskDispatcher, open_dispatcher
+
+from src.features.browsing.services.batch_operation_service import BatchOperationService
+from src.features.browsing.services.browse_file_service import BrowseFileService
+from src.features.catalog.services.catalog_service import CatalogService
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
+from src.features.migration.services.migration_service import MigrationService
+from src.features.migration.services.migration_task_service import MigrationTaskService
+from src.features.catalog.services.series_service import SeriesService
+from src.features.catalog.services.tag_operation_service import TagOperationService
+from src.features.playback.services.thumbnail_service import ThumbnailService
+from src.features.playback.services.video_stream_service import VideoStreamService
+from src.features.accounts.services.account_service import AccountService
+from src.features.accounts.services.request_auth import RequestAuth
+from src.features.accounts.services.session_store import SessionStore
+from src.features.library.services.library_service import LibraryService
+from src.features.migration.models.migration_task_model import MigrationTaskModel
+
+from src.platform.jobs.dispatch.task_dispatcher import TaskDispatcher
+from src.platform.jobs.dispatch.queue_enum import Queue
 from src.platform.jobs.path_locks import PathLockRegistry
-from src.platform.jobs.progress_bus import ProgressBus, ProgressPublisher
+from src.platform.jobs.progress.progress_bus import ProgressBus
+from src.platform.jobs.progress.progress_publisher import ProgressPublisher
+from src.platform.media.ffmpeg_service import FFmpegService
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.redis.redis_service import RedisService
 from src.platform.storage.resource_handler_service import ResourceHandlerService
-from src.features.catalog.series_service import SeriesService
-from src.features.catalog.tag_operation_service import TagOperationService
-from src.features.playback.thumbnail_service import ThumbnailService
-from src.features.playback.video_stream_service import VideoStreamService
-from src.features.accounts.account_service import AccountService
-from src.features.accounts.request_auth import RequestAuth
-from src.features.accounts.session_store import SessionStore
-from src.features.library.library_service import LibraryService
 
 class ContextEnum(Enum):
     SETTINGS = Settings
@@ -362,7 +367,7 @@ async def init_task_infrastructure() -> TaskInfrastructure:
     settings = get_settings()
     redis = get_redis_service(settings)
 
-    dispatcher = await open_dispatcher(Queue.MIGRATION, redis, MigrationTaskModel)
+    dispatcher = await TaskDispatcher.open_dispatcher(Queue.MIGRATION, redis, MigrationTaskModel)
     bus = ProgressBus(redis, watchdog_interval=settings.tasks.observe_watchdog_interval)
     await bus.start()
 

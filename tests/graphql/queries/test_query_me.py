@@ -3,7 +3,7 @@
 import pytest
 
 from src.context import ContextEnum
-from src.features.accounts.user_model import Role
+from src.features.accounts.models.user_model import Role
 from tests.graphql.helpers import ME, assert_no_errors
 
 pytestmark = pytest.mark.query

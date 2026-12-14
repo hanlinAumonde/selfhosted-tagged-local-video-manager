@@ -9,8 +9,8 @@ import pytest
 from beanie import PydanticObjectId
 
 from src.context import ContextEnum
-from src.features.accounts.user_model import Role
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.accounts.models.user_model import Role
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from tests.graphql.helpers import (
     AUTHOR_VIDEOS,

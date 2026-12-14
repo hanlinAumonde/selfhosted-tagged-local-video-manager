@@ -11,11 +11,11 @@ from fastapi.responses import Response
 from src.app import register_exception_handlers
 from src.config import AuthConfig, RedisConfig
 from src.context import get_session_store, get_settings, get_thumbnail_service, get_video_stream_service
-from src.features.accounts.session_store import SessionStore
-from src.features.accounts.user_model import Role
+from src.features.accounts.services.session_store import SessionStore
+from src.features.accounts.models.user_model import Role
 from src.features.playback import video_router
-from src.features.playback.thumbnail_service import ThumbnailService
-from src.features.playback.video_stream_service import VideoStreamService
+from src.features.playback.services.thumbnail_service import ThumbnailService
+from src.features.playback.services.video_stream_service import VideoStreamService
 from src.platform.redis.redis_service import RedisService
 from tests.unit.platform.redis.conftest import UNREACHABLE_REDIS_URL
 

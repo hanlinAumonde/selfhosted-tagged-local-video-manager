@@ -9,7 +9,7 @@ newest on disk, most viewed, most loved (by every user together) and longest.
 
 import pytest
 
-from src.features.catalog.catalog_service import VideoSearchCriteria, VideoSortOption
+from src.features.catalog.services.catalog_service import VideoSearchCriteria, VideoSortOption
 
 pytestmark = pytest.mark.unit
 

@@ -7,7 +7,7 @@ never blocks the next one of the same file.
 import pytest
 from pymongo.errors import DuplicateKeyError
 
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.state_machine import TaskStateMachine
 from src.platform.jobs.task_model import TaskStatus
 

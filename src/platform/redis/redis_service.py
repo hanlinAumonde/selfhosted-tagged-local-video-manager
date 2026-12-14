@@ -5,10 +5,6 @@ from redis.exceptions import RedisError
 
 from src.config import RedisConfig
 
-#: Errors that mean "Redis is not answering". Anything else (a value that is not
-#: JSON-serialisable, say) is a bug in the caller and must still raise.
-REDIS_UNAVAILABLE = (RedisError, OSError)
-
 
 class RedisService:
     """
@@ -19,6 +15,10 @@ class RedisService:
     The taskiq broker is the exception for the connection only: it insists on building its
     own pool from ``url``, but takes its key names from ``key()`` like everyone else.
     """
+
+    #: Errors that mean "Redis is not answering". Anything else (a value that is not
+    #: JSON-serialisable, say) is a bug in the caller and must still raise.
+    UNAVAILABLE_ERRORS = (RedisError, OSError)
 
     def __init__(self, config: RedisConfig):
         """
@@ -40,7 +40,7 @@ class RedisService:
 
     @property
     def client(self) -> Redis:
-        """The shared client. Calls on it raise ``REDIS_UNAVAILABLE`` errors when Redis is down."""
+        """The shared client. Calls on it raise ``UNAVAILABLE_ERRORS`` errors when Redis is down."""
         return self._client
 
     @property

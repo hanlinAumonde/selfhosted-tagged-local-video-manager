@@ -10,8 +10,9 @@ from pydantic import BaseModel
 
 import src.platform.storage as storage_package
 from src.config import HandlerConfig, Settings
-from src.platform.storage import resource_handler_service
-from src.platform.storage.base_resource_handler import BaseResourceHandler, HandlerBuildSpec
+
+from src.platform.storage.base_resource_handler import BaseResourceHandler
+from src.platform.storage.handler_build_spec import HandlerBuildSpec
 from src.platform.storage.local_fs.local_fs_handler import LocalFSResourceHandler
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 from src.platform.storage.s3.s3_handler import S3ResourceHandler
@@ -116,7 +117,7 @@ class TestDispatchByDeclaredType:
         # what tells the next person which half is missing; a bare lookup
         # failure would leave them with nothing to correct.
         monkeypatch.setattr(
-            resource_handler_service,
+            ResourceHandlerService,
             "_HANDLER_TYPES",
             {"local_fs": LocalFSResourceHandler},
         )
@@ -181,9 +182,9 @@ class TestAddingABackend:
         # config model, and no edit to _create_handler.
         config = _InMemoryCategoryConfig(capacity=42)
         monkeypatch.setattr(
-            resource_handler_service,
+            ResourceHandlerService,
             "_HANDLER_TYPES",
-            dict(resource_handler_service._HANDLER_TYPES, in_memory=_InMemoryResourceHandler),
+            dict(ResourceHandlerService._HANDLER_TYPES, in_memory=_InMemoryResourceHandler),
         )
         monkeypatch.setattr(Settings, "get_handler_config", lambda self, category: config)
         settings = _make_settings({"Memory-cat": {"Resource-1": "/wherever"}})
@@ -213,7 +214,7 @@ def _declared_config_tags() -> set[str]:
 
 def _concrete_handlers_in_storage_package() -> set[type[BaseResourceHandler]]:
     for module in pkgutil.walk_packages(
-        storage_package.__path__, prefix="src.platform.storage."
+        storage_package.__path__, prefix=f"{storage_package.__name__}."
     ):
         importlib.import_module(module.name)
 
@@ -224,7 +225,7 @@ def _concrete_handlers_in_storage_package() -> set[type[BaseResourceHandler]]:
         pending.extend(cls.__subclasses__())
         if cls.__abstractmethods__:
             continue
-        if cls.__module__.startswith("src.platform.storage"):
+        if cls.__module__.startswith(storage_package.__name__):
             found.add(cls)
     return found
 
@@ -235,10 +236,10 @@ class TestBackendRegistrationGuards:
         # and an entry in the dispatcher's table. Adding one without the other
         # fails here, rather than as a crash for whoever first writes that type
         # into their config.
-        assert _declared_config_tags() == set(resource_handler_service._HANDLER_TYPES)
+        assert _declared_config_tags() == set(ResourceHandlerService._HANDLER_TYPES)
 
     def test_every_concrete_handler_in_the_storage_package_is_reachable(self):
-        listed = set(resource_handler_service._HANDLER_TYPES.values())
+        listed = set(ResourceHandlerService._HANDLER_TYPES.values())
         unlisted = _concrete_handlers_in_storage_package() - listed
 
         # Writing a handler and wiring it up nowhere fails here, not at a user's

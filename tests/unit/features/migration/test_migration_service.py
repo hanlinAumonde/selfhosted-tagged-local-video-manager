@@ -16,8 +16,8 @@ import pytest
 from beanie import PydanticObjectId
 
 from src.errors import InputValidationError
-from src.features.migration.migration_service import MigrationWindow
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.migration.services.migration_window import MigrationWindow
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.platform.storage.absolute_path import AbsolutePath
 from tests.unit.features.migration.migration_helpers import (

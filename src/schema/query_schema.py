@@ -1,15 +1,21 @@
 import strawberry
-from src.schema.permissions import IsAdmin, IsAuthenticated
+
+from src.features.accounts import accounts_resolver
+from src.features.browsing import browsing_resolver
+from src.features.catalog import catalog_resolver
+from src.features.library import library_resolver
+from src.features.migration import migration_resolver
+
+from src.schema.utils.permissions import IsAdmin, IsAuthenticated
 from src.schema.types.fileBrowse_type import FileBrowseNode
 from src.schema.types.migration_type import MigrationTaskListResult
+from src.schema.types.account_type import AuthUser
+from src.schema.types.video_type import Video, VideoTag
 from src.schema.types.search_type import (
     AuthorSearchResult,
     DirectoryMetadataResult,
     VideoSearchResult,
 )
-from src.resolvers import accounts_resolver, browsing_resolver, catalog_resolver, library_resolver, migration_resolver
-from src.schema.types.account_type import AuthUser
-from src.schema.types.video_type import Video, VideoTag
 
 
 @strawberry.type

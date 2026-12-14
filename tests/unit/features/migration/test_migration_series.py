@@ -10,7 +10,7 @@ holding the id of a video that no longer exists.
 from beanie import PydanticObjectId
 import pytest
 
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.platform.storage.absolute_path import AbsolutePath
 from tests.series_helpers import series_name_of, stored_series

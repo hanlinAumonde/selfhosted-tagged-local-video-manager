@@ -4,11 +4,11 @@ import pytest
 
 from src import config
 from src.config import Settings
-from src.features.browsing.dir_metadata_service import DirMetadataService
-from src.features.catalog.catalog_service import CatalogService
-from src.features.catalog.series_service import SeriesService
-from src.features.library.library_service import LibraryService
-from src.features.catalog.tag_operation_service import TagOperationService
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
+from src.features.catalog.services.catalog_service import CatalogService
+from src.features.catalog.services.series_service import SeriesService
+from src.features.library.services.library_service import LibraryService
+from src.features.catalog.services.tag_operation_service import TagOperationService
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.media.ffmpeg_service import FFmpegService
 from src.platform.storage.resource_handler_service import ResourceHandlerService

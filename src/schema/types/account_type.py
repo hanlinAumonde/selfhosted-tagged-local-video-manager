@@ -1,6 +1,6 @@
 import strawberry
 
-from src.features.accounts.user_model import Role, UserModel
+from src.features.accounts.models.user_model import Role, UserModel
 
 @strawberry.type
 class AuthUser:

@@ -13,12 +13,12 @@ from beanie.operators import Set
 
 from src import config
 from src.config import Settings
-from src.features.catalog.series_service import SeriesService
-from src.features.library.library_service import LibraryService
-from src.features.catalog.video_model import VideoModel
-from src.features.migration.device_slots import DeviceSlots, device_of
-from src.features.migration.migration_state_machine import MigrationStateMachine
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.catalog.services.series_service import SeriesService
+from src.features.library.services.library_service import LibraryService
+from src.features.catalog.models.video_model import VideoModel
+from src.features.migration.services.device_slots import DeviceSlots
+from src.features.migration.services.migration_state_machine import MigrationStateMachine
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 
@@ -215,7 +215,7 @@ class TestDeviceSlots:
         self, slotted_machine, two_category_settings, shelving_task,
     ):
         machine = slotted_machine
-        device = device_of(two_category_settings, "Test-category", "Test-resource")
+        device = DeviceSlots.device_of(two_category_settings, "Test-category", "Test-resource")
 
         async with machine.copy_slots.hold([device]):
             await asyncio.wait_for(_drain(machine.run_task(str(shelving_task.id))), timeout=5)
@@ -234,7 +234,7 @@ class TestDeviceSlots:
         no_hard_links, no_renames,
     ):
         machine = slotted_machine
-        device = device_of(two_category_settings, "Test-category", "Test-resource")
+        device = DeviceSlots.device_of(two_category_settings, "Test-category", "Test-resource")
 
         async with machine.copy_slots.hold([device]):
             run = asyncio.create_task(_drain(machine.run_task(str(shelving_task.id))))
@@ -271,7 +271,7 @@ class TestDeviceSlots:
             target_path="Test-category/Other-resource/movie_a.mp4",
             target_category="Test-category",
         )
-        device = device_of(settings, "Test-category", "Other-resource")
+        device = DeviceSlots.device_of(settings, "Test-category", "Other-resource")
 
         async with machine.copy_slots.hold([device]):
             run = asyncio.create_task(_drain(machine.run_task(str(task.id))))
@@ -302,7 +302,7 @@ class TestDeviceSlots:
             source_path=source_db, source_category="S3-category",
             target_path="S3-category/R1/shelf/movie_a.mp4", target_category="S3-category",
         )
-        device = device_of(settings, "S3-category", "R1")
+        device = DeviceSlots.device_of(settings, "S3-category", "R1")
 
         async with machine.copy_slots.hold([device]):
             run = asyncio.create_task(_drain(machine.run_task(str(task.id))))

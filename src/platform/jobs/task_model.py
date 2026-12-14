@@ -4,7 +4,6 @@ from typing import Optional
 
 from beanie import Document
 
-
 class TaskStatus(str, Enum):
     """
     Lifecycle of a background task driven through the three-phase template.

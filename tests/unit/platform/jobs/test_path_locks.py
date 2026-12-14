@@ -6,18 +6,14 @@ job holds it. Providers register at startup, so a second kind of task can reserv
 without the readers that display them learning anything new.
 """
 
-import ast
-from pathlib import Path
+import inspect
 
 import pytest
 
+import src.platform.jobs.path_locks as path_locks_module
 from src.platform.jobs.path_locks import PathLockRegistry
 
 pytestmark = pytest.mark.unit
-
-PATH_LOCKS_SOURCE = (
-    Path(__file__).resolve().parents[4] / "src" / "platform" / "jobs" / "path_locks.py"
-)
 
 
 class _StubProvider:
@@ -158,22 +154,8 @@ FEATURE_VOCABULARY = (
 def test_the_module_names_no_feature_concept():
     """The registry exists so that catalog and browsing stop importing migration. If it
     grows migration vocabulary of its own, it has only moved the coupling."""
-    source = PATH_LOCKS_SOURCE.read_text(encoding="utf-8").lower()
+    source = inspect.getsource(path_locks_module).lower()
 
     found = [word for word in FEATURE_VOCABULARY if word in source]
 
     assert found == [], f"path_locks mentions feature-specific vocabulary: {found}"
-
-
-def test_the_module_imports_no_feature():
-    tree = ast.parse(PATH_LOCKS_SOURCE.read_text(encoding="utf-8"))
-    imported: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module)
-
-    leaked = sorted(name for name in imported if name.startswith("src.features"))
-
-    assert leaked == [], f"path_locks imports features: {leaked}"

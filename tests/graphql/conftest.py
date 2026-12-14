@@ -20,27 +20,28 @@ import pytest_asyncio
 from src.config import Settings
 from src.context import ContextEnum
 from src.schema.strawberry_schema import schema as gql_schema
-from src.features.browsing.batch_operation_service import BatchOperationService
-from src.features.browsing.browse_file_service import BrowseFileService
-from src.features.browsing.dir_metadata_service import DirMetadataService
+from src.features.browsing.services.batch_operation_service import BatchOperationService
+from src.features.browsing.services.browse_file_service import BrowseFileService
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
 from src.platform.media.ffmpeg_service import FFmpegService
-from src.features.migration.migration_service import MigrationService
+from src.features.migration.services.migration_service import MigrationService
 from src.constants.tasks import MIGRATION_EXECUTOR_KEY
-from src.features.migration.migration_task_service import MigrationTaskService
+from src.features.migration.services.migration_task_service import MigrationTaskService
 from src.platform.jobs.path_locks import PathLockRegistry
-from src.workers.dispatch import TaskDispatcher
-from src.platform.jobs.progress_bus import ProgressBus, ProgressPublisher
+from src.platform.jobs.dispatch.task_dispatcher import TaskDispatcher
+from src.platform.jobs.progress.progress_bus import ProgressBus
+from src.platform.jobs.progress.progress_publisher import ProgressPublisher
 from src.platform.storage.base_resource_handler import BaseResourceHandler
 from src.platform.storage.resource_handler_service import ResourceHandlerService
-from src.features.catalog.catalog_service import CatalogService
-from src.features.catalog.series_service import SeriesService
-from src.features.catalog.tag_operation_service import TagOperationService
-from src.features.playback.thumbnail_service import ThumbnailService
-from src.features.accounts.account_service import AccountService
-from src.features.accounts.request_auth import RequestAuth
-from src.features.accounts.session_store import SessionStore
-from src.features.accounts.user_model import Role
-from src.features.library.library_service import LibraryService
+from src.features.catalog.services.catalog_service import CatalogService
+from src.features.catalog.services.series_service import SeriesService
+from src.features.catalog.services.tag_operation_service import TagOperationService
+from src.features.playback.services.thumbnail_service import ThumbnailService
+from src.features.accounts.services.account_service import AccountService
+from src.features.accounts.services.request_auth import RequestAuth
+from src.features.accounts.services.session_store import SessionStore
+from src.features.accounts.models.user_model import Role
+from src.features.library.services.library_service import LibraryService
 from src.platform.redis.redis_service import RedisService
 from starlette.responses import Response
 

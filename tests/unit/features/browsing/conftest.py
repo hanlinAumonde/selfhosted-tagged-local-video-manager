@@ -3,14 +3,14 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.config import Settings
-from src.features.browsing.batch_operation_service import BatchOperationService
-from src.features.browsing.browse_file_service import BrowseFileService
-from src.features.browsing.dir_metadata_service import DirMetadataService
-from src.features.catalog.series_service import SeriesService
-from src.features.library.library_service import LibraryService
-from src.features.catalog.tag_operation_service import TagOperationService
+from src.features.browsing.services.batch_operation_service import BatchOperationService
+from src.features.browsing.services.browse_file_service import BrowseFileService
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
+from src.features.catalog.services.series_service import SeriesService
+from src.features.library.services.library_service import LibraryService
+from src.features.catalog.services.tag_operation_service import TagOperationService
 from src.constants.tasks import MIGRATION_EXECUTOR_KEY
-from src.features.migration.migration_task_service import MigrationTaskService
+from src.features.migration.services.migration_task_service import MigrationTaskService
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.jobs.path_locks import PathLockRegistry
 from src.platform.media.ffmpeg_service import FFmpegService

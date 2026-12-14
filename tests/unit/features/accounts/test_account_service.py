@@ -4,8 +4,8 @@ import pytest
 from argon2 import PasswordHasher
 
 from src.errors import AuthenticationFailedError, IncorrectPasswordError, InputValidationError, UserNotFoundError
-from src.features.accounts.account_service import AccountService
-from src.features.accounts.user_model import Role, UserModel
+from src.features.accounts.services.account_service import AccountService
+from src.features.accounts.models.user_model import Role, UserModel
 
 pytestmark = pytest.mark.unit
 

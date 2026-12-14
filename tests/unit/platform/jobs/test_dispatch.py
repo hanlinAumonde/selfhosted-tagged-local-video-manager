@@ -12,7 +12,8 @@ from taskiq import InMemoryBroker
 
 from src.config import RedisConfig
 from src.platform.redis.redis_service import RedisService
-from src.workers.dispatch import Queue, TaskDispatcher, build_broker
+from src.platform.jobs.dispatch.queue_enum import Queue
+from src.platform.jobs.dispatch.task_dispatcher import TaskDispatcher
 from src.platform.jobs.task_model import TaskStatus
 from tests.broker_helpers import RecordingBroker
 from tests.unit.platform.jobs.reindex import ReindexStateMachine, ReindexTaskModel
@@ -40,8 +41,8 @@ class TestQueueBrokers:
         # Given key prefix "video-app"
         # When brokers are built for the "migration" and "scan" queues
         redis = RedisService(RedisConfig(key_prefix="video-app"))
-        migration = build_broker(Queue.MIGRATION, redis)
-        scan = build_broker("scan", redis)
+        migration = TaskDispatcher.build_broker(Queue.MIGRATION, redis)
+        scan = TaskDispatcher.build_broker("scan", redis)
 
         # Then their stream keys differ from each other and from taskiq's default "taskiq"
         assert len({migration.queue_name, scan.queue_name, "taskiq"}) == 3
@@ -57,7 +58,7 @@ class TestQueueBrokers:
         redis = RedisService(RedisConfig(key_prefix="video-app"))
 
         # When the broker for the migration queue is built from it
-        broker = build_broker(Queue.MIGRATION, redis)
+        broker = TaskDispatcher.build_broker(Queue.MIGRATION, redis)
 
         # Then its stream key is "video-app:queue:migration"
         assert broker.queue_name == "video-app:queue:migration"

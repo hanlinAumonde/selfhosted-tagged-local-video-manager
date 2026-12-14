@@ -4,8 +4,8 @@ import pytest
 import pytest_asyncio
 
 from src.config import AuthConfig, RedisConfig, Settings
-from src.features.accounts.account_service import AccountService
-from src.features.accounts.session_store import SessionStore
+from src.features.accounts.services.account_service import AccountService
+from src.features.accounts.services.session_store import SessionStore
 from src.platform.redis.redis_service import RedisService
 from tests.unit.platform.redis.conftest import UNREACHABLE_REDIS_URL
 

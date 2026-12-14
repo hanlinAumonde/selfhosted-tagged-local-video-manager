@@ -3,7 +3,7 @@
 import pytest
 
 from src.schema.mutation_schema import Mutation
-from src.schema.permissions import IsAdmin
+from src.schema.utils.permissions import IsAdmin
 from src.schema.query_schema import Query
 from src.schema.subscription_schema import Subscription
 

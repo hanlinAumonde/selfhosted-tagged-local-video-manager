@@ -6,7 +6,7 @@ import pytest
 
 from src.context import ContextEnum
 from src.errors import AuthenticationFailedError
-from src.features.accounts.user_model import Role, UserModel
+from src.features.accounts.models.user_model import Role, UserModel
 from tests.graphql.helpers import (
     CHANGE_PASSWORD,
     CHANGE_USERNAME,

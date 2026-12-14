@@ -2,9 +2,9 @@ from typing import Optional
 import strawberry
 
 from src.constants.catalog import UNKNOWN_AUTHOR
-from src.features.catalog.series_service import SeriesPlacement
-from src.features.catalog.video_model import VideoModel
-from src.schema.loaders import is_loved_by_requester
+from src.features.catalog.models.data_objects import SeriesPlacement
+from src.features.catalog.models.video_model import VideoModel
+from src.schema.utils.loaders import is_loved_by_requester
 from src.schema.types.pydantic_types.batch_operation_type import SeriesOrderEntryInputModel
 from src.schema.types.pydantic_types.video_type import (
     SeriesFieldInputModel,

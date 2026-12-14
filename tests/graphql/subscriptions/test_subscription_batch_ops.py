@@ -5,11 +5,10 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.platform.jobs.task_model import TaskStatus
-
-from src.features.browsing.batch_operation_service import (
+from src.features.browsing.models.data_objects import DirectoryDeletionStrategy
+from src.features.browsing.services.batch_operation_service import (
     BatchProgress,
     BatchResultType,
-    DirectoryDeletionStrategy,
 )
 from tests.graphql.helpers import (
     BATCH_DELETE_SUBSCRIPTION,

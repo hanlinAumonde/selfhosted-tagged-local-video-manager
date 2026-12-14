@@ -4,7 +4,7 @@ from typing import Annotated
 import strawberry
 
 from src.schema.types.video_type import Video
-from src.features.catalog.catalog_service import AuthorSortOption, SearchField, VideoSortOption
+from src.features.catalog.services.catalog_service import AuthorSortOption, SearchField, VideoSortOption
 from src.schema.types.pydantic_types.search_type import (
     AuthorSearchInputModel,
     AuthorVideosInputModel,

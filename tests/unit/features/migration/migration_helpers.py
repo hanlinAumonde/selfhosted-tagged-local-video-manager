@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 
 from beanie import PydanticObjectId
 
-from src.features.migration.migration_task_service import MigrationTaskService
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.migration.services.migration_task_service import MigrationTaskService
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 
 

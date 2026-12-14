@@ -21,9 +21,9 @@ from pathlib import Path
 
 import pytest
 
-from src.features.browsing.batch_operation_service import BatchResultType
-from src.features.catalog.video_model import VideoModel
-from src.features.catalog.video_tag_model import VideoTagModel
+from src.features.browsing.services.batch_operation_service import BatchResultType
+from src.features.catalog.models.video_model import VideoModel
+from src.features.catalog.models.video_tag_model import VideoTagModel
 from src.schema.types.pydantic_types.batch_operation_type import (
     TagsOperationMappingInputModel,
 )

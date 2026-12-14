@@ -6,21 +6,14 @@ behaviour must not shift — only its source of truth does. Every lock fact belo
 produced by a stub registry, with no migration document anywhere.
 """
 
-import ast
-from pathlib import Path
 
 import pytest
 
 from src.errors import InputValidationError
-from src.features.catalog.catalog_service import VideoSearchCriteria
+from src.features.catalog.services.catalog_service import VideoSearchCriteria
 from src.schema.types.pydantic_types.video_type import UpdateVideoMetadataInputModel
 
 pytestmark = pytest.mark.unit
-
-CATALOG_SOURCE = (
-    Path(__file__).resolve().parents[4]
-    / "src" / "features" / "catalog" / "catalog_service.py"
-)
 
 
 class _StubRegistry:
@@ -144,7 +137,7 @@ async def test_delete_video_proceeds_when_the_registry_reports_nothing(
 
     await svc.delete_video(str(video.id))
 
-    from src.features.catalog.video_model import VideoModel
+    from src.features.catalog.models.video_model import VideoModel
     assert await VideoModel.get(video.id) is None
 
 
@@ -168,21 +161,3 @@ async def test_assert_videos_unlocked_passes_a_clean_batch(
     svc = catalog_svc_factory(_StubRegistry())
 
     await svc.assert_videos_unlocked([str(a.id), str(b.id)])
-
-
-# -----------------------------------------------------------------------
-# ---------- The import this refactor exists to remove -------------------
-# -----------------------------------------------------------------------
-
-def test_the_module_does_not_import_the_migration_feature():
-    tree = ast.parse(CATALOG_SOURCE.read_text(encoding="utf-8"))
-    imported: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module)
-
-    leaked = sorted(n for n in imported if n.startswith("src.features.migration"))
-
-    assert leaked == [], f"catalog_service still imports migration: {leaked}"

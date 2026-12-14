@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Request
+
 from src.context import RequestAuthDep, ThumbnailServiceDep, VideoStreamServiceDep
 from src.errors import NotAuthenticatedError
 

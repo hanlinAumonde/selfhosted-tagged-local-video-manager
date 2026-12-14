@@ -2,6 +2,7 @@ import strawberry
 from strawberry.schema.config import StrawberryConfig
 
 from src.logger import get_logger
+
 from src.schema.mutation_schema import Mutation
 from src.schema.query_schema import Query
 from src.schema.subscription_schema import Subscription

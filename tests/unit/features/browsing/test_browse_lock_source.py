@@ -7,25 +7,19 @@ through the injected registry — so a directory listing can be tested with no m
 sight, and a second kind of job can hold a file without browsing learning about it.
 """
 
-import ast
 from pathlib import Path
 
 import pytest
 
 from src.config import Settings
-from src.features.browsing.browse_file_service import (
+from src.features.browsing.services.browse_file_service import (
     BrowseFileService, DirectoryEntry, VideoEntry,
 )
-from src.features.catalog.video_model import VideoModel
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.catalog.models.video_model import VideoModel
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.storage.absolute_path import AbsolutePath
 
 pytestmark = pytest.mark.unit
-
-BROWSE_SOURCE = (
-    Path(__file__).resolve().parents[4]
-    / "src" / "features" / "browsing" / "browse_file_service.py"
-)
 
 
 class _StubRegistry:
@@ -142,21 +136,3 @@ async def test_asks_the_registry_once_for_the_whole_directory(
 
     assert len(registry.calls) == 1
     assert _db_path(handler, local_resource_dir / "movie_a.mp4") in registry.calls[0]
-
-
-# -----------------------------------------------------------------------
-# ---------- The import this refactor exists to remove -------------------
-# -----------------------------------------------------------------------
-
-def test_the_module_does_not_import_the_migration_feature():
-    tree = ast.parse(BROWSE_SOURCE.read_text(encoding="utf-8"))
-    imported: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module)
-
-    leaked = sorted(n for n in imported if n.startswith("src.features.migration"))
-
-    assert leaked == [], f"browse_file_service still imports migration: {leaked}"

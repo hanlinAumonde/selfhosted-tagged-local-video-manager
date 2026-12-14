@@ -2,7 +2,7 @@
 is deleted by the worker, and everything users kept about it has to go with it.
 """
 
-from src.features.accounts.user_model import Role
+from src.features.accounts.models.user_model import Role
 from tests.integration.conftest import INTEGRATION_ADMIN_ID
 from tests.integration.graphql_documents import RECORD_VIDEO_VIEW, SET_VIDEO_LOVED
 from tests.integration.helpers import assert_no_errors, browse_nodes, history_rows, loved_rows
