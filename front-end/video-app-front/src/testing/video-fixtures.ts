@@ -1,4 +1,5 @@
-import { BrowseDirectoryDetail, SearchedVideo, VideoDetail } from '../app/shared/models/GQL-result.model';
+import { BrowseDirectoryDetail } from '@core/api/browsing/browsing-api.model';
+import { SearchedVideo, VideoDetail } from '@core/api/catalog/catalog-api.model';
 
 /** A video as `getVideoById` returns it, for the player page. */
 export function aVideoDetail(overrides: Partial<VideoDetail> = {}): VideoDetail {

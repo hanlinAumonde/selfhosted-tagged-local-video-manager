@@ -6,15 +6,15 @@ import {
   withInterceptorsFromDi
 } from '@angular/common/http';
 import { provideApollo } from 'apollo-angular';
-import { environment } from '../environments/environment';
+import { environment } from '@env/environment';
 import { routes } from './app.routes';
 import { HttpLink } from 'apollo-angular/http';
 import { ApolloLink, InMemoryCache } from '@apollo/client';
-import { APOLLO_DEFAULT_OPTIONS } from './core/graphql/apollo-default-options';
-import { ImageRequestInterceptor } from './shared/interceptor/ImageRequest.interceptor';
-import { authErrorLink } from './core/graphql/auth-error-link';
-import { GRAPHQL_WS_CLIENT } from './core/graphql/ws-client';
-import { AuthService } from './services/auth-service/auth.service';
+import { APOLLO_DEFAULT_OPTIONS } from '@core/graphql/apollo-default-options';
+import { ImageRequestInterceptor } from '@shared/video/image-request.interceptor';
+import { authErrorLink } from '@core/graphql/auth-error';
+import { GRAPHQL_WS_CLIENT } from '@core/graphql/ws-client';
+import { AuthService } from '@core/auth/auth.service';
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { Kind, OperationTypeNode } from 'graphql';

@@ -1,9 +1,9 @@
-import { MigrationStatusEnum } from '../app/core/graphql/generated/graphql';
+import { MigrationStatusEnum } from '@core/graphql/generated/graphql';
 import {
   MigrationSummaryDetail,
   MigrationProgressDetail,
   MigrationTaskItem,
-} from '../app/shared/models/GQL-result.model';
+} from '@core/api/migration/migration-api.model';
 
 let nextTaskNumber = 1;
 

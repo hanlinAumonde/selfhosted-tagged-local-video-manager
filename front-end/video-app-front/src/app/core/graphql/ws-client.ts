@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import { Client, createClient } from 'graphql-ws';
-import { environment } from '../../../environments/environment';
+import { environment } from '@env/environment';
 
 /*
   A token rather than a client built inside provideApollo: AuthService must drop the socket

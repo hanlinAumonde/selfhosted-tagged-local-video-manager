@@ -6,16 +6,16 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { ApolloTestingModule } from 'apollo-angular/testing';
 
 import { routes } from './app.routes';
-import { Me } from './pages/me/me';
-import { Profile } from './pages/me/profile/profile';
-import { LibraryList } from './pages/me/library-list/library-list';
-import { Settings } from './pages/me/settings/settings';
-import { AuthorSearch } from './pages/search/author-search/author-search';
-import { VideoSearch } from './pages/search/video-search/video-search';
-import { AuthorPage } from './pages/author/author';
-import { AuthUser } from './core/graphql/generated/graphql';
-import { apolloAsInTheApp } from '../testing/apollo-testing';
-import { aUser, logInAs } from '../testing/auth-testing';
+import { Me } from '@features/me/me';
+import { Profile } from '@features/me/profile/profile';
+import { LibraryList } from '@features/me/library-list/library-list';
+import { Settings } from '@features/me/settings/settings';
+import { AuthorSearch } from '@features/search/author-search/author-search';
+import { VideoSearch } from '@features/search/video-search/video-search';
+import { AuthorPage } from '@features/author/author';
+import { AuthUser } from '@core/graphql/generated/graphql';
+import { apolloAsInTheApp } from '@testing/apollo-testing';
+import { aUser, logInAs } from '@testing/auth-testing';
 
 describe('app routes', () => {
   let harness: RouterTestingHarness;
