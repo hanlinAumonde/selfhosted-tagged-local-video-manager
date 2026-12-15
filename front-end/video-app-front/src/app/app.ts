@@ -1,11 +1,11 @@
 import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { Sidebar } from './shared/components/sidebar/sidebar';
-import { Header } from './shared/components/header/header';
+import { Sidebar } from '@layout/sidebar/sidebar';
+import { Header } from '@layout/header/header';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
-import { environment } from '../environments/environment';
-import { ToastDisplayer } from "./shared/components/toast-displayer/toast-displayer";
+import { ROOT_MAIN_CONTAINER_ID } from '@core/constants/dom-ids';
+import { ToastDisplayer } from "@shared/ui/toast-displayer/toast-displayer";
 import { MatIconModule } from '@angular/material/icon';
 
 @Component({
@@ -18,7 +18,7 @@ export class App {
   private router = inject(Router);
   private activatedRoute = inject(ActivatedRoute);
 
-  rootMainContainerId = environment.containerIds.rootMainContainerId;
+  rootMainContainerId = ROOT_MAIN_CONTAINER_ID;
 
   /** The data of the page the router is on, its innermost route. */
   private pageData = toSignal(

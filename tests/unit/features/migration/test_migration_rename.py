@@ -9,9 +9,9 @@ import asyncio
 import pytest
 from beanie.operators import Set
 
-from src.features.catalog.video_model import VideoModel
-from src.features.migration.device_slots import device_of
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.catalog.models.video_model import VideoModel
+from src.features.migration.services.device_slots import DeviceSlots
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 
 
@@ -281,7 +281,7 @@ class TestDeviceSlots:
         self, slotted_machine, two_category_settings, shelving_task, no_hard_links,
     ):
         machine = slotted_machine
-        device = device_of(two_category_settings, "Test-category", "Test-resource")
+        device = DeviceSlots.device_of(two_category_settings, "Test-category", "Test-resource")
 
         async with machine.copy_slots.hold([device]):
             await asyncio.wait_for(_drain(machine.run_task(str(shelving_task.id))), timeout=5)

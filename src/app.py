@@ -9,7 +9,8 @@ from strawberry.subscriptions import GRAPHQL_TRANSPORT_WS_PROTOCOL, GRAPHQL_WS_P
 from src.config import get_settings, init_settings
 from src.constants.http import ERROR_STATUS_CODES, INTERNAL_ERROR_DETAIL
 from src.errors import InvalidRangeError, NotAuthenticatedError
-from src.features.accounts.request_auth import delete_session_cookie
+# from src.features.accounts.request_auth import delete_session_cookie
+from src.features.accounts.services.request_auth import RequestAuth
 from src.schema.strawberry_schema import schema
 from src.context import get_context, get_redis_service, init_task_infrastructure
 from src.db.setup_mongo import setup_mongo
@@ -44,7 +45,7 @@ async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:
     auth_config = get_settings().auth
     if isinstance(exc, NotAuthenticatedError) and auth_config.cookie_name in request.cookies:
         # The cookie points at no session; keeping it would only repeat this 401.
-        delete_session_cookie(response, auth_config)
+        RequestAuth.delete_session_cookie(response, auth_config)
     return response
 
 

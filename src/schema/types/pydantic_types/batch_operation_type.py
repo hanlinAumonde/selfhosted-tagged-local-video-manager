@@ -2,7 +2,7 @@ from typing import Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.config import get_settings
-from src.features.browsing.directory_deletion import DirectoryDeletionStrategy
+from src.features.browsing.models.data_objects import DirectoryDeletionStrategy
 from src.schema.types.pydantic_types.fileBrowse_type import RelativePathInputModel
 
 class SeriesOrderEntryInputModel(BaseModel):

@@ -8,13 +8,12 @@ from beanie.operators import NE, Set
 from bson import ObjectId
 
 from src.logger import get_logger
-from src.platform.jobs.progress import ProgressFrame
+from src.platform.jobs.progress.data_objects import ProgressFrame
 from src.platform.jobs.task_model import BaseTaskModel, TaskStatus
 
 logger = get_logger("task_state_machine")
 
 TTask = TypeVar("TTask", bound=BaseTaskModel)
-
 
 class TaskStateMachine(ABC, Generic[TTask]):
     """

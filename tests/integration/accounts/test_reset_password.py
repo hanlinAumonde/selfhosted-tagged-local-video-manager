@@ -6,7 +6,7 @@ operator resets it. Crosses MongoDB (the user) and Redis (the sessions).
 import pytest
 
 from src.config import Settings
-from src.features.accounts.user_model import UserModel
+from src.features.accounts.models.user_model import UserModel
 from src.scripts import accounts
 from tests.integration.graphql_documents import LOGIN, ME
 

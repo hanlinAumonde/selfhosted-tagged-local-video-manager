@@ -11,8 +11,8 @@ from src.platform.redis.redis_service import RedisService
 
 from src import context as context_module
 from src.config import Settings
-from src.features.migration.device_slots import Device
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.migration.models.data_objects import Device
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.workers.worker_migration import MigrationWorker
 from tests.broker_helpers import RecordingBroker

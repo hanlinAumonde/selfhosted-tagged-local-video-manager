@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 from src.config import Settings
 from src.platform.storage.file_info import FileInfo
 from src.platform.storage.local_fs.local_fs_handler import LocalFSResourceHandler
-from src.features.playback.thumbnail_service import StorageBreaker, ThumbnailService
+from src.features.playback.services.thumbnail_service import StorageBreaker, ThumbnailService
 
 
 def _mock_handler():

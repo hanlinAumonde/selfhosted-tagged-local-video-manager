@@ -4,8 +4,8 @@ import pytest
 from starlette.requests import HTTPConnection
 from starlette.responses import Response
 
-from src.features.accounts.request_auth import CurrentUser, RequestAuth
-from src.features.accounts.user_model import Role
+from src.features.accounts.services.request_auth import CurrentUser, RequestAuth
+from src.features.accounts.models.user_model import Role
 
 pytestmark = pytest.mark.unit
 

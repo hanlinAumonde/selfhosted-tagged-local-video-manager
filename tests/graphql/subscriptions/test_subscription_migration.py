@@ -6,9 +6,9 @@ execution itself.
 
 import pytest
 
-from src.features.migration.migration_service import MigrationSummary
-from src.platform.jobs.progress import ProgressFrame
-from src.platform.jobs.progress_bus import GroupEvent
+from src.features.migration.services.migration_service import MigrationSummary
+from src.platform.jobs.progress.data_objects import ProgressFrame
+from src.platform.jobs.progress.progress_bus import GroupEvent
 from src.schema.types.migration_type import MigrationProgressStatus
 from tests.graphql.helpers import MIGRATION_PROGRESS, assert_no_errors
 

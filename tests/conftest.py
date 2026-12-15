@@ -12,18 +12,18 @@ from testcontainers.community.redis import RedisContainer
 import pytest
 
 from src import config
-from src.features.browsing.dir_metadata_model import DirMetadataModel
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.browsing.models.dir_metadata_model import DirMetadataModel
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from src.config import RedisConfig, Settings
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.redis.redis_service import RedisService
-from src.features.catalog.series_model import SeriesModel
-from src.features.catalog.video_tag_model import VideoTagModel
-from src.features.catalog.video_model import VideoModel
-from src.features.accounts.user_model import UserModel
-from src.features.library.user_loved_model import UserLovedModel
-from src.features.library.view_history_model import ViewHistoryModel
+from src.features.catalog.models.series_model import SeriesModel
+from src.features.catalog.models.video_tag_model import VideoTagModel
+from src.features.catalog.models.video_model import VideoModel
+from src.features.accounts.models.user_model import UserModel
+from src.features.library.models.user_loved_model import UserLovedModel
+from src.features.library.models.view_history_model import ViewHistoryModel
 
 # -----------------------------------------------------------------------
 # ---------------------- Infrastructure fixtures -------------------------

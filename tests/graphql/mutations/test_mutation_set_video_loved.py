@@ -4,8 +4,8 @@ from bson import ObjectId
 import pytest
 
 from src.context import ContextEnum
-from src.features.accounts.user_model import Role
-from src.features.library.user_loved_model import UserLovedModel
+from src.features.accounts.models.user_model import Role
+from src.features.library.models.user_loved_model import UserLovedModel
 from tests.graphql.conftest import DEFAULT_ADMIN_ID
 from tests.graphql.helpers import SET_VIDEO_LOVED, assert_error_contains, assert_no_errors
 

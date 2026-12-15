@@ -8,20 +8,30 @@ def escape_unescaped(text: str, special_chars: str) -> str:
     pattern = rf'(?<!\\)(?:\\\\)*([{re.escape(special_chars)}])'
     return re.sub(pattern, r'\\\1', text)
 
+
+def escape_keyword(v: str) -> str:
+    """
+    Check a search keyword's length and escape what a regex would read as syntax.
+
+    :param v: What the user typed.
+    :type v: str
+    :raises ValueError: If it is longer than ``name_max_length``.
+    :return: The keyword, safe to put in a ``$regex``.
+    :rtype: str
+    """
+    max_length = get_settings().validation.name_max_length
+    if len(v) > max_length:
+        raise ValueError(f"Keyword too long (max {max_length})")
+    return escape_unescaped(v, REGEX_SPECIAL_CHARS)
+
+
 class SearchKeywordModel(BaseModel):
     keyWord: Optional[str] = None
 
     @field_validator("keyWord", mode="after")
     @classmethod
     def validate_and_escape_keyword(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        settings = get_settings()
-        max_length = settings.validation.name_max_length
-        if len(v) > max_length:
-            raise ValueError(f"Keyword too long (max {max_length})")
-        # Escape regex special characters
-        return escape_unescaped(v, REGEX_SPECIAL_CHARS)
+        return None if v is None else escape_keyword(v)
 
 
 def validate_tag_list(v: list[str]) -> list[str]:
@@ -88,6 +98,48 @@ class VideoSearchInputModel(BaseModel):
     @classmethod
     def validate_page_number(cls, v: Optional[int]) -> Optional[int]:
         return 1 if v is None else validate_page_number(v)
+
+
+class AuthorSearchInputModel(BaseModel):
+    keyword: str
+    sortBy: str
+    currentPageNumber: int = 1
+
+    @field_validator("keyword", mode="after")
+    @classmethod
+    def validate_keyword(cls, v: str) -> str:
+        trimmed = v.strip()
+        if not trimmed:
+            raise ValueError("Keyword must not be blank")
+        return escape_keyword(trimmed)
+
+    @field_validator("currentPageNumber", mode="after")
+    @classmethod
+    def validate_page_number(cls, v: int) -> int:
+        return validate_page_number(v)
+
+
+class AuthorVideosInputModel(BaseModel):
+    # Compared whole, never put in a regex: a name nobody has simply finds no videos.
+    name: str
+    sortBy: str
+    currentPageNumber: int = 1
+
+    @field_validator("currentPageNumber", mode="after")
+    @classmethod
+    def validate_page_number(cls, v: int) -> int:
+        return validate_page_number(v)
+
+
+class RelatedTagsInputModel(BaseModel):
+    titleKeyword: Optional[SearchKeywordModel] = None
+    author: Optional[SearchKeywordModel] = None
+    tags: list[str] = []
+
+    @field_validator("tags", mode="after")
+    @classmethod
+    def validate_tags(cls, v: list[str]) -> list[str]:
+        return validate_tag_list(v)
 
 
 class RandomVideosInputModel(BaseModel):

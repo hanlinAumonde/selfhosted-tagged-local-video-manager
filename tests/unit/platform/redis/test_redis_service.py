@@ -8,7 +8,8 @@ import time
 import pytest
 
 from src.config import RedisConfig
-from src.platform.redis.redis_service import REDIS_UNAVAILABLE, RedisService
+
+from src.platform.redis.redis_service import RedisService
 from tests.unit.platform.redis.conftest import UNREACHABLE_REDIS_URL
 
 pytestmark = pytest.mark.unit
@@ -33,7 +34,7 @@ class TestFailFast:
             # When a GET is sent through its client
             started = time.monotonic()
             # Then a Redis-unavailable error is raised
-            with pytest.raises(REDIS_UNAVAILABLE):
+            with pytest.raises(RedisService.UNAVAILABLE_ERRORS):
                 await service.client.get("k")
             # And it is raised within 2 seconds, so a degraded cache read costs one timeout
             #   and not a series of retries

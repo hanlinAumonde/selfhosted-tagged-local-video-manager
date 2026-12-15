@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from src.features.browsing.batch_operation_service import DirectoryDeletionStrategy
-from src.features.browsing.dir_metadata_service import DirMetadataService
+from src.features.browsing.models.data_objects import DirectoryDeletionStrategy
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
 from src.platform.storage.absolute_path import AbsolutePath
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 

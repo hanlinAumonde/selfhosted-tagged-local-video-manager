@@ -1,0 +1,76 @@
+<div class="flex gap-2" [class]="inline() ? 'flex-wrap items-center' : 'flex-col'">
+  @if (errors().length > 0) {
+    <div class="text-red-500 text-sm">{{ errors()[0].message }}</div>
+  }
+
+  @if (value().length > 0) {
+    <mat-chip-set>
+      @for (tag of value(); track tag) {
+        <mat-chip [class]="chipClass()">
+          <span class="font-medium">{{ tag }}</span>
+          <button matChipRemove type="button" (click)="remove(tag)" [attr.aria-label]="'Remove ' + tag">
+            <mat-icon class="text-base!" fontIcon="cancel"></mat-icon>
+          </button>
+        </mat-chip>
+      }
+    </mat-chip-set>
+  }
+
+  @if (inline()) {
+    <input
+      type="text"
+      [attr.aria-label]="label()"
+      [formField]="form.content"
+      [placeholder]="placeholder()"
+      [matAutocomplete]="tagAuto"
+      [class.text-red-500]="form.content().invalid()"
+      class="flex-1 min-w-40 px-2 py-1 outline-none bg-transparent dark:text-gray-100"
+      (blur)="touch.emit()"
+      (keydown.enter)="onEnter($event)" />
+    @if (form.content().invalid()) {
+      <span class="text-red-500 text-sm">{{ form.content().errors()[0].message }}</span>
+    }
+  } @else {
+    <mat-form-field appearance="outline" class="w-full">
+      @if (label()) {
+        <mat-label>{{ label() }}</mat-label>
+      }
+      <input
+        matInput
+        [formField]="form.content"
+        [placeholder]="placeholder()"
+        [matAutocomplete]="tagAuto"
+        (blur)="touch.emit()"
+        (keydown.enter)="onEnter($event)" />
+      @if (form.content().touched() && form.content().invalid()) {
+        <mat-error>{{ form.content().errors()[0].message }}</mat-error>
+      }
+      <mat-icon matSuffix fontIcon="expand_more"></mat-icon>
+    </mat-form-field>
+  }
+
+  <mat-autocomplete #tagAuto="matAutocomplete" [displayWith]="displayNothing" (optionSelected)="commit($event.option.value)">
+    @if (awaitingSuggestions()) {
+      <mat-option disabled>
+        <mat-progress-spinner diameter="20" mode="indeterminate"></mat-progress-spinner>
+        <span class="ml-2">Loading...</span>
+      </mat-option>
+    } @else if (suggestions().data && suggestions().data!.length > 0) {
+      @for (tag of suggestions().data; track tag.name) {
+        <mat-option [value]="tag.name">
+          <span class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-full text-sm">{{ tag.name }}</span>
+          @if (tag.count) {
+            <span class="text-sm text-gray-500 dark:text-gray-400"> ({{ tag.count }})</span>
+          }
+        </mat-option>
+      }
+    } @else {
+      <mat-option disabled>
+        {{ emptyHint() }}
+        @if (enterAdds()) {
+          <span class="block text-sm">Press Enter to add "{{ tagInput().trim() }}"</span>
+        }
+      </mat-option>
+    }
+  </mat-autocomplete>
+</div>

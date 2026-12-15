@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.features.migration.migration_task_service import MigrationTaskService
+from src.features.migration.services.migration_task_service import MigrationTaskService
 
 pytestmark = pytest.mark.unit
 

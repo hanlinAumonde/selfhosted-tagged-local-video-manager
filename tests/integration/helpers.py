@@ -1,8 +1,8 @@
 from uuid import uuid4
 
 from src import config
-from src.features.library.user_loved_model import UserLovedModel
-from src.features.library.view_history_model import ViewHistoryModel
+from src.features.library.models.user_loved_model import UserLovedModel
+from src.features.library.models.view_history_model import ViewHistoryModel
 from src.config import Settings
 from tests.integration.graphql_documents import (
     BROWSE_DIRECTORY,

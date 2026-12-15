@@ -10,8 +10,8 @@ import pytest
 from beanie.operators import Set
 
 from src.errors import InputValidationError
-from src.features.catalog.video_model import VideoModel
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.catalog.models.video_model import VideoModel
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from tests.unit.features.migration.cancel_helpers import raise_cancel_flag
 

@@ -5,8 +5,8 @@ from collections.abc import Awaitable, Callable
 
 from beanie.operators import Set
 
-from src.features.migration.migration_state_machine import MigrationStateMachine
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.migration.services.migration_state_machine import MigrationStateMachine
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 
 
 async def raise_cancel_flag(task: MigrationTaskModel) -> None:

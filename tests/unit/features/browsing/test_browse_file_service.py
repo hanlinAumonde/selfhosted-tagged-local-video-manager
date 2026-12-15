@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
-from src.features.catalog.video_model import VideoModel
-from src.features.browsing.browse_file_service import DirectoryEntry, VideoEntry
+from src.features.catalog.models.video_model import VideoModel
+from src.features.browsing.services.browse_file_service import DirectoryEntry, VideoEntry
 from src.errors import FileBrowseError
 from src.platform.storage.absolute_path import AbsolutePath
 

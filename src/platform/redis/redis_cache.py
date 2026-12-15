@@ -4,7 +4,8 @@ from typing import Any, Optional
 
 from src.constants.redis import CACHE_NAMESPACE
 from src.logger import get_logger
-from src.platform.redis.redis_service import REDIS_UNAVAILABLE, RedisService
+
+from src.platform.redis.redis_service import RedisService
 
 logger = get_logger("redis_cache")
 
@@ -41,7 +42,7 @@ class RedisCache:
         """
         try:
             payload = await self._redis.client.get(self._key(key))
-        except REDIS_UNAVAILABLE as e:
+        except RedisService.UNAVAILABLE_ERRORS as e:
             logger.warning(f"Redis get failed, treating as a miss: {e!r}")
             return None
         return None if payload is None else json.loads(payload)
@@ -61,7 +62,7 @@ class RedisCache:
         payload = json.dumps(value)
         try:
             await self._redis.client.set(self._key(key), payload, ex=ttl)
-        except REDIS_UNAVAILABLE as e:
+        except RedisService.UNAVAILABLE_ERRORS as e:
             logger.warning(f"Redis set failed, entry not cached: {e!r}")
 
     async def set_many(self, items: Mapping[str, Any], ttl: int) -> None:
@@ -83,7 +84,7 @@ class RedisCache:
                 for key, payload in payloads.items():
                     pipe.set(key, payload, ex=ttl)
                 await pipe.execute()
-        except REDIS_UNAVAILABLE as e:
+        except RedisService.UNAVAILABLE_ERRORS as e:
             logger.warning(f"Redis set_many failed, {len(payloads)} entries not cached: {e!r}")
 
     async def delete(self, key: str) -> None:
@@ -95,5 +96,5 @@ class RedisCache:
         """
         try:
             await self._redis.client.delete(self._key(key))
-        except REDIS_UNAVAILABLE as e:
+        except RedisService.UNAVAILABLE_ERRORS as e:
             logger.warning(f"Redis delete failed: {e!r}")

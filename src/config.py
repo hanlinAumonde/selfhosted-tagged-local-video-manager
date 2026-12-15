@@ -51,6 +51,12 @@ class PageSize(BaseModel):
     searchpage: int = 15
     # The profile page's History and Loved lists.
     library: int = 20
+    # Authors per page of an author search.
+    authors: int = 20
+    # The author page.
+    author_videos: int = 20
+    # Not paged: how many related tags a video search offers.
+    related_tags: int = 20
 
 
 class SuggestionLimit(BaseModel):

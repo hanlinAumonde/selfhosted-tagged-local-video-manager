@@ -1,0 +1,218 @@
+<h2 mat-dialog-title><strong class="font-mono">Batch Operation</strong></h2>
+
+<mat-dialog-content>
+  <div class="space-y-6">
+    <!-- Selected target info -->
+    <div class="bg-gray-100 dark:bg-gray-700 rounded-lg p-3">
+      @if (isVideoMode) {
+        <p class="text-sm text-gray-600 dark:text-gray-300">
+          <strong>{{ videoIds.size }}</strong> video(s) selected
+        </p>
+      } @else {
+        <p class="text-sm text-gray-600 dark:text-gray-300">
+          All videos in Directory: <strong>{{ directoryPath }}</strong>
+        </p>
+      }
+    </div>
+
+    <!-- Author -->
+    <mat-accordion>
+      <mat-expansion-panel>
+          <mat-expansion-panel-header>
+            <mat-panel-title>
+              <label 
+                class="text-sm font-semibold text-blue-700 dark:text-blue-300 
+                  bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
+                Author
+              </label>
+            </mat-panel-title>
+            <mat-panel-description>(Optional)</mat-panel-description>
+          </mat-expansion-panel-header>
+          <mat-form-field appearance="outline" class="w-full pt-5">
+            <input
+              matInput
+              [formField]="batchForm.author"
+              placeholder="search"
+              [matAutocomplete]="authorAuto" />
+            @if (batchForm.author().invalid()) {
+              <mat-error>{{ batchForm.author().errors()[0].message }}</mat-error>
+            }
+            <mat-icon matSuffix fontIcon="expand_more"></mat-icon>
+            <mat-autocomplete
+              #authorAuto="matAutocomplete"
+              (optionSelected)="selectAuthorSuggestion($event.option.value)">
+              @if(authorSuggestions().loading && model().author !== '') {
+                <mat-option disabled>
+                  <mat-progress-spinner
+                    diameter="20"
+                    mode="indeterminate">
+                  </mat-progress-spinner>
+                  <span class="ml-2">Loading...</span>
+                </mat-option>
+              }@else if(authorSuggestions().data && authorSuggestions().data!.length > 0){
+                @for (author of authorSuggestions().data; track author) {
+                  <mat-option [value]="author">
+                    <span class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-full text-sm">{{ author }}</span>
+                  </mat-option>
+                }
+              }@else{
+                <mat-option disabled>No author-suggestions available</mat-option>
+              }
+            </mat-autocomplete>
+          </mat-form-field>
+      </mat-expansion-panel>
+
+      <!-- Tags Section -->
+      <mat-expansion-panel>
+        <mat-expansion-panel-header>
+          <mat-panel-title>
+            <label 
+              class="text-sm font-semibold text-blue-700 dark:text-blue-300 
+                   bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
+              Tags
+            </label>
+          </mat-panel-title>
+          <mat-panel-description>(Optional)</mat-panel-description>
+        </mat-expansion-panel-header>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
+          Both lists apply in one pass: tags are added first, then removed.
+          Leave a list empty to leave that direction alone.
+        </p>
+
+        @if (conflictingTag(); as conflict) {
+          <div class="flex items-start gap-2 p-2 mb-2 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 text-xs">
+            <mat-icon class="text-base!" fontIcon="warning"></mat-icon>
+            <span>"{{ conflict }}" is already on the other list — a tag cannot be added and removed at once.</span>
+          </div>
+        }
+
+        <!-- Add -->
+        <label class="text-sm font-medium text-green-700 dark:text-green-400">Add tags</label>
+        <app-tag-chip-input
+          [formField]="batchForm.addTags"
+          label=""
+          placeholder="Enter a tag to add"
+          [addHint]="true"
+          chipClass="bg-white! dark:bg-gray-600! border! border-green-300! dark:border-green-600!"
+          [disallowed]="model().removeTags"
+          (rejected)="conflictingTag.set($event)" />
+
+        <!-- Remove -->
+        <label class="text-sm font-medium text-red-700 dark:text-red-400">Remove tags</label>
+        <app-tag-chip-input
+          [formField]="batchForm.removeTags"
+          label=""
+          placeholder="Enter a tag to remove"
+          chipClass="bg-white! dark:bg-gray-600! border! border-red-300! dark:border-red-600!"
+          [disallowed]="model().addTags"
+          (rejected)="conflictingTag.set($event)" />
+      </mat-expansion-panel>
+
+      @if (isVideoMode) {
+        <!-- Series Section -->
+        <mat-expansion-panel>
+          <mat-expansion-panel-header>
+            <mat-panel-title>
+              <label
+                class="text-sm font-semibold text-blue-700 dark:text-blue-300
+                     bg-blue-100 dark:bg-blue-500/20 px-3 py-1 rounded-full inline-block w-fit">
+                Series
+              </label>
+            </mat-panel-title>
+            <mat-panel-description>(Optional)</mat-panel-description>
+          </mat-expansion-panel-header>
+
+          <div class="flex items-center justify-between mb-3" (click)="$event.stopPropagation()">
+            <mat-slide-toggle [formField]="batchForm.series.modify">
+              <span class="font-medium">Modify series</span>
+            </mat-slide-toggle>
+            @if (!model().series.modify) {
+              <span class="text-xs text-gray-500 dark:text-gray-400">
+                Series fields stay untouched.
+              </span>
+            }
+          </div>
+
+          @if (currentSeriesSummary(); as summary) {
+            <p class="text-xs text-gray-600 dark:text-gray-400 mb-3">{{ summary }}</p>
+          }
+
+          @if (model().series.modify) {
+          <mat-radio-group [formField]="batchForm.series.action" class="flex gap-6 mb-3">
+            <mat-radio-button value="set">
+              <span class="font-medium">Assign</span>
+            </mat-radio-button>
+            <mat-radio-button value="clear" class="text-red-700">
+              <span class="font-medium">Clear</span>
+            </mat-radio-button>
+          </mat-radio-group>
+
+          @if (model().series.action === 'set') {
+            <app-series-name-input [formField]="batchForm.series.name" />
+
+            @if (seriesConflictWarning(); as warning) {
+              <div class="flex items-start gap-2 p-2 mb-2 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 text-xs">
+                <mat-icon class="text-base!" fontIcon="warning"></mat-icon>
+                <span>{{ warning }}</span>
+              </div>
+            }
+
+            @if (model().series.members.length > 0) {
+              <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                @if (isReorderingSharedSeries()) {
+                  Reorder the selected videos. Only their positions relative to each other
+                  change — the rest of the series stays where it is.
+                } @else {
+                  Reorder the selected videos. They are appended to the series in this order.
+                }
+              </p>
+              <app-series-reorder-list
+                [items]="model().series.members"
+                (itemsChange)="onSeriesMembersChange($event)" />
+            }
+          } @else {
+            <p class="text-sm text-red-600 dark:text-red-400">
+              Series will be removed from all selected videos.
+            </p>
+          }
+          }
+        </mat-expansion-panel>
+      }
+    </mat-accordion>
+    <br/>
+  </div>
+</mat-dialog-content>
+
+<mat-dialog-actions [align]="'end'">
+  @if (batchForm().submitting()) {
+    <p class="text-sm text-gray-600 dark:text-gray-300">{{processingMessage()}}</p>
+    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+  }
+  <span class="mt-2">
+    <button
+      matButton="outlined"
+      type="button"
+      (click)="handleCancel()"
+      [disabled]="batchForm().submitting()"  
+    >
+      Cancel
+    </button>
+    <button
+      matButton="tonal"
+      type="button"
+      (click)="handleSave()"
+      [disabled]="isInvalid() || batchForm().submitting()"
+      color="primary">
+      @if (batchForm().submitting()) {
+        <span class="flex">
+          <mat-spinner [diameter]="20"></mat-spinner>
+          <span class="mx-2">{{isVideoMode? 'Editing...' : 'Syncing...'}}</span>
+        </span>
+      } @else {
+        {{isVideoMode? 'Edit' : 'Sync Directory'}}
+      }
+    </button>
+  </span>
+</mat-dialog-actions>
+
+<app-toast-displayer />

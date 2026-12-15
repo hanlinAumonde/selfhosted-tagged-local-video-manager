@@ -3,9 +3,9 @@ from typing import Callable
 import pytest
 from beanie import PydanticObjectId
 
-from src.features.library.library_service import LibraryService
-from src.features.library.user_loved_model import UserLovedModel
-from src.features.library.view_history_model import ViewHistoryModel
+from src.features.library.services.library_service import LibraryService
+from src.features.library.models.user_loved_model import UserLovedModel
+from src.features.library.models.view_history_model import ViewHistoryModel
 
 #: Two users; no user document backs them, the library only stores their ids.
 ALICE = "a11ce0000000000000000001"

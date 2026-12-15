@@ -10,8 +10,8 @@ import pytest
 from beanie import PydanticObjectId
 
 from src.context import ContextEnum
-from src.features.accounts.user_model import Role
-from src.features.migration.migration_task_model import MigrationTaskModel
+from src.features.accounts.models.user_model import Role
+from src.features.migration.models.migration_task_model import MigrationTaskModel
 from src.platform.jobs.task_model import TaskStatus
 from tests.graphql.conftest import DEFAULT_ADMIN_ID
 from tests.graphql.helpers import MY_LOVED_VIDEOS, MY_VIEW_HISTORY, assert_error_contains, assert_no_errors

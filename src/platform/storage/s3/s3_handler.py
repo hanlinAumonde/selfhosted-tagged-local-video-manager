@@ -4,9 +4,12 @@ from typing import Any, AsyncIterator, Callable
 import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError
+
 from src.config import get_settings
 from src.config import S3HandlerConfig
-from src.platform.storage.base_resource_handler import BaseResourceHandler, HandlerBuildSpec
+
+from src.platform.storage.base_resource_handler import BaseResourceHandler
+from src.platform.storage.handler_build_spec import HandlerBuildSpec
 from src.platform.storage.file_info import FileInfo
 
 #: Error codes S3-compatible servers use for "nothing at that key". HEAD carries no body,

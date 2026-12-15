@@ -1,4 +1,5 @@
-import { Locator, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
+import { enterTag } from './tag-input';
 
 /**
  * The page content. Tooltips repeat a name in a hidden node outside it, so a lookup by
@@ -20,6 +21,8 @@ export const listedNames = (page: Page) =>
 
 /** The cell of `name`'s row under the column headed `header`, wherever that column is. */
 export async function cell(page: Page, name: string, header: string): Promise<Locator> {
+  // A page just loaded has no table yet, and reading the headers does not wait for one.
+  await content(page).locator('thead th').first().waitFor();
   const headers = (await content(page).locator('thead th').allInnerTexts()).map(h => h.trim());
   const index = headers.indexOf(header);
   if (index < 0) throw new Error(`no column "${header}" among ${JSON.stringify(headers)}`);
@@ -55,20 +58,24 @@ export async function rowMenu(page: Page, name: string, item: string) {
 export async function editVideo(
   page: Page,
   name: string,
-  changes: { title?: string; creator?: string; addTags?: string[] },
+  changes: { title?: string; author?: string; addTags?: string[] },
 ) {
   await rowMenu(page, name, 'Edit');
   const panel = page.getByRole('dialog');
+  // Once open, the dialog moves the focus to its first field; typing before that lands there.
+  await expect(panel.getByPlaceholder('Title-video')).toBeFocused();
   if (changes.title !== undefined) {
     await panel.getByPlaceholder('Title-video').fill(changes.title);
   }
-  if (changes.creator !== undefined) {
-    await panel.locator('section').filter({ hasText: 'Creator:' }).locator('input').fill(changes.creator);
+  if (changes.author !== undefined) {
+    const author = panel.locator('section').filter({ hasText: 'Author:' }).locator('input');
+    await author.fill(changes.author);
+    // Leaves the field as a user does; its suggestion list would otherwise stay open.
+    await author.press('Tab');
   }
   const tagInput = panel.locator('app-tag-chip-input input');
   for (const tag of changes.addTags ?? []) {
-    await tagInput.fill(tag);
-    await tagInput.press('Enter');
+    await enterTag(tagInput, tag);
   }
   // Moving focus away closes any suggestion list still covering the buttons. Not Escape:
   // with no list open, it would close the dialog itself.

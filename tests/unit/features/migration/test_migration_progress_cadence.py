@@ -8,9 +8,9 @@ import asyncio
 
 import pytest
 
-from src.features.catalog.series_service import SeriesService
-from src.features.library.library_service import LibraryService
-from src.features.migration.migration_state_machine import MigrationStateMachine
+from src.features.catalog.services.series_service import SeriesService
+from src.features.library.services.library_service import LibraryService
+from src.features.migration.services.migration_state_machine import MigrationStateMachine
 from src.platform.jobs.task_model import TaskStatus
 
 pytestmark = pytest.mark.unit

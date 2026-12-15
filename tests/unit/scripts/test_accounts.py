@@ -3,7 +3,7 @@
 import pytest
 
 from src.config import RedisConfig
-from src.features.accounts.user_model import Role, UserModel
+from src.features.accounts.models.user_model import Role, UserModel
 from tests.unit.platform.redis.conftest import UNREACHABLE_REDIS_URL
 from tests.unit.scripts.conftest import Terminal
 

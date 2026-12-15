@@ -13,7 +13,7 @@ import inspect
 import pytest
 
 from src.platform.storage.base_resource_handler import BaseResourceHandler
-from src.platform.storage.resource_handler_service import _HANDLER_TYPES
+from src.platform.storage.resource_handler_service import ResourceHandlerService
 
 pytestmark = pytest.mark.unit
 
@@ -78,7 +78,7 @@ def test_pure_method_list_names_only_existing_methods():
 #   When each overridden non-pure method is inspected
 #   Then it is async too — an override written as a plain def would block the loop
 #       while the base signature says it does not
-@pytest.mark.parametrize("handler_cls", sorted(_HANDLER_TYPES.values(), key=lambda c: c.__name__))
+@pytest.mark.parametrize("handler_cls", sorted(ResourceHandlerService._HANDLER_TYPES.values(), key=lambda c: c.__name__))
 def test_concrete_handlers_do_not_override_an_async_method_with_a_sync_one(handler_cls):
     offenders = sorted(
         name

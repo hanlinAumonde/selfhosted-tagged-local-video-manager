@@ -43,7 +43,7 @@ def resolved_registry(
 
 @pytest.fixture
 def dir_metadata_service_for_context(fs_settings, local_resource_handler_service, redis_cache):
-    from src.features.browsing.dir_metadata_service import DirMetadataService
+    from src.features.browsing.services.dir_metadata_service import DirMetadataService
     return DirMetadataService(
         settings=fs_settings,
         resource_handler_service=local_resource_handler_service,
@@ -103,7 +103,7 @@ def test_the_services_that_read_locks_receive_that_registry(
     dir_metadata_service_for_context, resolved_registry,
 ):
     """Both readers must share the root's registry rather than a private empty one."""
-    from src.features.catalog.tag_operation_service import TagOperationService
+    from src.features.catalog.services.tag_operation_service import TagOperationService
 
     ffmpeg = FFmpegService(semaphore_limit=1)
 

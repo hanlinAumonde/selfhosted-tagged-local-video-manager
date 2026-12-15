@@ -3,8 +3,8 @@ from typing import Callable
 import pytest
 
 from src.config import RedisConfig, Settings
-from src.features.accounts.account_service import AccountService
-from src.features.accounts.session_store import SessionStore
+from src.features.accounts.services.account_service import AccountService
+from src.features.accounts.services.session_store import SessionStore
 from src.platform.redis.redis_service import RedisService
 from src.scripts import accounts
 

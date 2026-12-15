@@ -11,7 +11,7 @@ from strawberry.subscriptions import GRAPHQL_TRANSPORT_WS_PROTOCOL
 
 from src import context
 from src.context import get_context, websocket_origin_allowed
-from src.features.accounts.session_store import SessionStore
+from src.features.accounts.services.session_store import SessionStore
 from src.schema.strawberry_schema import schema
 
 pytestmark = pytest.mark.unit

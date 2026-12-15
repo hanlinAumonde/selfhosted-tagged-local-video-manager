@@ -13,14 +13,14 @@ import pytest
 from beanie import PydanticObjectId
 
 from src.errors import InputValidationError
-from src.features.migration.migration_service import (
+from src.features.migration.services.migration_service import (
     MigrationCreation,
     MigrationPreflightReport,
     MigrationSummary,
     SkippedSource,
 )
-from src.features.migration.migration_task_model import MigrationTaskModel
-from src.features.migration.migration_task_service import MigrationPreflightResult
+from src.features.migration.models.migration_task_model import MigrationTaskModel
+from src.features.migration.services.migration_task_service import MigrationPreflightResult
 from src.platform.jobs.task_model import TaskStatus
 from tests.graphql.helpers import (
     CANCEL_MIGRATION,

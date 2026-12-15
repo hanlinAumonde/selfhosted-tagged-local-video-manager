@@ -20,7 +20,7 @@ import pytest
 
 from src.config import Settings
 from src.errors import InputValidationError
-from src.features.browsing.browse_file_service import DirectoryEntry
+from src.features.browsing.services.browse_file_service import DirectoryEntry
 from src.platform.storage.absolute_path import AbsolutePath
 from src.platform.storage.resource_handler_service import ResourceHandlerService
 

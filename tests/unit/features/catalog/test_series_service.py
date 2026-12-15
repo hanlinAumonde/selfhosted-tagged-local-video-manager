@@ -3,7 +3,7 @@
 import pytest
 from bson import ObjectId
 
-from src.features.catalog.series_service import SeriesService
+from src.features.catalog.services.series_service import SeriesService
 
 pytestmark = pytest.mark.unit
 

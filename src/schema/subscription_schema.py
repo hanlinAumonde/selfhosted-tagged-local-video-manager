@@ -1,8 +1,11 @@
 from typing import AsyncGenerator
 
 import strawberry
-from src.schema.permissions import IsAdmin
-from src.resolvers import browsing_resolver, migration_resolver
+
+from src.features.browsing import browsing_resolver
+from src.features.migration import migration_resolver
+
+from src.schema.utils.permissions import IsAdmin
 from src.schema.types.fileBrowse_type import (
     BatchOperationStatus,
     VideosBatchOperationInput,

@@ -42,6 +42,9 @@ LAYOUT: dict[str, list[str]] = {
         "permissions/viewing.mp4",
         "per-user-loved/keepsake.mp4",
         "me-page/souvenir.mp4",
+        "author-search/canyon.mp4",
+        "author-search/glacier.mp4",
+        "author-search/meadow.mp4",
     ],
     "Local-resource/Resource-2": [
         "migration/resident.mp4",

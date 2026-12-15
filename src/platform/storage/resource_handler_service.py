@@ -1,16 +1,18 @@
 from src.config import Settings
-from src.platform.storage.base_resource_handler import BaseResourceHandler, HandlerBuildSpec
+
+from src.platform.storage.base_resource_handler import BaseResourceHandler
+from src.platform.storage.handler_build_spec import HandlerBuildSpec
 from src.platform.storage.local_fs.local_fs_handler import LocalFSResourceHandler
 from src.platform.storage.s3.s3_handler import S3ResourceHandler
-
-_HANDLER_TYPES: dict[str, type[BaseResourceHandler]] = {
-    LocalFSResourceHandler.storage_type: LocalFSResourceHandler,
-    S3ResourceHandler.storage_type: S3ResourceHandler,
-}
 
 
 class ResourceHandlerService:
     """Dispatcher that selects the correct resource handler based on category."""
+    
+    _HANDLER_TYPES: dict[str, type[BaseResourceHandler]] = {
+        LocalFSResourceHandler.storage_type: LocalFSResourceHandler,
+        S3ResourceHandler.storage_type: S3ResourceHandler,
+    }
 
     def __init__(self, settings: Settings):
         self._settings = settings
@@ -42,9 +44,9 @@ class ResourceHandlerService:
         :raises ValueError: If the declared type has no registered handler.
         """
         config = settings.get_handler_config(category)
-        handler_cls = _HANDLER_TYPES.get(config.type)
+        handler_cls = ResourceHandlerService._HANDLER_TYPES.get(config.type)
         if handler_cls is None:
-            known = ", ".join(sorted(_HANDLER_TYPES))
+            known = ", ".join(sorted(ResourceHandlerService._HANDLER_TYPES))
             raise ValueError(
                 f"No handler for storage type '{config.type}'. Known types: {known}"
             )

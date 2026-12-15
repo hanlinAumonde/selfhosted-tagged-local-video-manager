@@ -4,9 +4,9 @@ import pytest
 
 from src.config import RedisConfig
 from src.context import ContextEnum
-from src.features.accounts.request_auth import RequestAuth
-from src.features.accounts.session_store import SessionStore
-from src.features.accounts.user_model import Role
+from src.features.accounts.services.request_auth import RequestAuth
+from src.features.accounts.services.session_store import SessionStore
+from src.features.accounts.models.user_model import Role
 from src.platform.redis.redis_service import RedisService
 from tests.graphql.helpers import GET_MIGRATION_TASKS, GET_TOP_TAGS, MIGRATION_PROGRESS, assert_no_errors
 from tests.unit.platform.redis.conftest import UNREACHABLE_REDIS_URL

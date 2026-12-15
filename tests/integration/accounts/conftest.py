@@ -19,8 +19,8 @@ from strawberry.fastapi import GraphQLRouter
 
 from src.config import Settings
 from src.context import ContextEnum, get_request_auth, get_session_store, get_settings
-from src.features.accounts.request_auth import RequestAuth
-from src.features.accounts.session_store import SessionStore
+from src.features.accounts.services.request_auth import RequestAuth
+from src.features.accounts.services.session_store import SessionStore
 from src.schema.strawberry_schema import schema
 
 

@@ -1,0 +1,140 @@
+<div class="p-6 space-y-8 ml-5 mr-5">
+  <!-- Random Picks Section -->
+  <section class="@container">
+    <div class="flex justify-between items-center mb-6 mt-10">
+      <h2 class="text-xl font-semibold text-violet-600 dark:text-violet-200
+               bg-violet-200 dark:bg-violet-600 rounded-3xl px-5 py-1">Random Picks</h2>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-gray-500 dark:text-gray-400">Add tags to steer the picks</span>
+        <button matButton="outlined" (click)="pickTagsOpen.set(!pickTagsOpen())">
+          <strong class="text-xl">Tags{{ pickTags().length > 0 ? ' (' + pickTags().length + ')' : '' }}</strong>
+        </button>
+        <!-- The tooltip sits on a wrapper: a disabled button receives no hover. -->
+        <span
+          matTooltip="All matching videos are shown"
+          [matTooltipDisabled]="!poolShownWhole()"
+        >
+          <!-- Violet only while enabled, so a disabled Shuffle keeps Material's greyed-out look. -->
+          <button
+            matButton="filled"
+            class="enabled:bg-violet-600! enabled:text-white! dark:enabled:bg-violet-300! dark:enabled:text-violet-950!"
+            [disabled]="randomPicks().loading || poolShownWhole()"
+            (click)="shuffle()"
+          >
+            <mat-icon fontIcon="refresh"></mat-icon>
+            <strong class="text-xl">Shuffle</strong>
+          </button>
+        </span>
+      </div>
+    </div>
+    @if (pickTagsOpen()) {
+      <div class="mb-6 max-w-2xl">
+        <app-tag-chip-input
+          [value]="pickTags()"
+          (valueChange)="setPickTags($event)"
+          label="Pick tags"
+          placeholder="Videos sharing more of these tags come first"
+          chipClass="bg-violet-200! dark:bg-violet-700!" />
+      </div>
+    }
+    @if (randomPicks().loading) {
+      <div class="grid @4xl:grid-cols-5 grid-cols-2 gap-4 mb-10">
+        @for (item of placeholderCards; track item) {
+          <app-video-card />
+        }
+      </div>
+    } @else if (randomPicks().data && randomPicks().data!.length > 0) {
+      <div class="grid @4xl:grid-cols-5 grid-cols-2 gap-4 mb-10">
+        @for (video of randomPicks().data!; track video.id) {
+          <app-video-card [video]="video" />
+        }
+      </div>
+    } @else if (pickTags().length > 0) {
+      <div class="flex items-center gap-3">
+        <p class="text-gray-500 dark:text-gray-400 italic">No videos match these tags.</p>
+        <button matButton (click)="setPickTags([])">Clear tags</button>
+      </div>
+    } @else {
+      <p class="text-gray-500 dark:text-gray-400 italic">No videos available. Check back later!</p>
+    }
+  </section>
+
+  <!-- Last Updated Section -->
+  <section class="@container">
+    <div class="flex justify-between items-center mb-6 mt-10">
+      <h2 class="text-xl font-semibold text-emerald-600 dark:text-emerald-200
+               bg-emerald-200 dark:bg-emerald-600 rounded-3xl px-5 py-1">Last Updated</h2>
+      @if(!lastUpdatedVideos().loading && lastUpdatedVideos().data && lastUpdatedVideos().data!.videos.length > 0){
+        <a matButton="tonal" [routerLink]="videoSearchPage" [queryParams]="{ sort: sorts.LastUpdate }">
+          <strong class="text-xl">More</strong>
+        </a>
+      }
+    </div>
+    @if (lastUpdatedVideos().loading) {
+      <div class="grid @4xl:grid-cols-5 grid-cols-2 gap-4 mb-10">
+        @for (item of [1,2,3,4,5,6,7,8,9,10]; track $index) {
+          <app-video-card />
+        }
+      </div>
+    } @else if(lastUpdatedVideos().data && lastUpdatedVideos().data!.videos.length > 0){
+      <div class="grid @4xl:grid-cols-5 grid-cols-2 gap-4 mb-10">
+        @for (video of lastUpdatedVideos().data!.videos; track video.id) {
+          <app-video-card [video]="video" />
+        }
+      </div>
+    } @else{
+      <p class="text-gray-500 dark:text-gray-400 italic">No videos available. Check back later!</p>
+    }
+  </section>
+
+  <!-- Most Viewed Section -->
+  <section class="@container">
+    <div class="flex justify-between items-center mb-6 mt-10">
+      <h2 class="text-xl font-semibold text-cyan-600 dark:text-cyan-200
+               bg-cyan-200 dark:bg-cyan-600 rounded-3xl px-5 py-1">Most Viewed</h2>
+      @if(!mostViewedVideos().loading && mostViewedVideos().data && mostViewedVideos().data!.videos.length > 0){
+        <a matButton="tonal" [routerLink]="videoSearchPage" [queryParams]="{ sort: sorts.MostViewed }">
+          <strong class="text-xl">More</strong>
+        </a>
+      }
+    </div>
+    @if (mostViewedVideos().loading) {
+      <div class="grid @4xl:grid-cols-5 grid-cols-2 gap-4 mb-10">
+        @for (item of [1,2,3,4,5]; track $index) {
+          <app-video-card />
+        }
+      </div>
+    } @else if(mostViewedVideos().data && mostViewedVideos().data!.videos.length > 0){
+      <div class="grid @4xl:grid-cols-5 grid-cols-2 gap-4 mb-10">
+        @for (video of mostViewedVideos().data!.videos; track video.id) {
+          <app-video-card [video]="video" />
+        }
+      </div>
+    } @else{
+      <p class="text-gray-500 dark:text-gray-400 italic">No videos available. Check back later!</p>
+    }
+  </section>
+
+  <!-- Top Tags Section -->
+  <section class="@container">
+    <h2 class="text-2xl font-mono mb-4 dark:text-gray-100 bg-gray-200 dark:bg-gray-700 rounded-3xl px-5 py-1 w-fit">Top Tags</h2>
+    <div class="flex flex-wrap gap-2">
+      @if (topTags().loading) {
+        @for (item of [1,2,3,4,5,6,7,8,9,10]; track $index) {
+          <div class="h-8 w-20 bg-gray-300 dark:bg-gray-700 rounded-full animate-pulse"></div>
+        }
+      } @else {
+        @for (tag of topTags().data; track tag.name) {
+        <a
+          [routerLink]="videoSearchPage"
+          [queryParams]="{ tag: tag.name }"
+          target="_blank"
+          class="px-3 py-1.5 rounded-full dark:bg-stone-800 hover:dark:bg-stone-500 text-white 
+                 bg-stone-500 hover:bg-stone-800 cursor-pointer text-md transition-colors">
+            <span class="font-bold">{{ tag.name }}</span> (<span class="italic">{{ tag.count }}</span>)
+        </a>
+        }
+      }
+    </div>
+  </section>
+</div>

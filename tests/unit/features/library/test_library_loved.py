@@ -9,7 +9,7 @@ from bson import ObjectId
 import pytest
 
 from src.errors import VideoNotFoundError
-from src.features.catalog.video_model import VideoModel
+from src.features.catalog.models.video_model import VideoModel
 from tests.unit.features.library.conftest import ALICE, BOB
 
 pytestmark = pytest.mark.unit

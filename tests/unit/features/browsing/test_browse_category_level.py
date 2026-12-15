@@ -17,8 +17,8 @@ import pytest
 
 from src import config
 from src.config import Settings
-from src.features.browsing.browse_file_service import BrowseFileService, DirectoryEntry
-from src.features.browsing.dir_metadata_service import DirMetadataService
+from src.features.browsing.services.browse_file_service import BrowseFileService, DirectoryEntry
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.jobs.path_locks import PathLockRegistry
 from src.platform.media.ffmpeg_service import FFmpegService

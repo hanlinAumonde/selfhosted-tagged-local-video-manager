@@ -9,7 +9,7 @@ frontend, which reads them on every one of those queries, must not be able to te
 
 import pytest
 
-from src.features.browsing.browse_file_service import VideoEntry
+from src.features.browsing.services.browse_file_service import VideoEntry
 from tests.graphql.helpers import (
     assert_no_errors,
     make_relative_path_input,

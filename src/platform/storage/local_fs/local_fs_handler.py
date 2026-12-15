@@ -1,16 +1,17 @@
 import asyncio
 import os
 import shutil
+import aiofiles
 from contextlib import suppress
 from stat import S_ISDIR
 from typing import AsyncIterator
 from uuid import uuid4
 
-import aiofiles
-
 from src.config import get_settings
 from src.logger import get_logger
-from src.platform.storage.base_resource_handler import BaseResourceHandler, HandlerBuildSpec
+
+from src.platform.storage.base_resource_handler import BaseResourceHandler
+from src.platform.storage.handler_build_spec import HandlerBuildSpec
 from src.platform.storage.file_info import FileInfo
 
 logger = get_logger("local_fs_handler")

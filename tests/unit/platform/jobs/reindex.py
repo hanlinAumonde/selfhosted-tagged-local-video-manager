@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 from beanie.operators import Set
 
-from src.platform.jobs.progress import ProgressFrame
+from src.platform.jobs.progress.data_objects import ProgressFrame
 from src.platform.jobs.state_machine import TaskStateMachine
 from src.platform.jobs.task_model import BaseTaskModel, TaskStatus
 

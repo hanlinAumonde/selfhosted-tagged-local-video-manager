@@ -3,9 +3,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { ApolloTestingModule } from 'apollo-angular/testing';
 import { App } from './app';
-import { AuthUser } from './core/graphql/generated/graphql';
-import { apolloAsInTheApp } from '../testing/apollo-testing';
-import { anAdmin, logInAs } from '../testing/auth-testing';
+import { AuthUser } from '@core/graphql/generated/graphql';
+import { apolloAsInTheApp } from '@testing/apollo-testing';
+import { anAdmin, logInAs } from '@testing/auth-testing';
 
 @Component({ template: '' })
 class Blank {}

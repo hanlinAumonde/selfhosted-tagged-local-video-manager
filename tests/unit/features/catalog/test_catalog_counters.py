@@ -10,8 +10,8 @@ import asyncio
 
 import pytest
 
-from src.features.catalog.catalog_service import VideoSearchCriteria, VideoSortOption
-from src.features.catalog.video_model import VideoModel
+from src.features.catalog.services.catalog_service import VideoSearchCriteria, VideoSortOption
+from src.features.catalog.models.video_model import VideoModel
 from src.schema.types.pydantic_types.video_type import UpdateVideoMetadataInputModel
 
 pytestmark = pytest.mark.unit

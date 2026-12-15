@@ -69,7 +69,8 @@ Video App 是一个用于管理、浏览和播放自有视频库的全栈应用�
 
 ### 视频目录与搜索
 
-- **分页搜索**：按标题、作者、标签过滤，支持分类筛选和五种排序（最近观看、最近更新、最多观看、收藏、最长）。
+- **分页搜索**：按标题、作者、标签过滤，支持分类筛选和四种排序（最近更新、最多收藏、最多观看、最长）。标签是主要条件，并给出相关标签及数量用于继续缩小范围；整个搜索都保存在 URL 里。
+- **作者搜索与作者页**：按名字查找作者，查看某个作者的全部视频。
 - **自动补全**：标题、作者、标签三个字段均支持；标签建议按引用计数排序，前缀匹配优先于包含匹配。
 - **元数据编辑**：标题、作者、简介、标签、收藏、系列。标签引用计数按新旧集合的**差值**增减，所以一次编辑里存活下来的标签既不会被重复计数，也不会被误减。
 - **观看统计**：观看次数与最后观看时间，成功后局部合并进当前页面，不重新查询整条记录。
@@ -397,10 +398,10 @@ video-app/
 │           ├── migration_type.py · scalars.py
 │           └── pydantic_types/      # GraphQL 输入契约
 │
-├── tests/                           # 1113 个用例（pytest --strict-markers），覆盖率 95%
+├── tests/                           # 1139 个用例（pytest --strict-markers），覆盖率 95%
 │   ├── conftest.py                  # test_settings、MongoDB / Redis 容器、文档 factory
 │   ├── unit/                        # 目录结构镜像 src/
-│   │   ├── test_architecture.py     # 依赖方向与模块布局守卫（AST 扫描）
+│   │   ├── test_database_access.py  # 数据库访问只走 Beanie 的守卫（扫描整个 src/）
 │   │   ├── test_context_wiring.py · test_worker.py
 │   │   ├── platform/                # redis · jobs · media · storage
 │   │   ├── features/                # catalog · browsing · playback · migration
@@ -419,36 +420,26 @@ video-app/
     ├── src/test-setup.ts · src/testing/ # jsdom 补丁；共用测试数据与 Apollo 测试辅助
     └── src/app/                     # 每个 *.ts 旁边都有对应的 *.spec.ts
         ├── app.ts · app.routes.ts · app.config.ts   # 根组件、路由、Apollo（HTTP + WS 分链路）
-        ├── core/graphql/
-        │   ├── apollo-default-options.ts # 默认 fetch / error 策略，应用与测试共用
-        │   ├── documents/           # queries · mutations · subscription · migration
-        │   └── generated/graphql.ts # 自动生成 —— 不要手改
-        ├── pages/
-        │   ├── homepage/            # 收藏 / 最近观看 / 最近更新 / 最多观看 + 标签云
-        │   ├── search/              # 过滤、排序、分页
-        │   ├── video-player/        # 播放器在上，信息与系列在下
-        │   ├── file-browser/        # 目录导航、选择、批量操作
-        │   └── management/          # 迁移任务列表
-        ├── services/
-        │   ├── GQL-service/         # 中心化 GraphQL 访问，ResultState<T>
-        │   ├── Http-client-service/ · Page-state-service/ · path-history-service/
-        │   ├── migration-tracker-service/ # 标签页级的进度订阅持有者
-        │   ├── theme-service/ · toast-service/
-        │   ├── validation-service/  # validation.service.ts + validation.rules.ts
-        │   └── video-update-event-service/ # 跨标签页事件总线（BroadcastChannel）
-        └── shared/
-            ├── components/
-            │   ├── video-card/ · pagination/ · header/ · sidebar/ · toast-displayer/
-            │   ├── video-player-host/     # 全项目唯一 import @videojs/html 的文件
-            │   ├── video-edit-panel/ · batch-operation-panel/ · delete-check-panel/
-            │   ├── new-folder-panel/ · search-panel/ · migration-panel/
-            │   ├── file-browse-table/ · file-browse-grid/ # 表格与缩略图网格两种视图
-            │   ├── file-node-menu/ · file-thumbnail/      # 两种视图共用
-            │   ├── bottom-toolbar/ · migration-task-list/
-            │   ├── series-panel/ · series-reorder-list/ · series-name-input/
-            │   └── tag-chip-input/        # FormValueControl<string[]>
-            ├── interceptor/ · models/
-            └── environments/
+        ├── core/                    # 全应用共用、不含界面的基础设施
+        │   ├── graphql/             # Apollo 默认策略、auth error link、WS 客户端、ResultState<T>
+        │   │   ├── documents/       # accounts · browsing · catalog · library · migration
+        │   │   └── generated/graphql.ts # 自动生成 —— 不要手改
+        │   ├── api/                 # 每个后端 feature 一个 API 服务：catalog · browsing · library · migration
+        │   └── auth/ · toast/ · storage/ · events/ · constants/
+        ├── layout/                  # 应用外框：顶部栏、侧边栏、主题
+        ├── features/                # 每个功能一个目录，彼此不互相 import（仅一条例外）
+        │   ├── home/                # 随机推荐、最近更新、最多观看 + 标签云
+        │   ├── search/              # 视频搜索与作者搜索
+        │   ├── author/              # 某个作者的全部视频
+        │   ├── player/              # 播放器在上，信息与系列在下；唯一 import @videojs/html 的地方
+        │   ├── file-browser/        # 目录导航、表格与网格视图、批量操作
+        │   ├── migration/           # 管理页、迁移对话框、任务列表、进度跟踪
+        │   ├── me/                  # 个人资料、观看历史、收藏、设置
+        │   └── login/
+        └── shared/                  # 被多个功能使用的内容，按主题分
+            ├── ui/                  # 分页器、Toast、URL 分页、格式化函数
+            ├── forms/ · tags/ · series/ # 表单规则、标签输入、系列输入
+            └── video/               # 视频卡片、缩略图、编辑与删除对话框
 ```
 
 ## 配置参考

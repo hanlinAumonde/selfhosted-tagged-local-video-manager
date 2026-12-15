@@ -16,8 +16,10 @@ import pytest_asyncio
 from redis.asyncio import Redis
 
 from src.config import RedisConfig
-from src.platform.jobs.progress import ProgressFrame
-from src.platform.jobs.progress_bus import ProgressBus, ProgressPublisher
+
+from src.platform.jobs.progress.data_objects import ProgressFrame
+from src.platform.jobs.progress.progress_bus import ProgressBus
+from src.platform.jobs.progress.progress_publisher import ProgressPublisher
 from src.platform.jobs.task_model import TaskStatus
 from src.platform.redis.redis_service import RedisService
 

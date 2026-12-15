@@ -1,0 +1,104 @@
+<div
+  class="p-6 min-h-[calc(100vh-5rem)] @container"
+  [class]="search().name ? '' : 'flex flex-col justify-center'"
+>
+  <!-- Main bar -->
+  <div class="flex items-center gap-2 px-4 py-2 mx-auto w-full max-w-5xl rounded-3xl border border-gray-300
+              dark:border-gray-600 bg-white dark:bg-neutral-800 shadow-sm">
+    <app-search-mode-select mode="authors" />
+    <input
+      type="text"
+      aria-label="Author name"
+      placeholder="Search by author name"
+      [formField]="searchForm.name"
+      [matAutocomplete]="suggested"
+      #panel="matAutocompleteTrigger"
+      [class.text-red-500]="searchForm.name().invalid()"
+      class="flex-1 px-2 py-1 outline-none bg-transparent min-w-0 dark:text-gray-100"
+      (keydown.enter)="panel.closePanel(); onSearch()"
+    />
+    @if (draft().name) {
+      <button
+        type="button"
+        aria-label="Clear Author name"
+        (click)="clear()"
+        class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 flex items-center"
+      >
+        <mat-icon fontIcon="close"></mat-icon>
+      </button>
+    }
+    <mat-autocomplete #suggested="matAutocomplete" (optionSelected)="onSuggestionPicked($event.option.value)">
+      @for (author of suggestedAuthors(); track author) {
+        <mat-option [value]="author">
+          <span class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-full text-sm font-semibold truncate">{{ author }}</span>
+        </mat-option>
+      } @empty {
+        <mat-option disabled>No result</mat-option>
+      }
+    </mat-autocomplete>
+    <app-bar-menu
+      class="shrink-0 pl-3 border-l border-gray-300 dark:border-gray-600"
+      label="Sort by"
+      [options]="sortOptions"
+      [current]="search().sortBy"
+      (picked)="onSortChange($event)"
+    />
+    <button
+      type="button"
+      aria-label="Search"
+      (click)="onSearch()"
+      [disabled]="!canSearch()"
+      class="w-10 h-10 rounded-full bg-gray-800 hover:bg-gray-700 dark:bg-gray-600 dark:hover:bg-gray-500
+             disabled:bg-gray-400 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0"
+    >
+      <mat-icon fontIcon="search"></mat-icon>
+    </button>
+  </div>
+
+  @if (search().name) {
+    <div class="animate-fade-in mt-10 mx-auto w-full max-w-5xl">
+      @if (authors().length > 0) {
+        @if (totalPages() > 1) {
+          <app-pagination
+            [isActive]="true"
+            [currentPage]="search().page"
+            [totalPages]="totalPages()"
+            (pageChanged)="onPageChange($event)"
+          />
+        }
+        <ul class="grid grid-cols-1 @2xl:grid-cols-2 gap-3 my-6">
+          @for (author of authors(); track author.name) {
+            <li>
+              <a
+                [routerLink]="[authorPage, author.name]"
+                class="block px-5 py-3 rounded-xl shadow-sm bg-white hover:bg-gray-100 dark:bg-neutral-800
+                       dark:hover:bg-neutral-700 transition-colors"
+              >
+                <strong class="block truncate text-lg text-gray-900 dark:text-gray-100">{{ author.name }}</strong>
+                <small class="text-gray-500 dark:text-gray-400">
+                  {{ author.videoCount }} {{ author.videoCount === 1 ? 'video' : 'videos' }}
+                </small>
+              </a>
+            </li>
+          }
+        </ul>
+      } @else if (results().loading) {
+        <div class="grid grid-cols-1 @2xl:grid-cols-2 gap-3 my-6">
+          @for (_ of [1, 2, 3, 4]; track $index) {
+            <div class="h-18 rounded-xl bg-gray-200 dark:bg-neutral-800 animate-pulse"></div>
+          }
+        </div>
+      } @else if (results().error) {
+        <div class="text-center py-12">
+          <mat-icon fontIcon="error_outline"></mat-icon>
+          <p class="mt-4 text-gray-600 dark:text-gray-400">Failed to load search results</p>
+        </div>
+      } @else {
+        <div class="text-center py-12">
+          <mat-icon fontIcon="search_off"></mat-icon>
+          <p class="mt-4 text-gray-600 dark:text-gray-400">No authors found. Try another name.</p>
+        </div>
+      }
+    </div>
+  }
+</div>

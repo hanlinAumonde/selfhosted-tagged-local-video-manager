@@ -1,7 +1,7 @@
 import { HttpResponse } from '@angular/common/http';
 import { Observable, Subscriber } from 'rxjs';
 
-import { HttpClientService } from '../app/services/Http-client-service/Http-client.service';
+import { ThumbnailService } from '@shared/video/thumbnail.service';
 
 interface PendingThumbnail {
   videoId: string;
@@ -10,10 +10,10 @@ interface PendingThumbnail {
 }
 
 /**
- * Stands in for HttpClientService's thumbnail fetch: every request waits until the test
+ * Stands in for ThumbnailService's thumbnail fetch: every request waits until the test
  * answers it, so a test decides when, and in which order, thumbnails arrive.
  */
-export class FakeThumbnails implements Pick<HttpClientService, 'getThumbnailUrl'> {
+export class FakeThumbnails implements Pick<ThumbnailService, 'getThumbnailUrl'> {
   readonly requests: PendingThumbnail[] = [];
 
   getThumbnailUrl(videoId: string): Observable<HttpResponse<Blob>> {

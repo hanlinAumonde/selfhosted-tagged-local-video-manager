@@ -7,17 +7,21 @@ from taskiq import AsyncBroker, TaskiqEvents, TaskiqState
 
 from src.config import Settings, init_settings
 from src.db.setup_mongo import setup_mongo
-from src.features.browsing.dir_metadata_service import DirMetadataService
-from src.features.catalog.series_service import SeriesService
-from src.features.library.library_service import LibraryService
-from src.features.migration.device_slots import DeviceSlots
-from src.features.migration.migration_service import MigrationWindow, MigrationService
-from src.features.migration.migration_task_service import MigrationTaskService
-from src.features.migration.migration_task_model import MigrationTaskModel
 from src.logger import get_logger, setup_logger
 from src.constants.tasks import RUN_TASK
-from src.workers.dispatch import Queue, TaskDispatcher, build_broker
-from src.platform.jobs.progress_bus import ProgressPublisher
+
+from src.features.browsing.services.dir_metadata_service import DirMetadataService
+from src.features.catalog.services.series_service import SeriesService
+from src.features.library.services.library_service import LibraryService
+from src.features.migration.services.device_slots import DeviceSlots
+from src.features.migration.services.migration_service import MigrationService
+from src.features.migration.services.migration_window import MigrationWindow
+from src.features.migration.services.migration_task_service import MigrationTaskService
+from src.features.migration.models.migration_task_model import MigrationTaskModel
+
+from src.platform.jobs.dispatch.queue_enum import Queue
+from src.platform.jobs.dispatch.task_dispatcher import TaskDispatcher
+from src.platform.jobs.progress.progress_publisher import ProgressPublisher
 from src.platform.redis.redis_cache import RedisCache
 from src.platform.redis.redis_service import RedisService
 from src.platform.storage.resource_handler_service import ResourceHandlerService
@@ -147,7 +151,7 @@ def create_broker() -> AsyncBroker:
     # Built here rather than at startup so the broker takes its names from it; it opens no
     # connection until first used.
     redis = RedisService(settings.redis)
-    broker = build_broker(Queue.MIGRATION, redis)
+    broker = TaskDispatcher.build_broker(Queue.MIGRATION, redis)
 
     async def run_task(task_id: str) -> None:
         await broker.state.migration_worker.run(task_id)
