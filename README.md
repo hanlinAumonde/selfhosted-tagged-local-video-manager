@@ -70,7 +70,8 @@ Storage sits behind a strategy interface, so a local disk and an S3-compatible b
 
 ### Catalog & Search
 
-- **Paginated search** across title, author and tags, with category filtering and five sort options (Latest Viewed, Last Updated, Most Viewed, Loved, Longest).
+- **Paginated search** across title, author and tags, with category filtering and four sort options (Last Updated, Most Loved, Most Viewed, Longest). Tags come first, with related tags and their counts suggested to narrow a search further; the whole search lives in the URL.
+- **Author search and author pages**: find authors by name, and see every video of one author.
 - **Autocomplete** for titles, authors and tags; tag suggestions are ranked by reference count, with prefix matches ahead of substring matches.
 - **Metadata editing** — title, author, introduction, tags, favourite, series. Tag reference counts move by the difference between the old and new sets, so a tag that survives an edit is neither double-counted nor dropped.
 - **View tracking** — view counts and last-viewed timestamps, merged into the page without a re-query.
@@ -398,10 +399,10 @@ video-app/
 │           ├── migration_type.py · scalars.py
 │           └── pydantic_types/      # GraphQL input contracts
 │
-├── tests/                           # 1113 cases (pytest --strict-markers), 95% coverage
+├── tests/                           # 1139 cases (pytest --strict-markers), 95% coverage
 │   ├── conftest.py                  # test_settings, MongoDB / Redis containers, document factories
 │   ├── unit/                        # Mirrors src/
-│   │   ├── test_architecture.py     # Dependency-direction and module-layout guards (AST scan)
+│   │   ├── test_database_access.py  # Guard: database access goes through Beanie (scans all of src/)
 │   │   ├── test_context_wiring.py · test_worker.py
 │   │   ├── platform/                # redis · jobs · media · storage
 │   │   ├── features/                # catalog · browsing · playback · migration
@@ -420,36 +421,26 @@ video-app/
     ├── src/test-setup.ts · src/testing/ # jsdom stubs; shared fixtures and Apollo testing helper
     └── src/app/                     # every *.ts has its *.spec.ts next to it
         ├── app.ts · app.routes.ts · app.config.ts   # Root, routes, Apollo (HTTP + WS links)
-        ├── core/graphql/
-        │   ├── apollo-default-options.ts # Default fetch/error policies, shared with the specs
-        │   ├── documents/           # queries · mutations · subscription · migration
-        │   └── generated/graphql.ts # Auto-generated — never edit by hand
-        ├── pages/
-        │   ├── homepage/            # Loved / Latest / Last updated / Most viewed + tag cloud
-        │   ├── search/              # Filters, sorting, pagination
-        │   ├── video-player/        # Player on top, details + series below
-        │   ├── file-browser/        # Directory navigation, selection, batch operations
-        │   └── management/          # Migration task list
-        ├── services/
-        │   ├── GQL-service/         # Centralised GraphQL access, ResultState<T>
-        │   ├── Http-client-service/ · Page-state-service/ · path-history-service/
-        │   ├── migration-tracker-service/ # Tab-scoped owner of progress subscriptions
-        │   ├── theme-service/ · toast-service/
-        │   ├── validation-service/  # validation.service.ts + validation.rules.ts
-        │   └── video-update-event-service/ # Cross-tab event bus (BroadcastChannel)
-        └── shared/
-            ├── components/
-            │   ├── video-card/ · pagination/ · header/ · sidebar/ · toast-displayer/
-            │   ├── video-player-host/     # The only file importing @videojs/html
-            │   ├── video-edit-panel/ · batch-operation-panel/ · delete-check-panel/
-            │   ├── new-folder-panel/ · search-panel/ · migration-panel/
-            │   ├── file-browse-table/ · file-browse-grid/ # Table and thumbnail-grid views
-            │   ├── file-node-menu/ · file-thumbnail/      # Shared by both views
-            │   ├── bottom-toolbar/ · migration-task-list/
-            │   ├── series-panel/ · series-reorder-list/ · series-name-input/
-            │   └── tag-chip-input/        # FormValueControl<string[]>
-            ├── interceptor/ · models/
-            └── environments/
+        ├── core/                    # App-wide infrastructure, no UI
+        │   ├── graphql/             # Apollo defaults, auth error link, WS client, ResultState<T>
+        │   │   ├── documents/       # accounts · browsing · catalog · library · migration
+        │   │   └── generated/graphql.ts # Auto-generated — never edit by hand
+        │   ├── api/                 # One API service per backend feature: catalog · browsing · library · migration
+        │   └── auth/ · toast/ · storage/ · events/ · constants/
+        ├── layout/                  # App frame: header, sidebar, theme
+        ├── features/                # One directory per feature; they do not import each other (one exception)
+        │   ├── home/                # Random picks, last updated, most viewed, tag cloud
+        │   ├── search/              # Video search and author search
+        │   ├── author/              # One author's videos
+        │   ├── player/              # Player on top, details + series below; the only place importing @videojs/html
+        │   ├── file-browser/        # Directory navigation, table and grid views, batch operations
+        │   ├── migration/           # Management page, migration dialog, task list, progress tracker
+        │   ├── me/                  # Profile, history, loved, settings
+        │   └── login/
+        └── shared/                  # Used by more than one feature, grouped by subject
+            ├── ui/                  # Pagination, toasts, URL paging, formatting
+            ├── forms/ · tags/ · series/ # Form rules, tag input, series inputs
+            └── video/               # Video card, thumbnails, edit and delete dialogs
 ```
 
 ## Configuration Reference
