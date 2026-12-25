@@ -28,10 +28,8 @@ export interface VideoFilters {
   title: string;
 }
 
-/** A tag on offer; the count, where known, is how many videos adding it would leave. */
 export interface TagSuggestion {
   name: string;
-  count?: number;
 }
 
 /**

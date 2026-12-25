@@ -12,6 +12,8 @@ const tick = (ms = 0) => new Promise<void>(resolve => setTimeout(resolve, ms));
 /** Tag suggestions are asked for this long after typing pauses. */
 const SUGGESTION_DEBOUNCE = 500;
 
+const withNames = (...names: string[]) => names.map(name => ({ __typename: 'VideoTag', name }));
+
 describe('TagChipInput', () => {
   let fixture: ComponentFixture<TagChipInput>;
   let apollo: ApolloTestingController;
@@ -98,8 +100,8 @@ describe('TagChipInput', () => {
     /*
       Given the parent names no videos to relate the tags to
       When nothing is typed
-      Then the most common tags of the library are asked for and suggested, with their counts
-      When the user picks "beach (312)"
+      Then the most common tags of the library are asked for and suggested
+      When the user picks "beach"
       Then the list holds "beach"
     */
     await showTags(['a']);
@@ -108,14 +110,14 @@ describe('TagChipInput', () => {
     expect(op.operation.variables['input']).toEqual({
       tags: [], author: { keyWord: undefined }, titleKeyword: { keyWord: undefined },
     });
-    op.flushData({ relatedTags: [['beach', 312], ['sea', 40]].map(([name, count]) => ({ __typename: 'VideoTag', name, count })) });
+    op.flushData({ relatedTags: withNames('beach', 'sea') });
     await settle();
 
     const autocomplete = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatAutocompleteHarness);
     await autocomplete.focus();
     const options = await Promise.all((await autocomplete.getOptions()).map(option => option.getText()));
-    expect(options.map(text => text.replace(/\s+/g, ' '))).toEqual(['beach (312)', 'sea (40)']);
-    await autocomplete.selectOption({ text: /^beach/ });
+    expect(options).toEqual(['beach', 'sea']);
+    await autocomplete.selectOption({ text: 'beach' });
     await settle();
 
     expect(tags()).toEqual(['a', 'beach']);
@@ -128,6 +130,51 @@ describe('TagChipInput', () => {
     const options = await Promise.all((await autocomplete.getOptions()).map(option => option.getText()));
     return options.map(text => text.replace(/\s+/g, ' ').trim());
   }
+
+  /** The headings in the panel, which must be open. */
+  async function headings(): Promise<string[]> {
+    const autocomplete = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatAutocompleteHarness);
+    return Promise.all((await autocomplete.getOptionGroups()).map(group => group.getLabelText()));
+  }
+
+  it('heads the tags it recommends while nothing is typed, and only those', async () => {
+    /*
+      Given nothing is typed and the recommended tags have not arrived
+      Then there is no heading
+      When "beach" and "sea" arrive
+      Then they are listed under the heading "You might be looking for"
+      When the user types "ca" and the matching tag "cat" arrives
+      Then "cat" is suggested without a heading
+    */
+    await showTags([]);
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    expect(await offered()).toEqual(['Loading...']);
+    expect(await headings()).toEqual([]);
+
+    apollo.expectOne(RelatedTagsDocument).flushData({ relatedTags: withNames('beach', 'sea') });
+    await settle();
+    expect(await offered()).toEqual(['beach', 'sea']);
+    expect(await headings()).toEqual(['You might be looking for']);
+
+    await typeAndAnswer('ca', ['cat']);
+    expect(await offered()).toEqual(['cat']);
+    expect(await headings()).toEqual([]);
+  });
+
+  it('shows no heading when there is no tag to recommend', async () => {
+    /*
+      Given the library has no tags
+      When nothing is typed
+      Then the only option says there are no tags to suggest, without a heading
+    */
+    await showTags([]);
+    await tick(SUGGESTION_DEBOUNCE + 50);
+    apollo.expectOne(RelatedTagsDocument).flushData({ relatedTags: [] });
+    await settle();
+
+    expect(await offered()).toEqual(['No tags to suggest']);
+    expect(await headings()).toEqual([]);
+  });
 
   it('offers to add the typed text with Enter when no tag matches it', async () => {
     /*

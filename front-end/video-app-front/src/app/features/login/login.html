@@ -33,14 +33,14 @@
       <p role="alert" class="text-sm text-red-600 dark:text-red-400 mt-2">{{ refusal() }}</p>
     }
 
-    @if (loginForm().submitting()) {
+    @if (busy()) {
       <mat-progress-bar mode="indeterminate" class="mt-4"></mat-progress-bar>
     }
     <button
       matButton="filled"
       type="button"
       class="mt-4"
-      [disabled]="loginForm().invalid() || loginForm().submitting()"
+      [disabled]="loginForm().invalid() || busy()"
       (click)="submitForm()"
     >
       Log in

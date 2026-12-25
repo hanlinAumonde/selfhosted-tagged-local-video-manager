@@ -26,8 +26,8 @@ import { apolloAsInTheApp } from '@testing/apollo-testing';
 const tick = (ms = 0) => new Promise<void>(resolve => setTimeout(resolve, ms));
 /** The series name field waits this long after typing before it asks for suggestions. */
 const SUGGESTION_DEBOUNCE = 300;
-/** The tag field waits this long after typing before it asks for suggestions. */
-const TAG_SUGGESTION_DEBOUNCE = 500;
+/** The author and tag fields wait this long after typing before they ask for suggestions. */
+const FIELD_SUGGESTION_DEBOUNCE = 500;
 
 const aVideo = (overrides: Parameters<typeof aBrowseNode>[0] = {}): EditableVideo =>
   aBrowseNode({ id: 'v1', name: 'Trip', author: 'bob', ...overrides }).node;
@@ -89,7 +89,7 @@ describe('VideoEditPanel', () => {
   /** Types a tag and lets its suggestions arrive, none matching, which is when Enter is taken. */
   async function typeTag(tag: string) {
     await typeInto(tagField(), tag);
-    await tick(TAG_SUGGESTION_DEBOUNCE + 50);
+    await tick(FIELD_SUGGESTION_DEBOUNCE + 50);
     apollo.match(op => op.query === GetSuggestionsDocument && op.variables['input'].keyword.keyWord === tag)
       .forEach(op => op.flushData({ getSuggestions: [] }));
     await settle();
@@ -171,6 +171,49 @@ describe('VideoEditPanel', () => {
   }
 
   // ─── Scenarios ─────────────────────────────────────────────────────
+
+  describe('author suggestions', () => {
+    /** Replaces the author and waits until its suggestions are due; returns what the field then offers. */
+    async function typeAuthor(author: string) {
+      const field = await loader.getHarness(MatAutocompleteHarness.with({ value: 'bob' }));
+      await typeInto(authorField(), author);
+      await tick(FIELD_SUGGESTION_DEBOUNCE + 50);
+      await field.focus();
+      return async () => Promise.all((await field.getOptions()).map(option => option.getText()));
+    }
+
+    it('says there are none while the author is empty', async () => {
+      /*
+        Given a video by "bob" is being edited
+        When the user clears the author, 500ms pass and the author field is opened
+        Then the only option says there are no author suggestions
+        And nothing is shown as loading
+      */
+      await editVideo(aVideo());
+
+      const offered = await typeAuthor('');
+
+      expect(await offered()).toEqual(['No author-suggestions available']);
+    });
+
+    it('shows it is loading until the authors matching the typed text arrive', async () => {
+      /*
+        Given a video by "bob" is being edited
+        When the user types "al" as the author and 500ms pass
+        Then the only option says it is loading
+        When the authors "alice" and "alan" arrive
+        Then these two are suggested
+      */
+      await editVideo(aVideo());
+
+      const offered = await typeAuthor('al');
+      expect(await offered()).toEqual(['Loading...']);
+
+      apollo.expectOne(GetSuggestionsDocument).flushData({ getSuggestions: ['alice', 'alan'] });
+      await settle();
+      expect(await offered()).toEqual(['alice', 'alan']);
+    });
+  });
 
   describe('editing a video', () => {
     it('shows the video as it is now', async () => {

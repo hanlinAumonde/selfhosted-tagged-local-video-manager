@@ -523,10 +523,10 @@ describe('VideoSearch', () => {
 
   describe('related tags', () => {
     /** Answers the one request for related tags waiting; returns what it asked for. */
-    async function answerRelated(...tags: [string, number][]) {
+    async function answerRelated(...tags: string[]) {
       await settle(SUGGESTION_DEBOUNCE + 50);
       const op = apollo.expectOne(RelatedTagsDocument);
-      op.flushData({ relatedTags: tags.map(([name, count]) => ({ __typename: 'VideoTag', name, count })) });
+      op.flushData({ relatedTags: tags.map(name => ({ __typename: 'VideoTag', name })) });
       await settle();
       return op.operation.variables['input'];
     }
@@ -543,27 +543,27 @@ describe('VideoSearch', () => {
     it('suggests the tags of the whole library before any search, and searches the one picked', async () => {
       /*
         Scenario: F7
-        Given the page waits for a search, and the library holds "beach" 312 times and "sea" 40 times
+        Given the page waits for a search, and the library holds "beach" more often than "sea"
         When the user clicks the empty tag field
-        Then "beach (312)" and "sea (40)" are suggested, in that order
+        Then "beach" and "sea" are suggested, in that order
         When the user types author "bob" and picks "sea"
         Then the videos tagged "sea" by "bob" are searched
         And the tags suggested next are those of these videos
       */
       await open();
-      expect(await answerRelated(['beach', 312], ['sea', 40])).toEqual({
+      expect(await answerRelated('beach', 'sea')).toEqual({
         tags: [], author: { keyWord: undefined }, titleKeyword: { keyWord: undefined },
       });
-      expect(await offered()).toEqual(['beach (312)', 'sea (40)']);
+      expect(await offered()).toEqual(['beach', 'sea']);
 
       await type(authorInput(), 'bob');
-      await (await tagField()).selectOption({ text: /^sea/ });
+      await (await tagField()).selectOption({ text: 'sea' });
       await settle();
 
       expect(url()).toBe('/search/videos?tag=sea&author=bob&sort=LastUpdate&page=1');
       expect(await answer()).toMatchObject({ tags: ['sea'], author: { keyWord: 'bob' } });
-      expect(await answerRelated(['beach', 5])).toMatchObject({ tags: ['sea'], author: { keyWord: 'bob' } });
-      expect(await offered()).toEqual(['beach (5)']);
+      expect(await answerRelated('beach')).toMatchObject({ tags: ['sea'], author: { keyWord: 'bob' } });
+      expect(await offered()).toEqual(['beach']);
     });
 
     it('asks again only when what matches may have changed, not for another page or sort', async () => {
@@ -577,7 +577,7 @@ describe('VideoSearch', () => {
       */
       await open('/search/videos?tag=sea&page=1');
       await answer([aSearchedVideo()], { totalCount: 30 });
-      await answerRelated(['beach', 5]);
+      await answerRelated('beach');
 
       await harness.navigateByUrl('/search/videos?tag=sea&page=2');
       await settle();
@@ -590,7 +590,7 @@ describe('VideoSearch', () => {
       await type(titleInput(), 'cat');
       await pressEnter(titleInput());
       await answer();
-      expect(await answerRelated(['beach', 2])).toMatchObject({ tags: ['sea'], titleKeyword: { keyWord: 'cat' } });
+      expect(await answerRelated('beach')).toMatchObject({ tags: ['sea'], titleKeyword: { keyWord: 'cat' } });
     });
 
     it('leaves the search alone when they fail to load', async () => {

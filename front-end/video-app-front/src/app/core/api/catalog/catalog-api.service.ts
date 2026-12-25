@@ -63,7 +63,7 @@ export class CatalogApiService {
 
   /**
    * The existing tags to suggest: those matching the typed text or, while there is none, the
-   * ones most common among the videos given, with how many of them carry each.
+   * ones most common among the videos given.
    */
   tagSuggestionsQuery(typed: Observable<string | null>, videoFilters: Observable<VideoFilters>): Observable<TagSuggestions> {
     return this.typingPaused(typed, SearchField.Tag).pipe(
@@ -153,8 +153,7 @@ export class CatalogApiService {
   }
 
   /**
-   * The tags found most often on the videos a search matches, each with how many of them
-   * carry it. Fails without a toast: they are an aid to searching, not what was searched for.
+   * The tags found most often on the videos a search matches, most common first. Fails without a toast: they are an aid to searching, not what was searched for.
    */
   private relatedTagsQuery({ tags, author, title }: VideoFilters): Observable<ResultState<RelatedTagsDetail>> {
     return this.results.toResultState(

@@ -27,7 +27,6 @@ export const RELATED_TAGS = gql`
   query RelatedTags($input: RelatedTagsInput!) {
     relatedTags(input: $input) {
       name
-      count
     }
   }
 `;

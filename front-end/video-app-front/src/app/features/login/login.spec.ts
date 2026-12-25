@@ -24,13 +24,16 @@ describe('Login', () => {
   let harness: RouterTestingHarness;
   let apollo: ApolloTestingController;
   let router: Router;
+  let openSlowPage: () => void;
 
   async function openLogin(url = '/login') {
+    const slowPageReady = new Promise<boolean>(resolve => (openSlowPage = () => resolve(true)));
     TestBed.configureTestingModule({
       imports: [ApolloTestingModule],
       providers: [
         provideRouter([
           { path: 'login', component: Login },
+          { path: 'slow', component: Blank, canActivate: [() => slowPageReady] },
           { path: '**', component: Blank },
         ]),
         { provide: GRAPHQL_WS_CLIENT, useValue: { terminate: vi.fn() } },
@@ -144,6 +147,48 @@ describe('Login', () => {
 
     expect(element().textContent).toContain('Invalid username or password');
     expect(url()).toBe('/login');
+  });
+
+  it('stays disabled after the login succeeds until the page is left', async () => {
+    /*
+      Given the page the user came for is slow to open
+      When the user logs in and the backend accepts it
+      Then the login page is still shown and its button is disabled
+      When the page the user came for opens
+      Then the app is on that page
+    */
+    await openLogin('/login?returnUrl=/slow');
+    await fillIn();
+
+    (await submit()).flush({ data: { login: alice } });
+    // Not settle() or a harness: both wait for the navigation held back here.
+    await tick();
+    harness.detectChanges();
+    await tick();
+    harness.detectChanges();
+    expect(url()).toBe('/login?returnUrl=/slow');
+    expect(element().querySelector<HTMLButtonElement>('button')!.disabled).toBe(true);
+
+    openSlowPage();
+    await settle();
+    expect(url()).toBe('/slow');
+  });
+
+  it('can be submitted again after the login was refused', async () => {
+    /*
+      Given the user submitted a wrong password
+      When the backend refuses the login
+      Then the login button is enabled again
+    */
+    await openLogin();
+    await fillIn('alice', 'wrong');
+
+    const op = await submit();
+    expect(await (await loginButton()).isDisabled()).toBe(true);
+    op.flush({ data: null, errors: [{ message: 'Invalid username or password' }] });
+    await settle();
+
+    expect(await (await loginButton()).isDisabled()).toBe(false);
   });
 
   it('cannot be submitted until both fields are filled', async () => {

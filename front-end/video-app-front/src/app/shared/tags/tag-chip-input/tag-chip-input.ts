@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { form, FormValueControl, ValidationError, FormField } from '@angular/forms/signals';
@@ -31,6 +32,7 @@ const WHOLE_LIBRARY: VideoFilters = { tags: [], author: '', title: '' };
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    NgTemplateOutlet,
     FormField
 ],
   changeDetection: ChangeDetectionStrategy.Eager,
