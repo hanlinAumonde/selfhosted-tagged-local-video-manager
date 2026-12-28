@@ -157,6 +157,31 @@ describe('SeriesPanel', () => {
     expect(listed()).toEqual(['1. v2', '2. v1']);
   });
 
+  it('reloads when videos it does not list yet join its series', async () => {
+    /*
+      Given series "Saga" holding "v1" and "v2" is listed, for current video "v2"
+      When "v3" and "v4" are updated and series "Epic" changed
+      Then the series is not asked for again
+      When "v3" and "v4" are updated and series "Saga" changed
+      Then the series is asked for again
+      When it arrives holding "v1", "v2", "v3" and "v4"
+      Then all four are listed
+    */
+    await showPanel('Saga', 'v2');
+    await answer('Saga', member('v1', 1), member('v2', 2));
+    const events = TestBed.inject(VideoUpdateEventService);
+
+    events.emitUpdated(['v3', 'v4'], ['Epic']);
+    await settle();
+    apollo.verify();
+
+    events.emitUpdated(['v3', 'v4'], ['Saga']);
+    await settle();
+    await answer('Saga', member('v1', 1), member('v2', 2), member('v3', 3), member('v4', 4));
+
+    expect(listed()).toEqual(['1. v1', '2. v2', '3. v3', '4. v4']);
+  });
+
   it('shows the thumbnails of its videos and releases them when it goes away', async () => {
     /*
       Given series "Saga" holding "v1" and "v2" is listed

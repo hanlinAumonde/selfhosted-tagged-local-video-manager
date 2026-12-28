@@ -107,6 +107,9 @@ export class SeriesPanel implements AfterViewInit {
   }
 
   private isAffected(event: VideoUpdateEvent): boolean {
+    // A video joining the series is not listed yet, so only the series name can tell.
+    const name = this.seriesName();
+    if (name && event.seriesNames?.includes(name)) return true;
     if (event.videoIds.length === 0) return false;
     const touched = new Set(event.videoIds);
     const currentId = this.currentVideoId();

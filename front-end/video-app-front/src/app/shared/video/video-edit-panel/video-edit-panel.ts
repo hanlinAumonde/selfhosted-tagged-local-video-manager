@@ -250,6 +250,13 @@ export class VideoEditPanel {
     return Array.from(ids);
   }
 
+  /** The series the edit writes to: the one joined and the one the video leaves. */
+  private changedSeriesNames(seriesInput: SeriesFieldInput | undefined): string[] {
+    if (!seriesInput) return [];
+    const names = [seriesInput.name, this.video.seriesName].filter(name => !!name) as string[];
+    return [...new Set(names)];
+  }
+
   handleSave() {
     if (this.editForm().submitting()) return;
     submit(this.editForm);
@@ -276,7 +283,10 @@ export class VideoEditPanel {
       if (result === null) return null;
 
       if (result.data?.success) {
-        this.videoUpdateEventService.emitUpdated(this.affectedVideoIds(seriesInput));
+        this.videoUpdateEventService.emitUpdated(
+          this.affectedVideoIds(seriesInput),
+          this.changedSeriesNames(seriesInput)
+        );
         this.toastService.emitNewToast('Video information updated successfully.', ToastType.Success);
         this.dialogRef.close(result.data);
       } else {

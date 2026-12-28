@@ -240,7 +240,7 @@ describe('VideoEditPanel', () => {
         Given the panel is editing video "v1" titled "Trip" by "bob", tagged "travel"
         When the user retitles it "Trip 2", erases the author, adds tag "beach" and saves
         Then the update for "v1" carries title "Trip 2", author "Unknown", tags "travel" and "beach", no series and no loved flag
-        And "v1" is announced as updated, a success toast is shown and the panel closes with the saved video
+        And "v1" is announced as updated along with no series, a success toast is shown and the panel closes with the saved video
       */
       await editVideo(aVideo({ tags: withTags('travel') }));
 
@@ -253,7 +253,7 @@ describe('VideoEditPanel', () => {
         videoId: 'v1', name: 'Trip 2', introduction: '', tags: ['travel', 'beach'], author: 'Unknown',
       });
       const saved = await answerUpdate(op, true);
-      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1']);
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1'], []);
       expect(toast).toHaveBeenCalledExactlyOnceWith('Video information updated successfully.', ToastType.Success);
       expect(close).toHaveBeenCalledExactlyOnceWith({ success: true, video: saved });
     });
@@ -312,7 +312,7 @@ describe('VideoEditPanel', () => {
         Then the members of "Saga" are listed "a", the current video, "c", and only the current video can move
         When the user moves the current video up and saves
         Then the update sets series "Saga" with the order v1=1, a=2, c=3
-        And "v1", "a" and "c" are all announced as updated
+        And "v1", "a" and "c" are all announced as updated, along with series "Saga" only
       */
       await editVideo(inSaga());
 
@@ -330,7 +330,7 @@ describe('VideoEditPanel', () => {
       });
 
       await answerUpdate(op, true);
-      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1', 'a', 'c']);
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1', 'a', 'c'], ['Saga']);
     });
 
     it('joins a series picked from the suggestions, at its end', async () => {
@@ -342,6 +342,7 @@ describe('VideoEditPanel', () => {
         Then "x", "y" and the current video are listed
         When the user saves
         Then the update sets series "Epic" with the order x=1, y=2, v1=3
+        And "v1", "x" and "y" are all announced as updated, along with series "Epic" only
       */
       await editVideo(aVideo());
 
@@ -352,11 +353,47 @@ describe('VideoEditPanel', () => {
       await answerMembers('Epic', member('y', 2), member('x', 1));
       expect(listed()).toEqual(['x', 'y', 'Current Video']);
 
-      expect((await sentInput()).series).toEqual({
+      const op = await save();
+      expect(op.operation.variables['input'].series).toEqual({
         clear: false,
         name: 'Epic',
         orders: [{ videoId: 'x', order: 1 }, { videoId: 'y', order: 2 }, { videoId: 'v1', order: 3 }],
       });
+
+      await answerUpdate(op, true);
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1', 'x', 'y'], ['Epic']);
+    });
+
+    it('announces both the series the video joins and the one it leaves', async () => {
+      /*
+        Given video "v1" is 2nd in series "Saga"
+        When the user moves it to the suggested series "Epic", whose members are "x" then "y", and saves
+        Then "v1", "x" and "y" are announced as updated, along with series "Epic" and "Saga"
+      */
+      await editVideo(inSaga());
+      await toggleModifySeries();
+      await answerMembers('Saga', member('a', 1), member('v1', 2));
+
+      await typeInto(seriesNameField(), '');
+      await pickSeriesSuggestion('Ep', 'Epic');
+      await answerMembers('Epic', member('x', 1), member('y', 2));
+      await answerUpdate(await save(), true);
+
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1', 'x', 'y'], ['Epic', 'Saga']);
+    });
+
+    it('announces no series when only other details of a series member change', async () => {
+      /*
+        Given video "v1" is 2nd in series "Saga"
+        When the user only retitles it "Trip 2" and saves
+        Then "v1" is announced as updated, along with no series
+      */
+      await editVideo(inSaga());
+
+      await typeInto(field('Title-video')!, 'Trip 2');
+      await answerUpdate(await save(), true);
+
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1'], []);
     });
 
     it('starts a new series when a name is typed rather than picked', async () => {
@@ -401,6 +438,7 @@ describe('VideoEditPanel', () => {
         Given video "v1" is in series "Saga"
         When the user turns on "Modify series", chooses "Clear" and saves
         Then the update clears the series
+        And "v1" is announced as updated, along with series "Saga"
       */
       await editVideo(inSaga());
       await toggleModifySeries();
@@ -409,7 +447,11 @@ describe('VideoEditPanel', () => {
       await settle();
       expect(text()).toContain('This video will be removed from its current series on save.');
 
-      expect((await sentInput()).series).toEqual({ clear: true });
+      const op = await save();
+      expect(op.operation.variables['input'].series).toEqual({ clear: true });
+
+      await answerUpdate(op, true);
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1'], ['Saga']);
     });
 
     it('leaves the series untouched once "Modify series" is turned off again', async () => {

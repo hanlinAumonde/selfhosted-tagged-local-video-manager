@@ -42,8 +42,8 @@ export class VideoUpdateEventService implements OnDestroy {
     });
   }
 
-  emitUpdated(videoIds: string[]): void {
-    this.emit({ type: VideoUpdateType.Updated, videoIds });
+  emitUpdated(videoIds: string[], seriesNames?: string[]): void {
+    this.emit({ type: VideoUpdateType.Updated, videoIds, seriesNames });
   }
 
   emitVideosDeleted(videoIds: string[]): void {

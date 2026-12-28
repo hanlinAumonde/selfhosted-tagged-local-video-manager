@@ -324,6 +324,33 @@ describe('VideoPlayer', () => {
     expect(page().querySelector('h1')!.textContent).toBe('Trip 2');
   });
 
+  it('reloads the video when its series is changed through other videos', async () => {
+    /*
+      Given the page of video "v1", 3rd in series "Saga"
+      When "x" and "y" are updated and series "Epic" changed
+      Then "v1" is not asked for again
+      When "x" and "y" are updated and series "Saga" changed
+      Then "v1" is asked for again
+      When it arrives 1st in "Saga"
+      Then the page shows "Saga #1"
+    */
+    await openVideo({ seriesName: 'Saga', seriesOrder: 3 });
+    const events = TestBed.inject(VideoUpdateEventService);
+
+    events.emitUpdated(['x', 'y'], ['Epic']);
+    await settle();
+    apollo.expectNone(GetVideoByIdDocument);
+
+    events.emitUpdated(['x', 'y'], ['Saga']);
+    await settle();
+    const op = apollo.expectOne(GetVideoByIdDocument);
+    expect(op.operation.variables).toEqual({ videoId: 'v1' });
+    op.flushData({ getVideoById: aVideoDetail({ id: 'v1', seriesName: 'Saga', seriesOrder: 1 }) });
+    await settle();
+
+    expect(text()).toContain('Saga #1');
+  });
+
   it('leaves for the home page when the video is deleted', async () => {
     /*
       Given the page of video "v1"

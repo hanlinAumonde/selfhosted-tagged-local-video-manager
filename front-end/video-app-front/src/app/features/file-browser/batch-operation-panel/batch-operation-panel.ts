@@ -244,6 +244,13 @@ export class BatchOperationPanel {
     return { clear: false, name, orders };
   }
 
+  /** The series the operation writes to: the one joined and every one the selection leaves. */
+  private changedSeriesNames(operation: SeriesOperationInput | undefined): string[] {
+    if (!operation) return [];
+    const left = this.existingSeriesNames();
+    return operation.name ? [...new Set([operation.name, ...left])] : left;
+  }
+
   handleSave() {
     if (this.batchForm().submitting()) return;
     submit(this.batchForm);
@@ -289,7 +296,10 @@ export class BatchOperationPanel {
             switch (resultType) {
               case BatchResultType.Success:
               case BatchResultType.PartialSuccess:
-                this.videoUpdateEventService.emitUpdated(Array.from(this.videoIds));
+                this.videoUpdateEventService.emitUpdated(
+                  Array.from(this.videoIds),
+                  this.changedSeriesNames(seriesOperation)
+                );
                 if (resultType === BatchResultType.PartialSuccess) {
                   this.toastService.emitNewToast(
                     `Batch update completed with partial success, some videos may not have been updated.

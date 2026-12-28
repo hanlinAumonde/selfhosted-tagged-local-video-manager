@@ -111,7 +111,11 @@ export class VideoPlayer {
       takeUntilDestroyed(),
       switchMap(event => {
         const currentId = this.videoId();
-        if (!currentId || !event.videoIds.includes(currentId)) return EMPTY;
+        if (!currentId) return EMPTY;
+        // Moving other videos of its series can renumber this one without naming it.
+        const seriesName = this.video().data?.seriesName;
+        const isSeriesChanged = !!seriesName && !!event.seriesNames?.includes(seriesName);
+        if (!event.videoIds.includes(currentId) && !isSeriesChanged) return EMPTY;
 
         if (event.type === VideoUpdateType.Deleted) {
           this.toastService.emitNewToast(
