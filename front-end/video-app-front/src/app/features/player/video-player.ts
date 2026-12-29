@@ -18,7 +18,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { APP_PATHS } from '@core/constants/app-paths';
 import { VideoEditPanel, VideoEditPanelData } from '@shared/video/video-edit-panel/video-edit-panel';
-import { SeriesPanel } from './series-panel/series-panel';
+import { SeriesPlaylist } from './series-playlist/series-playlist';
 import { VideoPlayerHost } from './video-player-host/video-player-host';
 import {
   DeleteCheckPanelData,
@@ -50,7 +50,7 @@ import { LibraryApiService } from '@core/api/library/library-api.service';
     MatProgressSpinnerModule,
     MatTooltipModule,
     RouterLink,
-    SeriesPanel,
+    SeriesPlaylist,
     VideoPlayerHost,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,

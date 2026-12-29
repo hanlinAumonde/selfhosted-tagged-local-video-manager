@@ -23,7 +23,7 @@ export function aVideoDetail(overrides: Partial<VideoDetail> = {}): VideoDetail 
   };
 }
 
-/** A video as the search results, the home page and the series panel list it. */
+/** A video as the search results, the home page and the series playlist list it. */
 export function aSearchedVideo(overrides: Partial<SearchedVideo> = {}): SearchedVideo {
   const id = overrides.id ?? `video-${nextVideoNumber++}`;
   return {

@@ -113,7 +113,7 @@ describe('VideoPlayer', () => {
       Then the page shows "Trip", "bob" as its author, "Holiday", "beach", "1.5K" and "Saga #3"
       And the tab title is "Trip - Tagged Local Video App"
       And the player streams "/video/stream/v1"
-      And the series panel lists "Saga"
+      And the series playlist lists "Saga"
     */
     await openVideo({
       name: 'Trip', author: 'bob', introduction: 'Holiday', tags: withTags('beach'), viewCount: 1520,
@@ -124,7 +124,7 @@ describe('VideoPlayer', () => {
     for (const part of ['Trip', 'bob', 'Holiday', 'beach', '1.5K', 'Saga #3', 'Author:']) expect(text()).toContain(part);
     expect(TestBed.inject(Title).getTitle()).toBe('Trip - Tagged Local Video App');
     expect(page().querySelector('video')!.getAttribute('src')).toMatch(/\/video\/stream\/v1$/);
-    expect(page().querySelector('app-series-panel h2')!.textContent!.trim()).toBe('Saga');
+    expect(page().querySelector('app-series-playlist h2')!.textContent!.trim()).toBe('Saga');
     // The first render of the player pulls in the whole Video.js chunk, slow under coverage.
   }, 20_000);
 
