@@ -24,6 +24,12 @@ export const BROWSE_DIRECTORY = gql`
   }
 `;
 
+export const LIST_SUBDIRECTORIES = gql`
+  query ListSubdirectories($input: RelativePathInput!) {
+    listSubdirectories(input: $input)
+  }
+`;
+
 export const SEARCH_IN_DIRECTORY = gql`
   query SearchInDirectory($input: SearchInDirectoryInput!) {
     searchInDirectory(input: $input) {

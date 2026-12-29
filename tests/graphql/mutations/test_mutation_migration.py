@@ -80,6 +80,31 @@ def _summary(**counts) -> MigrationSummary:
     return MigrationSummary(migration_id=MIGRATION_ID, **fields)
 
 
+class TestTargetIsACategory:
+    @pytest.mark.parametrize("document", [MIGRATION_PREFLIGHT, CREATE_MIGRATION])
+    async def test_a_category_is_refused_before_anything_is_checked_or_queued(
+        self, execute_gql, mock_migration_service, mock_migration_dispatcher, video_factory, document,
+    ):
+        """
+        Scenario: a category is configuration, not a place on the storage
+          Given videos "movie_a" and "movie_b"
+          When migrationPreflight or createMigration names "Test-category" as their target
+          Then it fails naming the target directory
+          And the migration service is never asked, and nothing is queued
+        """
+        movies = [await video_factory(name="movie_a"), await video_factory(name="movie_b")]
+
+        result = await execute_gql(document, {"input": {
+            "sourceVideoIds": [str(movie.id) for movie in movies],
+            "targetDirRelativePath": make_migration_path_input("Test-category"),
+        }})
+
+        assert_error_contains(result, "target directory")
+        mock_migration_service.preflight.assert_not_called()
+        mock_migration_service.create.assert_not_called()
+        mock_migration_dispatcher.submit.assert_not_awaited()
+
+
 class TestMigrationPreflight:
     async def test_one_video_is_checked_as_a_list_of_one(
         self, execute_gql, mock_migration_service, video_factory,

@@ -65,6 +65,37 @@ class TestSourceVideoIds:
         assert len(accepted.source_video_ids) == 500
 
 
+class TestTargetDirectory:
+    @pytest.mark.parametrize("model", [MigrationPreflightInputModel, CreateMigrationInputModel])
+    @pytest.mark.parametrize("path", [None, "Test-category"])
+    def test_a_target_that_is_no_real_directory_is_rejected(self, test_settings, model, path):
+        """
+        Scenario: the root and a category only list what is configured
+          Given a preflight or create input whose target is the root or "Test-category"
+          When it is validated
+          Then a validation error is raised
+        """
+        with pytest.raises(ValidationError, match="target directory"):
+            model(
+                source_video_ids=_ids(1),
+                target_dir_relative_path={"relativePath": path, "parsedPath": None},
+            )
+
+    @pytest.mark.parametrize("path", ["Test-category/Test-resource", "Test-category/Test-resource/a/b"])
+    def test_a_mount_and_anything_below_it_are_accepted(self, test_settings, path):
+        """
+        Scenario: files can be moved into a mount or any directory in it
+          Given a preflight input whose target is a mount or a directory below it
+          When it is validated
+          Then it is accepted
+        """
+        model = MigrationPreflightInputModel(
+            source_video_ids=_ids(1),
+            target_dir_relative_path={"relativePath": path, "parsedPath": None},
+        )
+        assert model.target_dir_relative_path.relativePath == path
+
+
 class TestConflictStrategy:
     def test_the_known_strategies_and_none_are_accepted(self, test_settings):
         """

@@ -179,6 +179,9 @@ class Settings(BaseSettings):
     io_thread_pool_size: int = 32
     page_size_default: PageSize = PageSize()
     suggestion_limit: SuggestionLimit = SuggestionLimit()
+    # Folder names offered as migration targets although their first character marks them as
+    # hidden. The system's own folders stay hidden even when named here.
+    hidden_directory_exceptions: list[str] = Field(default_factory=list)
     video_extensions: list[str] = Field(default_factory=lambda: [".mp4"])
     mongo: MongoConfig = MongoConfig()
     validation: ValidationConfig = ValidationConfig()

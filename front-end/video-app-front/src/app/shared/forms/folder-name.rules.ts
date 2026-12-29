@@ -4,6 +4,18 @@ import { VALIDATION_LIMITS } from '@core/constants/validation-limits';
 /** Characters that would make a folder name address something other than one child. */
 const FOLDER_NAME_SEPARATORS = ['/', '\\'];
 
+/** Mirrors SYSTEM_DIRECTORY_NAMES in the backend's constants; compared in lower case. */
+const SYSTEM_FOLDER_NAMES = [
+  'system volume information',
+  '$recycle.bin',
+  'recycler',
+  'lost+found',
+  '@eadir',
+  '#recycle',
+  '.git',
+  '.trash',
+];
+
 /**
  * Mirrors the rules the backend enforces on a new folder name, so the dialog can say
  * what is wrong before a round-trip. The backend still rejects the same names — this
@@ -20,6 +32,9 @@ export function folderNameRule(path: SchemaPath<string>): void {
     }
     if (trimmed === '.' || trimmed === '..') {
       return { kind: 'folderRelativeReference', message: 'That is not a folder name' };
+    }
+    if (SYSTEM_FOLDER_NAMES.includes(trimmed.toLowerCase())) {
+      return { kind: 'folderReserved', message: 'That name is reserved for the system' };
     }
     const max = VALIDATION_LIMITS.NAME_MAX_LENGTH;
     if (trimmed.length > max) {

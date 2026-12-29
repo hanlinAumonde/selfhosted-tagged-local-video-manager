@@ -343,6 +343,7 @@ export type Query = {
   getSuggestions: Array<Scalars['String']['output']>;
   getTopTags: Array<VideoTag>;
   getVideoById: Video;
+  listSubdirectories: Array<Scalars['String']['output']>;
   me?: Maybe<AuthUser>;
   myLovedVideos: VideoSearchResult;
   myViewHistory: VideoSearchResult;
@@ -391,6 +392,11 @@ export type QueryGetSuggestionsArgs = {
 
 export type QueryGetVideoByIdArgs = {
   videoId: Scalars['ID']['input'];
+};
+
+
+export type QueryListSubdirectoriesArgs = {
+  input: RelativePathInput;
 };
 
 
@@ -654,6 +660,13 @@ export type BrowseDirectoryQueryVariables = Exact<{
 
 
 export type BrowseDirectoryQuery = { __typename?: 'Query', browseDirectory: Array<{ __typename?: 'FileBrowseNode', node: { __typename?: 'Video', id: string, isDir: boolean, name: string, author: string, lastModifyTime: number, introduction: string, size: number, duration: number, seriesName?: string | null, seriesOrder?: number | null, isLocked: boolean, relativePath?: string | null, tags: Array<{ __typename?: 'VideoTag', name: string }> } }> };
+
+export type ListSubdirectoriesQueryVariables = Exact<{
+  input: RelativePathInput;
+}>;
+
+
+export type ListSubdirectoriesQuery = { __typename?: 'Query', listSubdirectories: Array<string> };
 
 export type SearchInDirectoryQueryVariables = Exact<{
   input: SearchInDirectoryInput;
@@ -925,6 +938,18 @@ export const BrowseDirectoryDocument = {"kind":"Document","definitions":[{"kind"
   })
   export class BrowseDirectoryGQL extends Apollo.Query<BrowseDirectoryQuery, BrowseDirectoryQueryVariables> {
     override document = BrowseDirectoryDocument;
+    
+    constructor(apollo: Apollo.Apollo) {
+      super(apollo);
+    }
+  }
+export const ListSubdirectoriesDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"ListSubdirectories"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"RelativePathInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"listSubdirectories"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}]}]}}]} as unknown as DocumentNode;
+
+  @Injectable({
+    providedIn: 'root'
+  })
+  export class ListSubdirectoriesGQL extends Apollo.Query<ListSubdirectoriesQuery, ListSubdirectoriesQueryVariables> {
+    override document = ListSubdirectoriesDocument;
     
     constructor(apollo: Apollo.Apollo) {
       super(apollo);

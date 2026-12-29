@@ -38,6 +38,8 @@ class Query:
 
     browseDirectory: list[FileBrowseNode] = strawberry.field(resolver=browsing_resolver.resolve_browse_directory, permission_classes=[IsAdmin])
 
+    listSubdirectories: list[str] = strawberry.field(resolver=browsing_resolver.resolve_list_subdirectories, permission_classes=[IsAdmin])
+
     searchInDirectory: list[FileBrowseNode] = strawberry.field(resolver=browsing_resolver.resolve_search_in_directory, permission_classes=[IsAdmin])
 
     getDirectoryMetadata: DirectoryMetadataResult = strawberry.field(resolver=browsing_resolver.resolve_directory_metadata, permission_classes=[IsAdmin])

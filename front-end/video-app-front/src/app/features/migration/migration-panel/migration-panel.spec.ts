@@ -4,7 +4,7 @@ import { HarnessLoader } from '@angular/cdk/testing';
 import { MatButtonHarness } from '@angular/material/button/testing';
 import { MatRadioButtonHarness } from '@angular/material/radio/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { ApolloTestingController, ApolloTestingModule } from 'apollo-angular/testing';
+import { ApolloTestingController, ApolloTestingModule, TestOperation } from 'apollo-angular/testing';
 import { MockInstance } from 'vitest';
 
 import { MigrationPanel, MigrationPanelData, MigrationSourceVideo } from './migration-panel';
@@ -13,17 +13,17 @@ import { ToastService } from '@core/toast/toast.service';
 import { MigrationTrackerService } from '../migration-tracker.service';
 import {
   BrowseDirectoryDocument,
+  CreateDirectoryDocument,
   CreateMigrationDocument,
+  ListSubdirectoriesDocument,
   MigrationPreflightDocument,
 } from '@core/graphql/generated/graphql';
 import { aMigrationTask } from '@testing/migration-fixtures';
-import { aBrowseNode } from '@testing/video-fixtures';
 import { apolloAsInTheApp } from '@testing/apollo-testing';
 
 /** Apollo hands results to subscribers asynchronously. */
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));
 
-const folder = (name: string) => aBrowseNode({ id: `dir-${name}`, isDir: true, name });
 const video = (id: string, name = `${id}.mp4`): MigrationSourceVideo => ({ id, name, size: 1000 });
 
 const fileItem = (sourceVideoId: string, overrides: Record<string, unknown> = {}) => ({
@@ -134,9 +134,9 @@ describe('MigrationPanel', () => {
 
   // ─── Backend answers ───────────────────────────────────────────────
 
-  async function answerListing(...entries: ReturnType<typeof aBrowseNode>[]) {
-    const op = apollo.expectOne(BrowseDirectoryDocument);
-    op.flushData({ browseDirectory: entries });
+  async function answerListing(...folders: string[]) {
+    const op = apollo.expectOne(ListSubdirectoriesDocument);
+    op.flushData({ listSubdirectories: folders });
     await settle();
     return op.operation.variables['input'];
   }
@@ -144,7 +144,7 @@ describe('MigrationPanel', () => {
   /** Walks from the root to `path`, one listing per level, and selects it. */
   async function chooseTarget(...path: string[]) {
     for (const name of path) {
-      await answerListing(folder(name));
+      await answerListing(name);
       await openFolder(name);
     }
     await answerListing();
@@ -199,21 +199,42 @@ describe('MigrationPanel', () => {
   // ─── Scenarios ─────────────────────────────────────────────────────
 
   describe('choosing the target directory', () => {
-    it('opens on the root listing and shows only folders, A to Z', async () => {
+    it('opens on the root listing, A to Z, asking for folder names only', async () => {
       /*
         Given the panel is opened for one video
-        When the root listing arrives with folders "b-dir" and "A-dir" and a video file "clip.mp4"
-        Then the root was listed without cache and without recursive size calculation
+        When the root listing arrives with folders "b-dir" and "A-dir"
+        Then only the folder names were asked for, not the contents of the directory
         And the list shows "A-dir" then "b-dir"
-        And no video file is listed
       */
       await openPanel([video('v1')]);
+      apollo.expectNone(BrowseDirectoryDocument);
 
-      const listed = await answerListing(folder('b-dir'), folder('A-dir'), aBrowseNode({ name: 'clip.mp4' }));
+      const listed = await answerListing('b-dir', 'A-dir');
 
-      expect(listed).toEqual({ relativePath: undefined, skipCache: true, recursiveCalculation: false });
+      expect(listed).toEqual({ relativePath: undefined });
       expect(shownFolders()).toEqual(['A-dir', 'b-dir']);
-      expect(text()).not.toContain('clip.mp4');
+    });
+
+    it('asks again each time a folder is opened, without showing the earlier answer', async () => {
+      /*
+        Given "local" was listed with folder "old" and the user went back to the root
+        When the user opens "local" again
+        Then nothing is shown until the backend answers
+        And the new answer, "new", is what is listed
+      */
+      await openPanel([video('v1')]);
+      await answerListing('local');
+      await openFolder('local');
+      await answerListing('old');
+      breadcrumbButtons()[0].click();
+      await settle();
+      await answerListing('local');
+
+      await openFolder('local');
+      expect(shownFolders()).toEqual([]);
+
+      await answerListing('new');
+      expect(shownFolders()).toEqual(['new']);
     });
 
     it('walks into folders and back through the breadcrumb', async () => {
@@ -225,10 +246,10 @@ describe('MigrationPanel', () => {
         Then "local" is listed again
       */
       await openPanel([video('v1')]);
-      await answerListing(folder('local'));
+      await answerListing('local');
 
       await openFolder('local');
-      expect((await answerListing(folder('movies'))).relativePath).toBe('local');
+      expect((await answerListing('movies')).relativePath).toBe('local');
       await openFolder('movies');
       expect((await answerListing()).relativePath).toBe('local/movies');
       expect(breadcrumb()).toEqual(['local', 'movies']);
@@ -236,7 +257,7 @@ describe('MigrationPanel', () => {
       breadcrumbButtons()[1].click();
       await settle();
       expect(breadcrumb()).toEqual(['local']);
-      expect((await answerListing(folder('movies'))).relativePath).toBe('local');
+      expect((await answerListing('movies')).relativePath).toBe('local');
       expect(shownFolders()).toEqual(['movies']);
     });
 
@@ -248,14 +269,14 @@ describe('MigrationPanel', () => {
         Then the root listing is still shown
       */
       await openPanel([video('v1')]);
-      await answerListing(folder('slow'), folder('other'));
+      await answerListing('slow', 'other');
       await openFolder('slow');
-      const slow = apollo.expectOne(BrowseDirectoryDocument);
+      const slow = apollo.expectOne(ListSubdirectoriesDocument);
 
       breadcrumbButtons()[0].click();
       await settle();
-      await answerListing(folder('slow'), folder('other'));
-      slow.flushData({ browseDirectory: [folder('inside-slow')] });
+      await answerListing('slow', 'other');
+      slow.flushData({ listSubdirectories: ['inside-slow'] });
       await settle();
 
       expect(breadcrumb()).toEqual([]);
@@ -273,7 +294,7 @@ describe('MigrationPanel', () => {
         Then the filter is empty again
       */
       await openPanel([video('v1')]);
-      await answerListing(folder('Movies'), folder('MUSIC'), folder('Photos'));
+      await answerListing('Movies', 'MUSIC', 'Photos');
 
       await typeFilter('mu');
       expect(shownFolders()).toEqual(['MUSIC']);
@@ -284,7 +305,7 @@ describe('MigrationPanel', () => {
 
       await typeFilter('mu');
       await openFolder('MUSIC');
-      await answerListing(folder('jazz'));
+      await answerListing('jazz');
       expect(filterValue()).toBe('');
       expect(shownFolders()).toEqual(['jazz']);
     });
@@ -298,38 +319,360 @@ describe('MigrationPanel', () => {
         Then they are shown "y", "x"
       */
       await openPanel([video('v1')]);
-      await answerListing(folder('b'), folder('a'), folder('c'));
+      await answerListing('b', 'a', 'c');
 
       await toggleSort();
       expect(shownFolders()).toEqual(['c', 'b', 'a']);
 
       await openFolder('c');
-      await answerListing(folder('x'), folder('y'));
+      await answerListing('x', 'y');
       expect(shownFolders()).toEqual(['y', 'x']);
     });
 
-    it('only allows a preflight check once a folder below the root is chosen', async () => {
+    it('only allows a resource directory or a folder in it as the target', async () => {
       /*
         Given the panel shows the root listing
-        Then "Select this directory" and "Preflight Check" are disabled
-        When the user opens "local", then "movies", and selects it
-        Then the target "local/movies" is shown
-        And "Preflight Check" is enabled
+        Then "Select this directory", "New folder" and "Preflight Check" are disabled
+        When the user opens the category "local"
+        Then all three are still disabled, as a category is not a real directory
+        When the user opens its resource directory "movies"
+        Then "Select this directory" and "New folder" are enabled
+        When the user selects it
+        Then the target "local/movies" is shown and "Preflight Check" is enabled
       */
+      const available = async () => ({
+        select: await isEnabled('Select this directory'),
+        create: await isEnabled('New folder'),
+        check: await isEnabled('Preflight Check'),
+      });
       await openPanel([video('v1')]);
-      await answerListing(folder('local'));
-
-      expect(await isEnabled('Select this directory')).toBe(false);
-      expect(await isEnabled('Preflight Check')).toBe(false);
+      await answerListing('local');
+      expect(await available()).toEqual({ select: false, create: false, check: false });
 
       await openFolder('local');
-      await answerListing(folder('movies'));
+      await answerListing('movies');
+      expect(await available()).toEqual({ select: false, create: false, check: false });
+
       await openFolder('movies');
       await answerListing();
-      await press('Select this directory');
+      expect(await available()).toEqual({ select: true, create: true, check: false });
 
+      await press('Select this directory');
       expect(text()).toContain('Target: local/movies');
       expect(await isEnabled('Preflight Check')).toBe(true);
+    });
+  });
+
+  describe('creating a folder while choosing the target', () => {
+    let scrollIntoView: ReturnType<typeof vi.fn>;
+
+    // jsdom has no layout and so no scrollIntoView at all.
+    beforeEach(() => {
+      scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView as unknown as Element['scrollIntoView'];
+    });
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    const nameInputs = () => [...element().querySelectorAll<HTMLInputElement>('input[aria-label="Folder name"]')];
+    const nameInput = () => nameInputs()[0];
+    const formRow = () => element().querySelector('app-new-folder-row');
+    const iconButton = (label: string) => element().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    const lastScrolledTo = () => scrollIntoView.mock.contexts.at(-1) as Element;
+
+    /** Opens the panel in "local/movies", which holds `folders`. */
+    async function openIn(...folders: string[]) {
+      await openPanel([video('v1')]);
+      await answerListing('local');
+      await openFolder('local');
+      await answerListing('movies');
+      await openFolder('movies');
+      await answerListing(...folders);
+    }
+
+    async function typeName(name: string) {
+      nameInput().value = name;
+      nameInput().dispatchEvent(new Event('input'));
+      await settle();
+    }
+
+    /** What Enter in the only field of a form does in a browser. */
+    async function pressEnter() {
+      nameInput().closest('form')!.requestSubmit();
+      await settle();
+    }
+
+    async function requestFolder(name: string): Promise<TestOperation> {
+      await press('New folder');
+      await typeName(name);
+      iconButton('Create folder').click();
+      await settle();
+      return apollo.expectOne(CreateDirectoryDocument);
+    }
+
+    async function answerCreated(op: TestOperation, name: string) {
+      op.flushData({
+        createDirectory: { __typename: 'DirectoryMutationResult', success: true, name, path: `local/movies/${name}` },
+      });
+      await settle();
+    }
+
+    it('cannot be started while the folders are loading or could not be listed', async () => {
+      /*
+        Given the user has opened "local/movies" and it has not been listed yet
+        Then there is no "New folder" button
+        When the listing fails
+        Then there still is none
+      */
+      const newFolderButtons = () => loader.getAllHarnesses(MatButtonHarness.with({ text: /New folder/ }));
+      await openPanel([video('v1')]);
+      await answerListing('local');
+      await openFolder('local');
+      await answerListing('movies');
+      await openFolder('movies');
+      expect(await newFolderButtons()).toHaveLength(0);
+
+      apollo.expectOne(ListSubdirectoriesDocument).flush({ errors: [{ message: 'Error accessing directory' }] });
+      await settle();
+
+      expect(text()).toContain('Failed to load directories');
+      expect(await newFolderButtons()).toHaveLength(0);
+    });
+
+    it.each([{ folders: ['a', 'b'] }, { folders: [] }])(
+      'adds one focused row for the name below the folders $folders',
+      async ({ folders }) => {
+        /*
+          Given "local/movies" holds two folders, or none at all
+          When the user clicks "New folder"
+          Then a row with a name field follows the folders, is scrolled to, and has the focus
+          And an empty directory no longer says it has no subdirectories
+          When the user clicks "New folder" again
+          Then there is still one such row
+        */
+        await openIn(...folders);
+
+        await press('New folder');
+
+        expect(shownFolders()).toEqual(folders);
+        expect(formRow()!.nextElementSibling).toBeNull();
+        expect(formRow()!.contains(lastScrolledTo()) || lastScrolledTo() === formRow()).toBe(true);
+        expect(document.activeElement).toBe(nameInput());
+        expect(text()).not.toContain('No subdirectories');
+
+        await press('New folder');
+        expect(nameInputs()).toHaveLength(1);
+      },
+    );
+
+    it('brings the whole row back into view while the name is typed', async () => {
+      /*
+        Given the row for a new folder is still being scrolled to
+        When the user types, which makes the browser stop there and show the field alone
+        Then the whole row is scrolled into view, with the line its error is shown on
+      */
+      await openIn('a', 'b');
+      await press('New folder');
+      scrollIntoView.mockClear();
+
+      await typeName('T');
+
+      expect(lastScrolledTo()).toBe(formRow());
+    });
+
+    it('keeps the row at the bottom whatever is filtered or sorted', async () => {
+      /*
+        Given the user is naming a new folder "Trips" below folders "a" and "b"
+        When the user filters by "zzz" and then clears it and reverses the sort
+        Then the row stays last with the name typed so far
+      */
+      await openIn('a', 'b');
+      await press('New folder');
+      await typeName('Trips');
+
+      await typeFilter('zzz');
+      expect(shownFolders()).toEqual([]);
+      expect(nameInput().value).toBe('Trips');
+
+      await typeFilter('');
+      await toggleSort();
+      expect(shownFolders()).toEqual(['b', 'a']);
+      expect(formRow()!.nextElementSibling).toBeNull();
+      expect(nameInput().value).toBe('Trips');
+    });
+
+    it('is given up with the cancel button or Escape, leaving the dialog open', async () => {
+      /*
+        Given the user is naming a new folder
+        When the user clicks its cancel button
+        Then the row is gone, and nothing was requested
+        When the user starts again and presses Escape in the name field
+        Then the row is gone, and the key never reaches the dialog
+      */
+      const escapes = vi.fn();
+      document.addEventListener('keydown', escapes);
+      try {
+        await openIn('a');
+        await press('New folder');
+        iconButton('Cancel new folder').click();
+        await settle();
+        expect(formRow()).toBeNull();
+
+        await press('New folder');
+        nameInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await settle();
+        expect(formRow()).toBeNull();
+        expect(escapes).not.toHaveBeenCalled();
+        expect(close).not.toHaveBeenCalled();
+        apollo.expectNone(CreateDirectoryDocument);
+      } finally {
+        document.removeEventListener('keydown', escapes);
+      }
+    });
+
+    it.each([
+      { name: '  ', message: 'A folder name is required' },
+      { name: 'a/b', message: 'cannot contain "/"' },
+      { name: '@eaDir', message: 'reserved for the system' },
+    ])('refuses the name "$name" and says why', async ({ name, message }) => {
+      /*
+        Given the user is naming a new folder
+        Then no error is shown yet
+        When the user types a blank name, one with a separator, or one the system reserves
+        Then the reason is shown, the create button is disabled, and Enter requests nothing
+      */
+      await openIn('a');
+      await press('New folder');
+      expect(formRow()!.querySelector('[role="alert"]')).toBeNull();
+
+      await typeName(name);
+
+      expect(formRow()!.querySelector('[role="alert"]')!.textContent).toContain(message);
+      expect(iconButton('Create folder').disabled).toBe(true);
+      await pressEnter();
+      apollo.expectNone(CreateDirectoryDocument);
+    });
+
+    it('requests the trimmed name once, on Enter', async () => {
+      /*
+        Given the user typed "  Trips  " as the new folder's name in "local/movies"
+        When the user presses Enter twice
+        Then folder "Trips" is requested once in "local/movies"
+        And until it is answered the field cannot be edited and both buttons are disabled
+      */
+      await openIn('a');
+      await press('New folder');
+      await typeName('  Trips  ');
+
+      await pressEnter();
+      await pressEnter();
+
+      const op = apollo.expectOne(CreateDirectoryDocument);
+      expect(op.operation.variables['input']).toEqual({ parentPath: { relativePath: 'local/movies' }, name: 'Trips' });
+      expect(nameInput().readOnly).toBe(true);
+      expect([iconButton('Create folder').disabled, iconButton('Cancel new folder').disabled]).toEqual([true, true]);
+    });
+
+    it('turns into an ordinary folder in its sorted place', async () => {
+      /*
+        Given "local/movies" holds "a" and "z", and "local/movies" is not the chosen target
+        When the user creates folder "Trips"
+        Then a success toast names it and the form row is gone
+        And the list reads "a", "Trips", "z", scrolled to "Trips", without being requested again
+        And the user is still in "local/movies" with no target chosen
+        When the user opens "Trips"
+        Then "local/movies/Trips" is listed
+      */
+      await openIn('a', 'z');
+
+      await answerCreated(await requestFolder('Trips'), 'Trips');
+
+      expect(toast).toHaveBeenCalledExactlyOnceWith('Folder "Trips" created.', ToastType.Success);
+      expect(formRow()).toBeNull();
+      expect(shownFolders()).toEqual(['a', 'Trips', 'z']);
+      expect(lastScrolledTo()).toBe(folderButtons()[1]);
+      apollo.expectNone(ListSubdirectoriesDocument);
+      expect(breadcrumb()).toEqual(['local', 'movies']);
+      expect(text()).not.toContain('Target:');
+
+      await openFolder('Trips');
+      expect((await answerListing()).relativePath).toBe('local/movies/Trips');
+    });
+
+    it('clears a filter that would hide the new folder, and keeps one that would not', async () => {
+      /*
+        Given the folders are filtered by "tri"
+        When the user creates folder "Trips"
+        Then the filter still reads "tri"
+        When the user creates folder "Music"
+        Then the filter is cleared and all folders are shown
+      */
+      await openIn('a');
+      await typeFilter('tri');
+
+      await answerCreated(await requestFolder('Trips'), 'Trips');
+      expect(filterValue()).toBe('tri');
+      expect(shownFolders()).toEqual(['Trips']);
+
+      await answerCreated(await requestFolder('Music'), 'Music');
+      expect(filterValue()).toBe('');
+      expect(shownFolders()).toEqual(['a', 'Music', 'Trips']);
+    });
+
+    it.each([
+      {
+        outcome: 'the backend refuses the name',
+        answer: (op: TestOperation) => op.flush({ errors: [{ message: "'Trips' already exists" }] }),
+        message: 'already exists',
+      },
+      {
+        outcome: 'the folder was not created',
+        answer: (op: TestOperation) => op.flushData({
+          createDirectory: { __typename: 'DirectoryMutationResult', success: false, name: 'Trips', path: '' },
+        }),
+        message: 'Failed to create the folder',
+      },
+    ])('keeps the row and its name when $outcome', async ({ answer, message }) => {
+      /*
+        Given the user asked for folder "Trips"
+        When the backend refuses it, or reports it was not created
+        Then one error toast says so
+        And the row is still there with "Trips", ready to be sent again
+        And no folder was added
+      */
+      await openIn('a');
+      const op = await requestFolder('Trips');
+
+      answer(op);
+      await settle();
+
+      expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message), ToastType.Error);
+      expect(nameInput().value).toBe('Trips');
+      expect(nameInput().readOnly).toBe(false);
+      expect(iconButton('Create folder').disabled).toBe(false);
+      expect(shownFolders()).toEqual(['a']);
+    });
+
+    it('is dropped on navigation, and a late answer does not touch the new listing', async () => {
+      /*
+        Given the user asked for folder "Trips" in "local/movies"
+        When the user goes up to "local" before the backend answers
+        Then the form row is gone
+        When the backend reports "Trips" was created
+        Then a toast still says so, but "local" lists only "movies"
+      */
+      await openIn('a');
+      const op = await requestFolder('Trips');
+
+      breadcrumbButtons()[1].click();
+      await settle();
+      await answerListing('movies');
+      expect(formRow()).toBeNull();
+
+      await answerCreated(op, 'Trips');
+      expect(toast).toHaveBeenCalledExactlyOnceWith('Folder "Trips" created.', ToastType.Success);
+      expect(shownFolders()).toEqual(['movies']);
     });
   });
 

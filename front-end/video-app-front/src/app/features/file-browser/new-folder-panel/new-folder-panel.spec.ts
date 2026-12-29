@@ -115,6 +115,21 @@ describe('NewFolderPanel', () => {
     expect(await isEnabled('Create')).toBe(true);
   });
 
+  it('refuses a name the system reserves', async () => {
+    /*
+      Given the panel is open
+      When the user types "@eaDir" and leaves the field
+      Then an error says the name is reserved and "Create" is disabled
+    */
+    await openPanel('local/movies');
+
+    await typeName('@eaDir');
+    await leave(nameField());
+
+    expect(element().querySelector('mat-error')!.textContent).toContain('reserved for the system');
+    expect(await isEnabled('Create')).toBe(false);
+  });
+
   it('creates the trimmed folder under the parent and closes', async () => {
     /*
       Given the panel is opened in "local/movies"

@@ -67,6 +67,32 @@ async def resolve_browse_directory(input: RelativePathInput, info: strawberry.In
     return await to_browse_nodes(entries, info)
 
 
+async def resolve_list_subdirectories(input: RelativePathInput, info: strawberry.Info) -> list[str]:
+    """
+    Resolve function to name the folders one level below a path.
+
+    Of the input only the path matters: nothing is calculated, so there is no cache to
+    skip and nothing to recurse into.
+
+    :param input: The path to list; none lists the categories.
+    :type input: RelativePathInput
+    :param info: Strawberry GraphQL info object.
+    :type info: strawberry.Info
+    :return: The folder names, unique within the path.
+    :rtype: list[str]
+    """
+    validated_input = validate_input(input, logger, "RelativePathInput")
+
+    browseFileService: BrowseFileService = get_context_value(info, ContextEnum.BROWSE_FILE_SERVICE)
+    return await browseFileService.list_subdirectories(
+        AbsolutePath.from_relative_path(
+            parsedPath=validated_input.parsedPath,
+            handlerService=get_context_value(info, ContextEnum.RESOURCE_HANDLER_SERVICE),
+            settings=get_context_value(info, ContextEnum.SETTINGS)
+        )
+    )
+
+
 async def resolve_search_in_directory(input: SearchInDirectoryInput, info: strawberry.Info) -> list[FileBrowseNode]:
     """
     Resolve function to search the catalogued videos under a directory and everything

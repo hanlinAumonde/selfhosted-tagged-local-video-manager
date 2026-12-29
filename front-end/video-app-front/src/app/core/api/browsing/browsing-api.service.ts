@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   BrowseDirectoryGQL,
+  ListSubdirectoriesGQL,
   SearchInDirectoryGQL,
   CreateDirectoryGQL,
   VideosBatchOperationInput,
@@ -22,6 +23,7 @@ import {
 export class BrowsingApiService {
   private results = inject(GraphqlResultService);
   private browseDirectoryGQL = inject(BrowseDirectoryGQL);
+  private listSubdirectoriesGQL = inject(ListSubdirectoriesGQL);
   private searchInDirectoryGQL = inject(SearchInDirectoryGQL);
   private getDirectoryMetadataGQL = inject(GetDirectoryMetadataGQL);
   private createDirectoryGQL = inject(CreateDirectoryGQL);
@@ -42,6 +44,23 @@ export class BrowsingApiService {
         }
       }).valueChanges,
       (data) => withoutUndefined(data.browseDirectory ?? []) as BrowseDirectoryDetail
+    )
+  }
+
+  /**
+   * The names of the folders directly under a directory, whether or not they hold videos.
+   *
+   * A no-cache fetch: folders come and go outside the app, and a kept answer would first
+   * show the ones that are gone.
+   */
+  listSubdirectoriesQuery(relativePath?: string): Observable<ResultState<string[]>> {
+    return this.results.toResultState(
+      this.listSubdirectoriesGQL.fetch({
+        variables: { input: { relativePath: relativePath } },
+        fetchPolicy: 'no-cache'
+      }),
+      (data) => withoutUndefined(data.listSubdirectories ?? []),
+      false
     )
   }
 
