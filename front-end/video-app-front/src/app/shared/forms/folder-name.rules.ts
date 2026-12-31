@@ -1,20 +1,6 @@
 import { maxLengthError, requiredError, SchemaPath, validate } from '@angular/forms/signals';
+import { FOLDER_NAME_SEPARATORS, SYSTEM_FOLDER_NAMES } from '@core/constants/folder-name';
 import { VALIDATION_LIMITS } from '@core/constants/validation-limits';
-
-/** Characters that would make a folder name address something other than one child. */
-const FOLDER_NAME_SEPARATORS = ['/', '\\'];
-
-/** Mirrors SYSTEM_DIRECTORY_NAMES in the backend's constants; compared in lower case. */
-const SYSTEM_FOLDER_NAMES = [
-  'system volume information',
-  '$recycle.bin',
-  'recycler',
-  'lost+found',
-  '@eadir',
-  '#recycle',
-  '.git',
-  '.trash',
-];
 
 /**
  * Mirrors the rules the backend enforces on a new folder name, so the dialog can say

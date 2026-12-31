@@ -7,14 +7,12 @@ import { BrowsedVideo, FileBrowseNode } from '@core/api/browsing/browsing-api.mo
 import { APP_PATHS } from '@core/constants/app-paths';
 import { ToastService } from '@core/toast/toast.service';
 import { BatchOperationPanel } from '../batch-operation-panel/batch-operation-panel';
-import {
-  DeleteCheckPanel,
-  DeleteCheckPanelData,
-  DeleteType,
-} from '@shared/video/delete-check-panel/delete-check-panel';
-import { VideoEditPanel, VideoEditPanelData } from '@shared/video/video-edit-panel/video-edit-panel';
-import { MigrationPanel, MigrationPanelData } from '@features/migration/migration-panel/migration-panel';
-import { isNodeLocked, nodeDirectory } from '../file-browser.model';
+import { DeleteCheckPanel } from '@shared/video/delete-check-panel/delete-check-panel';
+import { VideoEditPanel } from '@shared/video/video-edit-panel/video-edit-panel';
+import { MigrationPanel } from '@features/migration/migration-panel/migration-panel';
+import { BatchPanelData, isNodeLocked, nodeDirectory } from '../file-browser.model';
+import { DeleteCheckPanelData, DeleteType, VideoEditPanelData } from '@shared/video/video.model';
+import { MigrationPanelData } from '@features/migration/migration.model';
 
 /**
  * The operations menu of one file browser entry. Both the table and the thumbnail grid
@@ -101,7 +99,7 @@ export class FileNodeMenu {
     const selectedDirectoryPath = this.currentPath().length > 0 ?
       this.currentPath().join('/') + '/' + dirName : dirName;
 
-    const data = { mode: 'directory', selectedDirectoryPath: selectedDirectoryPath };
+    const data: BatchPanelData = { mode: 'directory', selectedDirectoryPath: selectedDirectoryPath };
 
     this.toastService.clearAllToasts();
 

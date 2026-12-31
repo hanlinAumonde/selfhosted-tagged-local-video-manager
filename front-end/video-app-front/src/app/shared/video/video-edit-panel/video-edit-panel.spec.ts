@@ -9,7 +9,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ApolloTestingController, ApolloTestingModule } from 'apollo-angular/testing';
 import { MockInstance } from 'vitest';
 
-import { VideoEditPanel, EditableVideo, VideoEditPanelData } from './video-edit-panel';
+import { VideoEditPanel } from './video-edit-panel';
 import { ToastType } from '@core/toast/toast.model';
 import { ToastService } from '@core/toast/toast.service';
 import { VideoUpdateEventService } from '@core/events/video-update-event.service';
@@ -21,6 +21,7 @@ import {
 } from '@core/graphql/generated/graphql';
 import { aBrowseNode } from '@testing/video-fixtures';
 import { apolloAsInTheApp } from '@testing/apollo-testing';
+import { EditableVideo, VideoEditPanelData } from '../video.model';
 
 /** Apollo hands results to subscribers asynchronously. */
 const tick = (ms = 0) => new Promise<void>(resolve => setTimeout(resolve, ms));

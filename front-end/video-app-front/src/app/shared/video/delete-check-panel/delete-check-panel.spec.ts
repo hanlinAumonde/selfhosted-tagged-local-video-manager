@@ -7,7 +7,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ApolloTestingController, ApolloTestingModule, TestOperation } from 'apollo-angular/testing';
 import { MockInstance } from 'vitest';
 
-import { DeleteCheckPanel, DeleteCheckPanelData, DeleteType } from './delete-check-panel';
+import { DeleteCheckPanel } from './delete-check-panel';
 import { ToastType } from '@core/toast/toast.model';
 import { ToastService } from '@core/toast/toast.service';
 import { VideoUpdateEventService } from '@core/events/video-update-event.service';
@@ -18,6 +18,7 @@ import {
   DirectoryDeletionStrategy,
 } from '@core/graphql/generated/graphql';
 import { apolloAsInTheApp } from '@testing/apollo-testing';
+import { DeleteCheckPanelData, DeleteType } from '../video.model';
 
 /** Apollo hands results to subscribers asynchronously. */
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));

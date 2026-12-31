@@ -23,29 +23,13 @@ import { MigrationTrackerService } from '../migration-tracker.service';
 import { ToastService } from '@core/toast/toast.service';
 import { ToastType } from '@core/toast/toast.model';
 import { BrowsingApiService } from '@core/api/browsing/browsing-api.service';
-import { ConflictStrategy } from '../migration.model';
+import { MOUNT_DEPTH } from '@core/constants/migration';
+import { ConflictStrategy, MigrationPanelData, MigrationStep } from '../migration.model';
 import { MigrationApiService } from '@core/api/migration/migration-api.service';
 import { CreateMigrationDetail, MigrationPreflightDetail, MigrationPreflightItem } from '@core/api/migration/migration-api.model';
 import { initialResultState, ResultState } from '@core/graphql/result-state';
 import { ToastDisplayer } from '@shared/ui/toast-displayer/toast-displayer';
 import { NewFolderRow } from '../new-folder-row/new-folder-row';
-
-export interface MigrationSourceVideo {
-  id: string;
-  name: string;
-  size: number;
-}
-
-/** One video is a single migration; more than one become a batch. */
-export interface MigrationPanelData {
-  videos: MigrationSourceVideo[];
-  sourceCurrentDir: string;
-}
-
-type Step = 'select' | 'preflight';
-
-/** Path segments naming a category and one of its mounts: the first real directory. */
-const MOUNT_DEPTH = 2;
 
 @Component({
   selector: 'app-migration-panel',
@@ -80,7 +64,7 @@ export class MigrationPanel {
   private readonly nameById = new Map(this.videos.map(video => [video.id, video.name]));
 
   // --- Step Management ---
-  currentStep = signal<Step>('select');
+  currentStep = signal<MigrationStep>('select');
 
   // --- Step 1: Target Path Selection ---
   browsePath = signal<string[]>([]);

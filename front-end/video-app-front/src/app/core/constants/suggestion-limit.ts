@@ -1,0 +1,1 @@
+export const SERIES_NAME_SUGGESTION_LIMIT = 10;

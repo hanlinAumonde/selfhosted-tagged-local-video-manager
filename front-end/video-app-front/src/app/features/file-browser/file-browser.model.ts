@@ -1,4 +1,5 @@
 import { BrowsedVideo, FileBrowseNode } from '@core/api/browsing/browsing-api.model';
+import { BatchPanelVideoItem } from '@shared/series/series-edit.model';
 
 export type FileBrowserViewMode = 'table' | 'grid';
 
@@ -12,6 +13,33 @@ export type ManagementRefreshState = {
   scrollPosition: number;
   sortCriteria: SortCriterion;
 };
+
+export interface BatchPanelData {
+  mode: 'videos' | 'directory';
+  videos?: Set<string>;
+  videoItems?: ReadonlyArray<BatchPanelVideoItem>;
+  selectedDirectoryPath?: string;
+};
+
+export interface NewFolderPanelData {
+  /** The directory the folder goes into, in DB path format. */
+  parentPath: string;
+};
+
+export interface SearchPanelData {
+  /** The directory the search runs in, in DB path format. */
+  directoryPath: string;
+}
+
+/**
+ * What the search panel asks for. Blank fields are not filters — the panel always sends
+ * all three, and the backend ignores the ones that would narrow nothing.
+ */
+export interface DirectorySearchCriteria {
+  name: string;
+  author: string;
+  tags: string[];
+}
 
 export enum ItemsSortOption {
   NAME_ASC = 'NAME_ASC',

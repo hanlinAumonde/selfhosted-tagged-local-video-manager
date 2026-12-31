@@ -11,12 +11,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { firstValueFrom, Subscription } from 'rxjs';
-import { BrowsedVideo } from '@core/api/browsing/browsing-api.model';
 import { SearchField, SeriesFieldInput, SeriesOrderEntryInput } from '@core/graphql/generated/graphql';
 import { BatchPanelVideoItem, SeriesEdit } from '@shared/series/series-edit.model';
-import { UNKNOWN_AUTHOR } from '../unknown-author';
+import { UNKNOWN_AUTHOR } from '@core/constants/unknown-author';
 import { VALIDATION_LIMITS } from '@core/constants/validation-limits';
-import { VideoMutationDetail, SeriesVideosDetail, VideoDetail } from '@core/api/catalog/catalog-api.model';
+import { VideoMutationDetail, SeriesVideosDetail } from '@core/api/catalog/catalog-api.model';
 import { maxLengthRule } from '@shared/forms/form.rules';
 import { seriesEditSchema } from '@shared/series/series-edit.rules';
 import { tagListRule } from '@shared/tags/tag.rules';
@@ -29,13 +28,8 @@ import { SeriesReorderList } from '@shared/series/series-reorder-list/series-reo
 import { TagChipInput } from '@shared/tags/tag-chip-input/tag-chip-input';
 import { initialResultState } from '@core/graphql/result-state';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
+import { EditableVideo, VideoEditPanelData } from '../video.model';
 
-// VideoEditPanel requires: id, name, author, introduction, tags
-export type EditableVideo = VideoDetail | BrowsedVideo;
-
-export interface VideoEditPanelData {
-  video: EditableVideo;
-}
 
 @Component({
   selector: 'app-video-edit-panel',

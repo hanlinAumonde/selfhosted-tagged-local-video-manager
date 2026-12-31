@@ -9,13 +9,14 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ApolloTestingController, ApolloTestingModule, TestOperation } from 'apollo-angular/testing';
 import { MockInstance } from 'vitest';
 
-import { BatchOperationPanel, BatchPanelData } from './batch-operation-panel';
+import { BatchOperationPanel } from './batch-operation-panel';
 import { BatchPanelVideoItem } from '@shared/series/series-edit.model';
 import { ToastType } from '@core/toast/toast.model';
 import { ToastService } from '@core/toast/toast.service';
 import { VideoUpdateEventService } from '@core/events/video-update-event.service';
 import { BatchResultType, BatchUpdateSubscriptionDocument, GetSuggestionsDocument } from '@core/graphql/generated/graphql';
 import { apolloAsInTheApp } from '@testing/apollo-testing';
+import { BatchPanelData } from '../file-browser.model';
 
 /** Apollo hands results to subscribers asynchronously. */
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));

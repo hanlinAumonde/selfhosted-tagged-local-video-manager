@@ -37,13 +37,8 @@ import { SeriesReorderList } from '@shared/series/series-reorder-list/series-reo
 import { TagChipInput } from '@shared/tags/tag-chip-input/tag-chip-input';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
 import { BrowsingApiService } from '@core/api/browsing/browsing-api.service';
+import { BatchPanelData } from '../file-browser.model';
 
-export interface BatchPanelData {
-  mode: 'videos' | 'directory';
-  videos?: Set<string>;
-  videoItems?: ReadonlyArray<BatchPanelVideoItem>;
-  selectedDirectoryPath?: string;
-}
 
 @Component({
   selector: 'app-batch-tags-panel',

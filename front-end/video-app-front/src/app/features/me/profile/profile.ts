@@ -5,11 +5,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { AuthService } from '@core/auth/auth.service';
 import { newPasswordRule, usernameRule } from './account.rules';
+import { EMPTY_PASSWORDS, Outcome } from '../me.model';
 
-/** What the last submission of one form came to; shown under it until the next one. */
-type Outcome = { ok: true; message: string } | { ok: false; message: string | null } | null;
-
-const EMPTY_PASSWORDS = { currentPassword: '', newPassword: '', confirmPassword: '' };
 
 @Component({
   selector: 'app-profile',

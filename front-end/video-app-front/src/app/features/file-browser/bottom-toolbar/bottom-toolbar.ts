@@ -7,16 +7,14 @@ import { MatDialog } from '@angular/material/dialog';
 import { BatchOperationPanel } from '../batch-operation-panel/batch-operation-panel';
 import { MatMenuModule } from "@angular/material/menu";
 import { MatTooltipModule } from "@angular/material/tooltip";
-import {
-  DeleteCheckPanel,
-  DeleteCheckPanelData,
-  DeleteType,
-} from '@shared/video/delete-check-panel/delete-check-panel';
-import { NewFolderPanel, NewFolderPanelData } from '../new-folder-panel/new-folder-panel';
-import { SearchPanel, DirectorySearchCriteria, SearchPanelData } from '../search-panel/search-panel';
-import { MigrationPanel, MigrationPanelData } from '@features/migration/migration-panel/migration-panel';
+import { DeleteCheckPanel } from '@shared/video/delete-check-panel/delete-check-panel';
+import { NewFolderPanel } from '../new-folder-panel/new-folder-panel';
+import { SearchPanel } from '../search-panel/search-panel';
+import { MigrationPanel } from '@features/migration/migration-panel/migration-panel';
 import { BatchPanelVideoItem } from '@shared/series/series-edit.model';
-import { FileBrowserViewMode } from '../file-browser.model';
+import { BatchPanelData, NewFolderPanelData, DirectorySearchCriteria, SearchPanelData, FileBrowserViewMode } from '../file-browser.model';
+import { DeleteCheckPanelData, DeleteType } from '@shared/video/video.model';
+import { MigrationPanelData } from '@features/migration/migration.model';
 
 @Component({
   selector: 'app-bottom-toolbar',
@@ -222,7 +220,7 @@ export class BottomToolbar {
   openBatchOperationPanel() {
     if (this.selectedIds().size === 0) return;
 
-    const data = {
+    const data: BatchPanelData = {
       mode: 'videos',
       videos: this.selectedIds(),
       videoItems: this.selectedVideoItems(),

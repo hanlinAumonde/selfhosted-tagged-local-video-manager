@@ -10,16 +10,9 @@ import {
 } from '@core/api/migration/migration-api.model';
 import {
   ACTIVE_MIGRATION_STATUSES,
-  isMigrationTerminal,
-  parentDirectoryOf,
+  FollowedMigration,
+  MIGRATION_STATUS_MAP,
 } from './migration.model';
-
-/** What this tab knows about one migration it is following. */
-interface FollowedMigration {
-  tasks: Map<string, MigrationTaskItem>;
-  completed: Set<string>;
-  ended: boolean;
-}
 
 @Injectable({ providedIn: 'root' })
 export class MigrationTrackerService {
@@ -52,7 +45,7 @@ export class MigrationTrackerService {
   track(tasks: MigrationTaskItem[]): void {
     const byMigration = new Map<string, MigrationTaskItem[]>();
     for (const task of tasks) {
-      if (isMigrationTerminal(task.status)) continue;
+      if (this.isMigrationTerminal(task.status)) continue;
       byMigration.set(task.migrationId, [...(byMigration.get(task.migrationId) ?? []), task]);
     }
     for (const [migrationId, active] of byMigration) {
@@ -97,7 +90,7 @@ export class MigrationTrackerService {
           const frame = event.task;
           if (frame) {
             this.progress.update(current => new Map(current).set(frame.taskId, frame));
-            if (isMigrationTerminal(frame.status)) {
+            if (this.isMigrationTerminal(frame.status)) {
               if (frame.status === MigrationStatusEnum.Completed) migration.completed.add(frame.taskId);
               this.settled$.next(frame.taskId);
             }
@@ -132,8 +125,8 @@ export class MigrationTrackerService {
       next: (result) => {
         const tasks: MigrationTaskItem[] = result.data?.tasks ?? [];
         this.track(tasks.filter(task =>
-          parentDirectoryOf(task.sourcePath) === directoryPath ||
-          parentDirectoryOf(task.targetPath) === directoryPath
+          this.parentDirectoryOf(task.sourcePath) === directoryPath ||
+          this.parentDirectoryOf(task.targetPath) === directoryPath
         ));
       },
     });
@@ -173,6 +166,16 @@ export class MigrationTrackerService {
     });
   }
 
+  private isMigrationTerminal(status: MigrationStatusEnum): boolean {
+    return MIGRATION_STATUS_MAP[status].isTerminal;
+  }
+
+  /** DB-format paths are '/'-joined, so the parent directory is a prefix cut. */
+  private parentDirectoryOf(path: string): string {
+    const cut = path.lastIndexOf('/');
+    return cut < 0 ? '' : path.slice(0, cut);
+  }
+
   /*
     The backend refreshes a migration's directory metadata once, after its last task,
     and only then ends the stream; refreshing views at that point reads fresh sizes.
@@ -183,7 +186,10 @@ export class MigrationTrackerService {
     for (const taskId of migration.completed) {
       const task = migration.tasks.get(taskId);
       if (!task) continue;
-      const pair: [string, string] = [parentDirectoryOf(task.sourcePath), parentDirectoryOf(task.targetPath)];
+      const pair: [string, string] = [
+        this.parentDirectoryOf(task.sourcePath),
+        this.parentDirectoryOf(task.targetPath)
+      ];
       pairs.set(pair.join('\n'), pair);
     }
     for (const [sourceDir, targetDir] of pairs.values()) {

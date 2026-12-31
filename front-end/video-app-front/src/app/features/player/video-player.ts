@@ -17,18 +17,14 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { APP_PATHS } from '@core/constants/app-paths';
-import { VideoEditPanel, VideoEditPanelData } from '@shared/video/video-edit-panel/video-edit-panel';
+import { VideoEditPanel } from '@shared/video/video-edit-panel/video-edit-panel';
 import { SeriesPlaylist } from './series-playlist/series-playlist';
 import { VideoPlayerHost } from './video-player-host/video-player-host';
-import {
-  DeleteCheckPanelData,
-  DeleteType,
-  DeleteCheckPanel,
-} from '@shared/video/delete-check-panel/delete-check-panel';
+import { DeleteCheckPanel } from '@shared/video/delete-check-panel/delete-check-panel';
 import { ResultState, initialResultState } from '@core/graphql/result-state';
 import { VideoDetail, VideoMutationDetail } from '@core/api/catalog/catalog-api.model';
 import { VideoRecordViewDetail } from '@core/api/library/library-api.model';
-import { UNKNOWN_AUTHOR } from '@shared/video/unknown-author';
+import { UNKNOWN_AUTHOR } from '@core/constants/unknown-author';
 import { environment } from '@env/environment';
 import { Title } from '@angular/platform-browser';
 import { ToastService } from '@core/toast/toast.service';
@@ -40,6 +36,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { API_PATHS } from '@core/constants/api-paths';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
 import { LibraryApiService } from '@core/api/library/library-api.service';
+import { VideoEditPanelData, DeleteCheckPanelData, DeleteType } from '@shared/video/video.model';
 
 @Component({
   selector: 'app-video-player',

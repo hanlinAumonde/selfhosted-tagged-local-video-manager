@@ -18,7 +18,6 @@ import { ToastService } from '@core/toast/toast.service';
 import { ToastType } from '@core/toast/toast.model';
 import { folderNameRule } from '@shared/forms/folder-name.rules';
 
-/** The last row of a folder list while the user names a new folder to add to it. */
 @Component({
   selector: 'app-new-folder-row',
   imports: [FormField, FormRoot, MatIconModule],

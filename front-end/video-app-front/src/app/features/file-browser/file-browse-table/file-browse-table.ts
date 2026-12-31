@@ -23,8 +23,8 @@ import { BrowsedVideo, FileBrowseNode } from '@core/api/browsing/browsing-api.mo
 import { SortCriterion, isNodeLocked, nodeDirectory, selectableVideoIds } from '../file-browser.model';
 import { formatFileSize } from '@shared/ui/format';
 import { FileNodeMenu } from '../file-node-menu/file-node-menu';
+import { VISIBLE_TAGS_COUNT } from '@core/constants/file-browser';
 
-const VISIBLE_TAGS_COUNT = 3;
 
 @Component({
   selector: 'app-file-browse-table',

@@ -21,21 +21,9 @@ import { maxLengthRule } from '@shared/forms/form.rules';
 import { tagListRule } from '@shared/tags/tag.rules';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
 import { TagChipInput } from '@shared/tags/tag-chip-input/tag-chip-input';
+import { DirectorySearchCriteria, SearchPanelData } from '../file-browser.model';
 
-export interface SearchPanelData {
-  /** The directory the search runs in, in DB path format. */
-  directoryPath: string;
-}
 
-/**
- * What the search panel asks for. Blank fields are not filters — the panel always sends
- * all three, and the backend ignores the ones that would narrow nothing.
- */
-export interface DirectorySearchCriteria {
-  name: string;
-  author: string;
-  tags: string[];
-}
 
 @Component({
   selector: 'app-search-panel',

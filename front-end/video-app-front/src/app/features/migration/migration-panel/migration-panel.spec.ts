@@ -7,7 +7,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ApolloTestingController, ApolloTestingModule, TestOperation } from 'apollo-angular/testing';
 import { MockInstance } from 'vitest';
 
-import { MigrationPanel, MigrationPanelData, MigrationSourceVideo } from './migration-panel';
+import { MigrationPanel } from './migration-panel';
 import { ToastType } from '@core/toast/toast.model';
 import { ToastService } from '@core/toast/toast.service';
 import { MigrationTrackerService } from '../migration-tracker.service';
@@ -20,6 +20,7 @@ import {
 } from '@core/graphql/generated/graphql';
 import { aMigrationTask } from '@testing/migration-fixtures';
 import { apolloAsInTheApp } from '@testing/apollo-testing';
+import { MigrationPanelData, MigrationSourceVideo } from '../migration.model';
 
 /** Apollo hands results to subscribers asynchronously. */
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));

@@ -7,8 +7,7 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-
-const PAGE_LIST_SIZE = 5;
+import { PAGE_LIST_SIZE } from '@core/constants/pagination';
 
 @Component({
   selector: 'app-pagination',

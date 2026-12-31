@@ -10,7 +10,7 @@ import { VALIDATION_LIMITS } from '@core/constants/validation-limits';
 import { maxLengthRule } from '@shared/forms/form.rules';
 import { VideoUpdateEventService } from '@core/events/video-update-event.service';
 import { Pagination } from '@shared/ui/pagination/pagination';
-import { UNKNOWN_AUTHOR } from '@shared/video/unknown-author';
+import { UNKNOWN_AUTHOR } from '@core/constants/unknown-author';
 import { AuthorSearchDetail } from '@core/api/catalog/catalog-api.model';
 import { ResultState, initialResultState } from '@core/graphql/result-state';
 import { leavePagePastEnd, pageIn, sortIn, totalPagesOf } from '@shared/ui/paged-list';
@@ -18,22 +18,9 @@ import { APP_PATHS } from '@core/constants/app-paths';
 import { SearchModeSelect } from '../search-mode-select/search-mode-select';
 import { BarMenu } from '../bar-menu/bar-menu';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
+import { AUTHOR_SEARCH_SORT_OPTIONS } from '../search.model';
 
-const SORT_OPTIONS = [
-  { value: AuthorSortOption.LastUpdate, label: 'Last Updated' },
-  { value: AuthorSortOption.Name, label: 'Name' },
-];
 
-/** What the URL searches for; nothing is searched without a name. */
-function searchIn(params: ParamMap) {
-  return {
-    name: (params.get('name') ?? '').trim(),
-    sortBy: sortIn(params, SORT_OPTIONS),
-    page: pageIn(params),
-  };
-}
-
-/** Finds authors by name. As in the video search, the URL is the only place a search is kept. */
 @Component({
   selector: 'app-author-search',
   imports: [FormField, MatAutocompleteModule, MatIconModule, Pagination, RouterLink, SearchModeSelect, BarMenu],
@@ -46,10 +33,19 @@ export class AuthorSearch {
   private router = inject(Router);
   private events = inject(VideoUpdateEventService);
 
-  readonly sortOptions = SORT_OPTIONS;
+  readonly sortOptions = AUTHOR_SEARCH_SORT_OPTIONS;
   readonly authorPage = APP_PATHS.author;
 
-  private search$ = this.route.queryParamMap.pipe(map(searchIn));
+  /** What the URL searches for; nothing is searched without a name. */
+  private searchIn(params: ParamMap) {
+    return {
+      name: (params.get('name') ?? '').trim(),
+      sortBy: sortIn(params, AUTHOR_SEARCH_SORT_OPTIONS),
+      page: pageIn(params),
+    };
+  }
+
+  private search$ = this.route.queryParamMap.pipe(map(this.searchIn));
   search = toSignal(this.search$, { requireSync: true });
 
   // Computed on its own, so that another page or sort does not reset what is being typed.

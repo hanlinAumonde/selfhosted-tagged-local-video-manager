@@ -3,20 +3,8 @@ import { inject, Injectable } from "@angular/core";
 import { finalize, Observable, Subscription } from "rxjs";
 import { environment } from '@env/environment';
 import { API_PATHS } from '@core/constants/api-paths';
-
-// Browsers open at most 6 HTTP/1.1 connections per origin, shared by every tab, and
-// thumbnails share the origin with GraphQL and the video stream. A thumbnail that has
-// to be generated holds its connection for seconds, so a screenful of them would leave
-// every other request stalled in the browser's own queue. Capping thumbnails well below
-// 6 — across all tabs, since the connection pool is shared too — keeps the rest usable.
-const THUMBNAIL_SLOTS = 3;
-
-type Release = () => void;
-
-interface ThumbnailSlots {
-    /** Resolves once a slot is held; rejects if `signal` aborts while still waiting. */
-    acquire(signal: AbortSignal): Promise<Release>;
-}
+import { THUMBNAIL_SLOTS } from "@core/constants/thumbnail";
+import { Release, ThumbnailSlots } from './video.model';
 
 /** One cap for every tab of this origin, kept by the browser's lock manager. */
 class CrossTabSlots implements ThumbnailSlots {
@@ -24,7 +12,7 @@ class CrossTabSlots implements ThumbnailSlots {
 
     async acquire(signal: AbortSignal): Promise<Release> {
         for (let i = 0; i < THUMBNAIL_SLOTS; i++) {
-            const release = await this.hold(slotName(i), { ifAvailable: true });
+            const release = await this.hold(this.slotName(i), { ifAvailable: true });
             if (release) return release;
         }
         signal.throwIfAborted();
@@ -35,6 +23,10 @@ class CrossTabSlots implements ThumbnailSlots {
       All taken: queue on every slot and keep whichever frees first. Queueing on just one
       would leave this waiting behind a slow thumbnail while another slot sits idle.
     */
+    private slotName(index: number): string {
+        return `video-app:thumbnail-slot-${index}`;
+    }
+
     private holdFirstFreed(signal: AbortSignal): Promise<Release> {
         const withdraw = new AbortController();
         signal.addEventListener("abort", () => withdraw.abort(signal.reason), { once: true });
@@ -42,7 +34,7 @@ class CrossTabSlots implements ThumbnailSlots {
 
         return new Promise((resolve, reject) => {
             for (let i = 0; i < THUMBNAIL_SLOTS; i++) {
-                this.locks.request(slotName(i), { signal: withdraw.signal }, (): Promise<void> | undefined => {
+                this.locks.request(this.slotName(i), { signal: withdraw.signal }, (): Promise<void> | undefined => {
                     // A second slot granted before the others were withdrawn goes straight back.
                     if (granted) return undefined;
                     granted = true;
@@ -102,10 +94,6 @@ class TabSlots implements ThumbnailSlots {
             }, { once: true });
         });
     }
-}
-
-function slotName(index: number): string {
-    return `video-app:thumbnail-slot-${index}`;
 }
 
 @Injectable({

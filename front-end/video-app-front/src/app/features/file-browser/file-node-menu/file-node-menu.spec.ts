@@ -9,13 +9,14 @@ import { Subject } from 'rxjs';
 
 import { FileNodeMenu } from './file-node-menu';
 import { FileBrowseNode } from '@core/api/browsing/browsing-api.model';
-import { DeleteType, DeleteCheckPanel } from '@shared/video/delete-check-panel/delete-check-panel';
+import { DeleteCheckPanel } from '@shared/video/delete-check-panel/delete-check-panel';
 import { ToastService } from '@core/toast/toast.service';
 import { ToastType } from '@core/toast/toast.model';
 import { VideoEditPanel } from '@shared/video/video-edit-panel/video-edit-panel';
 import { MigrationPanel } from '@features/migration/migration-panel/migration-panel';
 import { BatchOperationPanel } from '../batch-operation-panel/batch-operation-panel';
 import { aBrowseNode } from '@testing/video-fixtures';
+import { DeleteType } from '@shared/video/video.model';
 
 @Component({
   imports: [FileNodeMenu, MatMenuModule],

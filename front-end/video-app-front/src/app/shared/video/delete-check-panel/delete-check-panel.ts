@@ -18,19 +18,8 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatRadioModule } from '@angular/material/radio';
 import { VideoUpdateEventService } from '@core/events/video-update-event.service';
 import { ToastType } from '@core/toast/toast.model';
+import { DeleteCheckPanelData, DeleteType } from '../video.model';
 
-export enum DeleteType {
-  Single = 'single',
-  Batch = 'batch',
-  Directory = 'directory'
-}
-
-export interface DeleteCheckPanelData {
-  deleteType: DeleteType;
-  videoCount?: number;
-  videoIds?: Set<string>;
-  directoryPath?: string;
-}
 
 @Component({
   selector: 'app-delete-check-panel',

@@ -19,11 +19,8 @@ import { ToastService } from '@core/toast/toast.service';
 import { folderNameRule } from '@shared/forms/folder-name.rules';
 import { ToastType } from '@core/toast/toast.model';
 import { ToastDisplayer } from '@shared/ui/toast-displayer/toast-displayer';
+import { NewFolderPanelData } from '../file-browser.model';
 
-export interface NewFolderPanelData {
-  /** The directory the folder goes into, in DB path format. */
-  parentPath: string;
-}
 
 @Component({
   selector: 'app-new-folder-panel',
