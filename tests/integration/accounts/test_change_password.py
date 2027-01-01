@@ -1,7 +1,7 @@
 """
 Journey: alice logs in on two devices, changes her password on one of them.
 
-Over real HTTP (httpx + ASGITransport against the app's GraphQL route), so the cookie
+Over real HTTP (httpx2 + ASGITransport against the app's GraphQL route), so the cookie
 really travels: Set-Cookie on login, the cookie on every later request.
 """
 

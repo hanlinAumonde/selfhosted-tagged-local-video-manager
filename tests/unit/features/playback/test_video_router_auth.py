@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
-import httpx
+import httpx2
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
@@ -56,8 +56,8 @@ def _app(store: SessionStore, services, settings) -> FastAPI:
 
 @pytest_asyncio.fixture
 async def client(session_store, services, test_settings):
-    transport = httpx.ASGITransport(app=_app(session_store, services, test_settings))
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+    transport = httpx2.ASGITransport(app=_app(session_store, services, test_settings))
+    async with httpx2.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
 
 
@@ -117,9 +117,9 @@ async def test_unreachable_session_store_is_503(services, test_settings):
     """
     redis = RedisService(RedisConfig(url=UNREACHABLE_REDIS_URL, socket_timeout=0.2))
     store = SessionStore(redis, test_settings.auth)
-    transport = httpx.ASGITransport(app=_app(store, services, test_settings))
+    transport = httpx2.ASGITransport(app=_app(store, services, test_settings))
     try:
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        async with httpx2.AsyncClient(transport=transport, base_url="http://test") as c:
             response = await c.get(PATHS[1], headers={"cookie": f"{test_settings.auth.cookie_name}=some-token"})
     finally:
         await redis.aclose()
