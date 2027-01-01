@@ -26,6 +26,15 @@ class MigrationPreflightInputModel(BaseModel):
             raise ValueError("source video ids must not repeat")
         return v
 
+    @field_validator("target_dir_relative_path", mode="after")
+    @classmethod
+    def validate_target_directory(cls, v: RelativePathInputModel) -> RelativePathInputModel:
+        # The root and a category only list what is configured. A category still resolves to
+        # a path, one relative to wherever the process runs, and files would land there.
+        if v.parsedPath is None or v.parsedPath[1] is None:
+            raise ValueError("the target directory must be inside a resource directory")
+        return v
+
 
 class CreateMigrationInputModel(MigrationPreflightInputModel):
     conflict_strategy: str | None = None

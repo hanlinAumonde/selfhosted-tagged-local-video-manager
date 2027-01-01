@@ -1,5 +1,5 @@
 """
-Account journeys run over real HTTP: httpx + ASGITransport against the app's GraphQL
+Account journeys run over real HTTP: httpx2 + ASGITransport against the app's GraphQL
 route, so the session cookie really travels — Set-Cookie on login, the cookie on every
 later request, each "device" an AsyncClient with its own cookie jar.
 
@@ -11,7 +11,7 @@ from collections.abc import AsyncGenerator, Callable
 from contextlib import AsyncExitStack
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import pytest_asyncio
 from fastapi import Depends, FastAPI
@@ -46,7 +46,7 @@ def graphql_http_app(
 class Device:
     """One browser: its own cookie jar, talking to the app over HTTP."""
 
-    def __init__(self, client: httpx.AsyncClient):
+    def __init__(self, client: httpx2.AsyncClient):
         self.client = client
 
     async def gql(self, query: str, variables: dict | None = None) -> dict[str, Any]:
@@ -62,7 +62,7 @@ class Device:
 async def new_device(graphql_http_app: FastAPI) -> AsyncGenerator[Callable[[], Device], None]:
     async with AsyncExitStack() as stack:
         def _new() -> Device:
-            client = httpx.AsyncClient(transport=httpx.ASGITransport(app=graphql_http_app), base_url="http://test")
+            client = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=graphql_http_app), base_url="http://test")
             stack.push_async_callback(client.aclose)
             return Device(client)
         yield _new

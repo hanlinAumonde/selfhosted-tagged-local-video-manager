@@ -10,11 +10,8 @@ import { ResultState, initialResultState } from '@core/graphql/result-state';
 import { SearchVideosDetail } from '@core/api/catalog/catalog-api.model';
 import { LibraryListKind } from '@core/api/library/library-api.model';
 import { leavePagePastEnd, pageIn, totalPagesOf } from '@shared/ui/paged-list';
+import { TEXT } from '../me.model';
 
-const TEXT: Record<LibraryListKind, { heading: string; empty: string }> = {
-  loved: { heading: 'Loved videos', empty: 'You have not loved any video yet' },
-  history: { heading: 'Watch history', empty: 'You have not watched any video yet' },
-};
 
 /** The profile page's Loved and History lists: the same page over two queries. */
 @Component({

@@ -131,6 +131,13 @@ query SearchInDirectory($input: SearchInDirectoryInput!) {
 """
 
 
+LIST_SUBDIRECTORIES = """
+query ListSubdirectories($input: RelativePathInput!) {
+  listSubdirectories(input: $input)
+}
+"""
+
+
 GET_DIRECTORY_METADATA = """
 query GetDirectoryMetadata($input: RelativePathInput!) {
   getDirectoryMetadata(input: $input) {

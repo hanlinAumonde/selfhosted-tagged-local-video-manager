@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { form, FormField, FormRoot, required, submit } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
@@ -40,6 +40,12 @@ export class Login {
     { submission: { action: () => this.login() } },
   );
 
+  /*
+    The submission ends with the backend's answer, but the page stays up until the navigation
+    that follows a login completes; the form must not come back to life in between.
+  */
+  protected busy = computed(() => this.loginForm().submitting() || this.auth.currentUser() !== null);
+
   constructor() {
     // Logged in here or in another tab of the app: either way, on to where the user was going.
     effect(() => {
@@ -48,7 +54,7 @@ export class Login {
   }
 
   submitForm() {
-    if (this.loginForm().submitting()) return;
+    if (this.busy()) return;
     submit(this.loginForm);
   }
 

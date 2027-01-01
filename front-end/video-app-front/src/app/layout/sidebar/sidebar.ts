@@ -6,13 +6,8 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { PageStateService } from '@core/storage/page-state.service';
 import { ROOT_MAIN_CONTAINER_ID } from '@core/constants/dom-ids';
 import { AuthService } from '@core/auth/auth.service';
+import { NavItem } from './sidebar.model';
 
-interface NavItem {
-  path: string;
-  label: string;
-  icon: string;
-  adminOnly?: boolean;
-}
 
 @Component({
   selector: 'app-sidebar',

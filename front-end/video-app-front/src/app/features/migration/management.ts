@@ -2,11 +2,8 @@ import { Component, signal, ChangeDetectionStrategy } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatIconModule } from '@angular/material/icon';
 import { MigrationTaskList } from './migration-task-list/migration-task-list';
+import { TaskCategory } from './migration.model';
 
-interface TaskCategory {
-  label: string;
-  icon: string;
-}
 
 @Component({
   selector: 'app-management',

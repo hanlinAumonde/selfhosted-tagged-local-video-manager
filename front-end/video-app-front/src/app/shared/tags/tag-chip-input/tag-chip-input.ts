@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { form, FormValueControl, ValidationError, FormField } from '@angular/forms/signals';
@@ -8,20 +9,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { validateTag, validateTagsArray } from '../tag.rules';
-import { TagSuggestion, VideoFilters } from '@core/api/catalog/catalog-api.model';
+import { TagSuggestion } from '@core/api/catalog/catalog-api.model';
 import { VALIDATION_LIMITS } from '@core/constants/validation-limits';
 import { maxLengthRule } from '@shared/forms/form.rules';
 import { initialResultState } from '@core/graphql/result-state';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
+import { WHOLE_LIBRARY } from '../tag.model';
 
-const WHOLE_LIBRARY: VideoFilters = { tags: [], author: '', title: '' };
 
-/**
- * Edits a list of tags as removable chips with an autocompleting input.
- *
- * The text being typed is deliberately not part of the value: a parent form stores the
- * committed list and nothing else, which is what lets the tag rules live in its schema.
- */
 @Component({
   selector: 'app-tag-chip-input',
   imports: [
@@ -31,6 +26,7 @@ const WHOLE_LIBRARY: VideoFilters = { tags: [], author: '', title: '' };
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    NgTemplateOutlet,
     FormField
 ],
   changeDetection: ChangeDetectionStrategy.Eager,

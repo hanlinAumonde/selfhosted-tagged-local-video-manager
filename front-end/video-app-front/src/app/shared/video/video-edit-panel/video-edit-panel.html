@@ -34,7 +34,7 @@
         <mat-autocomplete
           #authorAuto="matAutocomplete"
           (optionSelected)="selectAuthorSuggestion($event.option.value)">
-          @if(authorSuggestions().loading) {
+          @if(authorSuggestions().loading && model().author !== '') {
             <mat-option disabled>
               <mat-progress-spinner
                 diameter="20"

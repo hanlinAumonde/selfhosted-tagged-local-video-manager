@@ -1,4 +1,15 @@
-import { Component, inject, signal, computed, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
@@ -12,25 +23,13 @@ import { MigrationTrackerService } from '../migration-tracker.service';
 import { ToastService } from '@core/toast/toast.service';
 import { ToastType } from '@core/toast/toast.model';
 import { BrowsingApiService } from '@core/api/browsing/browsing-api.service';
-import { ConflictStrategy } from '../migration.model';
+import { MOUNT_DEPTH } from '@core/constants/migration';
+import { ConflictStrategy, MigrationPanelData, MigrationStep } from '../migration.model';
 import { MigrationApiService } from '@core/api/migration/migration-api.service';
-import { BrowseDirectoryDetail } from '@core/api/browsing/browsing-api.model';
 import { CreateMigrationDetail, MigrationPreflightDetail, MigrationPreflightItem } from '@core/api/migration/migration-api.model';
-import { ResultState } from '@core/graphql/result-state';
-
-export interface MigrationSourceVideo {
-  id: string;
-  name: string;
-  size: number;
-}
-
-/** One video is a single migration; more than one become a batch. */
-export interface MigrationPanelData {
-  videos: MigrationSourceVideo[];
-  sourceCurrentDir: string;
-}
-
-type Step = 'select' | 'preflight';
+import { initialResultState, ResultState } from '@core/graphql/result-state';
+import { ToastDisplayer } from '@shared/ui/toast-displayer/toast-displayer';
+import { NewFolderRow } from '../new-folder-row/new-folder-row';
 
 @Component({
   selector: 'app-migration-panel',
@@ -41,6 +40,8 @@ type Step = 'select' | 'preflight';
     MatProgressBarModule,
     MatRadioModule,
     MatTooltipModule,
+    NewFolderRow,
+    ToastDisplayer,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './migration-panel.html'
@@ -51,6 +52,7 @@ export class MigrationPanel {
   private browsingApi = inject(BrowsingApiService);
   private migrationApi = inject(MigrationApiService);
   private destroyRef = inject(DestroyRef);
+  private injector = inject(Injector);
   private toastService = inject(ToastService);
   private migrationTracker = inject(MigrationTrackerService);
 
@@ -62,27 +64,25 @@ export class MigrationPanel {
   private readonly nameById = new Map(this.videos.map(video => [video.id, video.name]));
 
   // --- Step Management ---
-  currentStep = signal<Step>('select');
+  currentStep = signal<MigrationStep>('select');
 
   // --- Step 1: Target Path Selection ---
   browsePath = signal<string[]>([]);
-  browseContents = signal<ResultState<BrowseDirectoryDetail>>({
-    loading: true, error: null, data: null
-  });
+  subdirectories = signal<ResultState<string[]>>(initialResultState([]));
   selectedTargetDir = signal<string | null>(null);
   dirFilter = signal('');
   sortAscending = signal(true);
+  namingNewFolder = signal(false);
+  private folderRows = viewChildren<ElementRef<HTMLElement>>('folderRow');
   private browseSubscription?: Subscription;
 
-  readonly visibleDirItems = computed(() => {
-    const keyword = this.dirFilter().trim().toLowerCase();
-    const dirs = this.browseContents().data?.filter(item => item.node.isDir) ?? [];
-    return dirs
-      .filter(item => !keyword || item.node.name.toLowerCase().includes(keyword))
-      .sort((a, b) => this.sortAscending()
-        ? a.node.name.localeCompare(b.node.name)
-        : b.node.name.localeCompare(a.node.name));
-  });
+  /** The root and a category only list what is configured; files cannot be put there. */
+  readonly inRealDirectory = computed(() => this.browsePath().length >= MOUNT_DEPTH);
+
+  readonly visibleDirs = computed(() =>
+    (this.subdirectories().data ?? [])
+      .filter(name => this.matchesFilter(name))
+      .sort((a, b) => this.sortAscending() ? a.localeCompare(b) : b.localeCompare(a)));
 
   // --- Step 2: Preflight Results ---
   preflight = signal<MigrationPreflightDetail | null>(null);
@@ -110,15 +110,17 @@ export class MigrationPanel {
     this.browsePath.set(path);
     // The keyword was typed against the previous listing; carrying it over would hide the new one.
     this.dirFilter.set('');
+    this.namingNewFolder.set(false);
+    this.subdirectories.set(initialResultState([]));
     // A slower listing for a directory the user already left would otherwise land after
     // the one they navigated to and overwrite it.
     this.browseSubscription?.unsubscribe();
     const relativePath = path.length > 0 ? path.join('/') : undefined;
-    this.browseSubscription = this.browsingApi.browseDirectoryQuery(relativePath, true, false)
+    this.browseSubscription = this.browsingApi.listSubdirectoriesQuery(relativePath)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
-          this.browseContents.set(result);
+          this.subdirectories.set(result);
         }
       });
   }
@@ -134,13 +136,28 @@ export class MigrationPanel {
   }
 
   selectCurrentDirectory() {
-    const path = this.browsePath();
-    if (path.length === 0) return;
-    this.selectedTargetDir.set(path.join('/'));
+    if (!this.inRealDirectory()) return;
+    this.selectedTargetDir.set(this.browsePath().join('/'));
   }
 
   toggleSort() {
     this.sortAscending.update(asc => !asc);
+  }
+
+  /** Added to the list as it stands: asking the backend again would only make it blink. */
+  addCreatedFolder(name: string) {
+    this.namingNewFolder.set(false);
+    this.subdirectories.update(state => ({ ...state, data: [...(state.data ?? []), name] }));
+    if (!this.matchesFilter(name)) this.dirFilter.set('');
+
+    afterNextRender(() => {
+      this.folderRows()[this.visibleDirs().indexOf(name)]?.nativeElement
+        .scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, { injector: this.injector });
+  }
+
+  private matchesFilter(name: string): boolean {
+    return name.toLowerCase().includes(this.dirFilter().trim().toLowerCase());
   }
 
   // ─── Preflight ─────────────────────────────────────────────────────

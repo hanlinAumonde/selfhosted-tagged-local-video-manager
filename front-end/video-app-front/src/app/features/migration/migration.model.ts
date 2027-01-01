@@ -1,4 +1,26 @@
+import { MigrationTaskItem } from '@core/api/migration/migration-api.model';
 import { MigrationStatusEnum } from '@core/graphql/generated/graphql';
+
+export interface MigrationSourceVideo {
+  id: string;
+  name: string;
+  size: number;
+}
+
+/** One video is a single migration; more than one become a batch. */
+export interface MigrationPanelData {
+  videos: MigrationSourceVideo[];
+  sourceCurrentDir: string;
+}
+
+export type MigrationStep = 'select' | 'preflight';
+
+/** What this tab knows about one migration it is following. */
+export interface FollowedMigration {
+  tasks: Map<string, MigrationTaskItem>;
+  completed: Set<string>;
+  ended: boolean;
+}
 
 export type ConflictStrategy = 'overwrite' | 'rename' | 'skip';
 
@@ -16,7 +38,13 @@ export interface MigrationStatusDisplay {
   icon: string;
   isTerminal: boolean;
   isActionable: boolean;
-}
+};
+
+export interface TaskCategory {
+  label: string;
+  icon: string;
+};
+
 
 export const MIGRATION_STATUS_MAP: Record<MigrationStatusEnum, MigrationStatusDisplay> = {
   [MigrationStatusEnum.Pending]:        { label: 'Pending',     color: 'text-gray-500',   icon: 'hourglass_empty', isTerminal: false, isActionable: true  },
@@ -31,13 +59,3 @@ export const MIGRATION_STATUS_MAP: Record<MigrationStatusEnum, MigrationStatusDi
 export const ACTIVE_MIGRATION_STATUSES: MigrationStatusEnum[] =
   (Object.keys(MIGRATION_STATUS_MAP) as MigrationStatusEnum[])
     .filter(status => !MIGRATION_STATUS_MAP[status].isTerminal);
-
-export function isMigrationTerminal(status: MigrationStatusEnum): boolean {
-  return MIGRATION_STATUS_MAP[status].isTerminal;
-}
-
-/** DB-format paths are '/'-joined, so the parent directory is a prefix cut. */
-export function parentDirectoryOf(path: string): string {
-  const cut = path.lastIndexOf('/');
-  return cut < 0 ? '' : path.slice(0, cut);
-}

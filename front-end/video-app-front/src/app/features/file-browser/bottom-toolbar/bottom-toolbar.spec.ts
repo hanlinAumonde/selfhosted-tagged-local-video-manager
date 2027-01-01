@@ -11,11 +11,12 @@ import { PathHistoryService } from '../path-history.service';
 import { ToastService } from '@core/toast/toast.service';
 import { ToastType } from '@core/toast/toast.model';
 import { BatchPanelVideoItem } from '@shared/series/series-edit.model';
-import { DeleteType, DeleteCheckPanel } from '@shared/video/delete-check-panel/delete-check-panel';
+import { DeleteCheckPanel } from '@shared/video/delete-check-panel/delete-check-panel';
 import { NewFolderPanel } from '../new-folder-panel/new-folder-panel';
 import { SearchPanel } from '../search-panel/search-panel';
 import { BatchOperationPanel } from '../batch-operation-panel/batch-operation-panel';
 import { MigrationPanel } from '@features/migration/migration-panel/migration-panel';
+import { DeleteType } from '@shared/video/video.model';
 
 interface ToolbarState {
   path?: string[];

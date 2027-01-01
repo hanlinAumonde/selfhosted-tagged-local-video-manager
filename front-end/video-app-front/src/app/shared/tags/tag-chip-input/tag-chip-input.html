@@ -56,13 +56,12 @@
         <span class="ml-2">Loading...</span>
       </mat-option>
     } @else if (suggestions().data && suggestions().data!.length > 0) {
-      @for (tag of suggestions().data; track tag.name) {
-        <mat-option [value]="tag.name">
-          <span class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-full text-sm">{{ tag.name }}</span>
-          @if (tag.count) {
-            <span class="text-sm text-gray-500 dark:text-gray-400"> ({{ tag.count }})</span>
-          }
-        </mat-option>
+      @if (suggestions().keyword) {
+        <ng-container [ngTemplateOutlet]="tagOptions" />
+      } @else {
+        <mat-optgroup label="You might be looking for">
+          <ng-container [ngTemplateOutlet]="tagOptions" />
+        </mat-optgroup>
       }
     } @else {
       <mat-option disabled>
@@ -72,5 +71,13 @@
         }
       </mat-option>
     }
+    <!-- Declared in here because the autocomplete only finds options declared among its content. -->
+    <ng-template #tagOptions>
+      @for (tag of suggestions().data; track tag.name) {
+        <mat-option [value]="tag.name">
+          <span class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-full text-sm">{{ tag.name }}</span>
+        </mat-option>
+      }
+    </ng-template>
   </mat-autocomplete>
 </div>

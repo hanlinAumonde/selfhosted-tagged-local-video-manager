@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 
-/** Picks one of a few options inside a search bar, without a frame of its own. */
 @Component({
   selector: 'app-bar-menu',
   imports: [MatIconModule, MatMenuModule],

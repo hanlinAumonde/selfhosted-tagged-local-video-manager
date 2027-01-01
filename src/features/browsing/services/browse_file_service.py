@@ -5,7 +5,11 @@ import re
 from src.config import Settings
 from src.errors import DatabaseOperationError, FileBrowseError, InputValidationError
 from src.logger import get_logger
-from src.constants.storage import NAME_SEPARATORS
+from src.constants.storage import (
+    HIDDEN_DIRECTORY_PREFIXES,
+    NAME_SEPARATORS,
+    SYSTEM_DIRECTORY_NAMES,
+)
 
 from src.features.browsing.services.dir_metadata_service import DirMetadataService
 from src.features.catalog.models.video_model import VideoModel
@@ -95,6 +99,62 @@ class BrowseFileService:
             raise FileBrowseError(f"Error accessing directory {abs_path}")
 
         return entries_out
+
+    async def list_subdirectories(self, abs_path: AbsolutePath) -> list[str]:
+        """
+        Name the folders one level below a path, as places files could be moved into.
+
+        A pure read, unlike ``get_node_list_in_directory``: nothing is catalogued, probed
+        or aggregated, so a folder is listed whether or not it holds a video.
+
+        :param abs_path: The root, a category, or a directory.
+        :type abs_path: AbsolutePath
+        :return: The names of the categories, of the category's mounts, or of the
+            directory's sub-directories, in no particular order.
+        :rtype: list[str]
+        :raises FileBrowseError: If the directory cannot be read.
+        """
+        if abs_path.is_root_level():
+            return list(self.resourceHandlerService.get_all_categories())
+        if abs_path.is_category_level():
+            return list(self.resourceHandlerService.get_pseudo_names(abs_path.category))
+
+        category = abs_path.category
+        handler = self.resourceHandlerService.get_handler(category)
+        fs_path = abs_path.FS_format_path()
+        try:
+            names = await handler.list_subdirectories(fs_path)
+        except Exception as e:
+            logger.exception(f"Error accessing directory {abs_path.get_path()}: {e}")
+            raise FileBrowseError(f"Error accessing directory {abs_path.get_path()}")
+
+        db_paths = {
+            name: handler.convert_to_DB_format_path(handler.join_path(fs_path, name))
+            for name in names
+        }
+        flags = await self.dirMetadataService.get_flags(category, db_paths.values())
+        exceptions = {name.casefold() for name in self.settings.hidden_directory_exceptions}
+        return [
+            name for name in names
+            if self._is_offered_as_target(name, flags[db_paths[name]], exceptions)
+        ]
+
+    @staticmethod
+    def _is_offered_as_target(name: str, flags: DirFlags, exceptions: set[str]) -> bool:
+        """
+        Whether a folder is a sensible place to move files into.
+
+        One a user deleted is not: a migration does not clear that mark, so the files
+        would arrive in a folder the browser keeps hiding.
+        """
+        folded = name.casefold()
+        if folded in SYSTEM_DIRECTORY_NAMES or flags.user_deleted:
+            return False
+        return (
+            flags.user_created
+            or folded in exceptions
+            or not name.startswith(HIDDEN_DIRECTORY_PREFIXES)
+        )
 
     async def _list_directory_level(self,
                                     abs_path: AbsolutePath,
@@ -350,7 +410,8 @@ class BrowseFileService:
         :return: The DB-format path of the created directory.
         :rtype: str
         :raises InputValidationError: If the parent is not a real directory, the name is
-            not a single usable segment, or something already occupies that name.
+            not a single usable segment or is reserved for the system, or something already
+            occupies that name.
         """
         if parent_path.is_root_level() or parent_path.is_category_level():
             raise InputValidationError(
@@ -367,6 +428,10 @@ class BrowseFileService:
             )
         if cleaned in (".", ".."):
             raise InputValidationError(field="name", issue=f"'{cleaned}' is not a folder name")
+        if cleaned.casefold() in SYSTEM_DIRECTORY_NAMES:
+            raise InputValidationError(
+                field="name", issue=f"'{cleaned}' is a name reserved for the system"
+            )
 
         category = parent_path.category
         handler = self.resourceHandlerService.get_handler(category)

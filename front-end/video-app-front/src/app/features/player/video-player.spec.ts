@@ -113,7 +113,7 @@ describe('VideoPlayer', () => {
       Then the page shows "Trip", "bob" as its author, "Holiday", "beach", "1.5K" and "Saga #3"
       And the tab title is "Trip - Tagged Local Video App"
       And the player streams "/video/stream/v1"
-      And the series panel lists "Saga"
+      And the series playlist lists "Saga"
     */
     await openVideo({
       name: 'Trip', author: 'bob', introduction: 'Holiday', tags: withTags('beach'), viewCount: 1520,
@@ -124,7 +124,7 @@ describe('VideoPlayer', () => {
     for (const part of ['Trip', 'bob', 'Holiday', 'beach', '1.5K', 'Saga #3', 'Author:']) expect(text()).toContain(part);
     expect(TestBed.inject(Title).getTitle()).toBe('Trip - Tagged Local Video App');
     expect(page().querySelector('video')!.getAttribute('src')).toMatch(/\/video\/stream\/v1$/);
-    expect(page().querySelector('app-series-panel h2')!.textContent!.trim()).toBe('Saga');
+    expect(page().querySelector('app-series-playlist h2')!.textContent!.trim()).toBe('Saga');
     // The first render of the player pulls in the whole Video.js chunk, slow under coverage.
   }, 20_000);
 
@@ -322,6 +322,33 @@ describe('VideoPlayer', () => {
     await settle();
 
     expect(page().querySelector('h1')!.textContent).toBe('Trip 2');
+  });
+
+  it('reloads the video when its series is changed through other videos', async () => {
+    /*
+      Given the page of video "v1", 3rd in series "Saga"
+      When "x" and "y" are updated and series "Epic" changed
+      Then "v1" is not asked for again
+      When "x" and "y" are updated and series "Saga" changed
+      Then "v1" is asked for again
+      When it arrives 1st in "Saga"
+      Then the page shows "Saga #1"
+    */
+    await openVideo({ seriesName: 'Saga', seriesOrder: 3 });
+    const events = TestBed.inject(VideoUpdateEventService);
+
+    events.emitUpdated(['x', 'y'], ['Epic']);
+    await settle();
+    apollo.expectNone(GetVideoByIdDocument);
+
+    events.emitUpdated(['x', 'y'], ['Saga']);
+    await settle();
+    const op = apollo.expectOne(GetVideoByIdDocument);
+    expect(op.operation.variables).toEqual({ videoId: 'v1' });
+    op.flushData({ getVideoById: aVideoDetail({ id: 'v1', seriesName: 'Saga', seriesOrder: 1 }) });
+    await settle();
+
+    expect(text()).toContain('Saga #1');
   });
 
   it('leaves for the home page when the video is deleted', async () => {

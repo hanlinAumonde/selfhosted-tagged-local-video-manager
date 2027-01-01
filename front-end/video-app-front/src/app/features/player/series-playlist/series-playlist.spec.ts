@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ApolloTestingController, ApolloTestingModule } from 'apollo-angular/testing';
 
-import { SeriesPanel } from './series-panel';
+import { SeriesPlaylist } from './series-playlist';
 import { GetSeriesVideosDocument } from '@core/graphql/generated/graphql';
 import { ThumbnailService } from '@shared/video/thumbnail.service';
 import { VideoUpdateEventService } from '@core/events/video-update-event.service';
@@ -13,14 +13,14 @@ const tick = () => new Promise<void>(resolve => setTimeout(resolve));
 const member = (id: string, seriesOrder: number | null, overrides: { duration?: number; isLocked?: boolean } = {}) =>
   ({ __typename: 'Video', id, name: id, seriesOrder, thumbnail: null, duration: 60, isLocked: false, ...overrides });
 
-describe('SeriesPanel', () => {
-  let fixture: ComponentFixture<SeriesPanel>;
+describe('SeriesPlaylist', () => {
+  let fixture: ComponentFixture<SeriesPlaylist>;
   let apollo: ApolloTestingController;
   let thumbnails: FakeThumbnails;
   let blobs: ReturnType<typeof fakeBlobUrls>;
   let scrolledTo: string[];
 
-  async function showPanel(seriesName: string | null, currentVideoId = 'v2') {
+  async function showPlaylist(seriesName: string | null, currentVideoId = 'v2') {
     blobs = fakeBlobUrls();
     thumbnails = new FakeThumbnails();
     scrolledTo = [];
@@ -32,7 +32,7 @@ describe('SeriesPanel', () => {
       providers: [provideRouter([]), { provide: ThumbnailService, useValue: thumbnails }],
     });
     apollo = apolloAsInTheApp();
-    fixture = TestBed.createComponent(SeriesPanel);
+    fixture = TestBed.createComponent(SeriesPlaylist);
     fixture.componentRef.setInput('seriesName', seriesName);
     fixture.componentRef.setInput('currentVideoId', currentVideoId);
     await settle();
@@ -67,9 +67,9 @@ describe('SeriesPanel', () => {
   it('shows nothing when the video is in no series', async () => {
     /*
       Given the video is in no series
-      Then the panel shows nothing and asks for no series
+      Then the playlist shows nothing and asks for no series
     */
-    await showPanel(null);
+    await showPlaylist(null);
 
     expect(text()).toBe('');
     apollo.verify();
@@ -78,12 +78,12 @@ describe('SeriesPanel', () => {
   it('lists the series with the current video highlighted and scrolled into view', async () => {
     /*
       Given the video "v2" is in series "Saga"
-      Then the panel shows "Saga" and is loading
+      Then the playlist shows "Saga" and is loading
       When the series arrives holding "v1" (1:05) and "v2", ordered 1 and 2
       Then it lists "1. v1" and "2. v2", with "v2" highlighted and scrolled into view
       And each entry links to its video page
     */
-    await showPanel('Saga', 'v2');
+    await showPlaylist('Saga', 'v2');
     expect(text()).toContain('Saga');
     expect(isLoading()).toBe(true);
 
@@ -100,11 +100,11 @@ describe('SeriesPanel', () => {
     /*
       Given the video is in series "Saga"
       When the series fails to load
-      Then the panel says "Failed to load series"
+      Then the playlist says "Failed to load series"
       Given instead the series "Empty" holds no videos
-      Then the panel says "No videos in this series."
+      Then the playlist says "No videos in this series."
     */
-    await showPanel('Saga');
+    await showPlaylist('Saga');
     apollo.expectOne(GetSeriesVideosDocument).networkError(new Error('down'));
     await settle();
     expect(text()).toContain('Failed to load series');
@@ -121,7 +121,7 @@ describe('SeriesPanel', () => {
       Then the entry of "busy" links to "/video/busy"
       And it shows no migration spinner and no migration hint
     */
-    await showPanel('Saga');
+    await showPlaylist('Saga');
     await answer('Saga', member('v1', 1), member('busy', 2, { isLocked: true }));
 
     const busy = entry('busy');
@@ -140,7 +140,7 @@ describe('SeriesPanel', () => {
       When the series arrives in a new order
       Then the new order is listed
     */
-    await showPanel('Saga', 'v2');
+    await showPlaylist('Saga', 'v2');
     await answer('Saga', member('v1', 1), member('v2', 2));
     const events = TestBed.inject(VideoUpdateEventService);
 
@@ -157,15 +157,40 @@ describe('SeriesPanel', () => {
     expect(listed()).toEqual(['1. v2', '2. v1']);
   });
 
+  it('reloads when videos it does not list yet join its series', async () => {
+    /*
+      Given series "Saga" holding "v1" and "v2" is listed, for current video "v2"
+      When "v3" and "v4" are updated and series "Epic" changed
+      Then the series is not asked for again
+      When "v3" and "v4" are updated and series "Saga" changed
+      Then the series is asked for again
+      When it arrives holding "v1", "v2", "v3" and "v4"
+      Then all four are listed
+    */
+    await showPlaylist('Saga', 'v2');
+    await answer('Saga', member('v1', 1), member('v2', 2));
+    const events = TestBed.inject(VideoUpdateEventService);
+
+    events.emitUpdated(['v3', 'v4'], ['Epic']);
+    await settle();
+    apollo.verify();
+
+    events.emitUpdated(['v3', 'v4'], ['Saga']);
+    await settle();
+    await answer('Saga', member('v1', 1), member('v2', 2), member('v3', 3), member('v4', 4));
+
+    expect(listed()).toEqual(['1. v1', '2. v2', '3. v3', '4. v4']);
+  });
+
   it('shows the thumbnails of its videos and releases them when it goes away', async () => {
     /*
       Given series "Saga" holding "v1" and "v2" is listed
       When the thumbnail of "v1" arrives
       Then "v1" shows it and "v2" the default icon
-      When the panel is destroyed
+      When the playlist is destroyed
       Then the thumbnail of "v1" is released
     */
-    await showPanel('Saga');
+    await showPlaylist('Saga');
     await answer('Saga', member('v1', 1), member('v2', 2));
 
     thumbnails.arrive('v1');

@@ -145,11 +145,11 @@ describe('CatalogApiService', () => {
       /*
         Given tags are suggested for the videos tagged "sea"
         When nothing is typed
-        Then the tags related to "sea" are suggested, with their counts
+        Then the tags related to "sea" are suggested
         When the videos become those tagged "sea" and "beach"
         Then the tags related to both are asked for at once
         When the user types "ca" and 500ms pass
-        Then the tags matching "ca" are suggested, without counts
+        Then the tags matching "ca" are suggested
         When the videos become those by "bob"
         Then nothing is asked for while "ca" is still there
         When the input is cleared and 500ms pass
@@ -160,7 +160,7 @@ describe('CatalogApiService', () => {
       const suggestions = record(service.tagSuggestionsQuery(typed, videos));
       const askedAbout = () => {
         const op = apollo.expectOne(RelatedTagsDocument);
-        op.flushData({ relatedTags: [tag('sun', 7)] });
+        op.flushData({ relatedTags: [{ __typename: 'VideoTag', name: 'sun' }] });
         return op.operation.variables['input'];
       };
 
@@ -168,7 +168,7 @@ describe('CatalogApiService', () => {
       await vi.advanceTimersByTimeAsync(500);
       expect(askedAbout()).toMatchObject({ tags: ['sea'] });
       await tick();
-      expect(suggestions.results.at(-1)?.data).toMatchObject([{ name: 'sun', count: 7 }]);
+      expect(suggestions.results.at(-1)?.data).toEqual([{ __typename: 'VideoTag', name: 'sun' }]);
 
       videos.next({ tags: ['sea', 'beach'], author: '', title: '' });
       expect(askedAbout()).toMatchObject({ tags: ['sea', 'beach'] });
@@ -203,9 +203,9 @@ describe('CatalogApiService', () => {
 
       typed.next('');
       await vi.advanceTimersByTimeAsync(500);
-      apollo.expectOne(RelatedTagsDocument).flushData({ relatedTags: [tag('sun', 7)] });
+      apollo.expectOne(RelatedTagsDocument).flushData({ relatedTags: [{ __typename: 'VideoTag', name: 'sun' }] });
       await tick();
-      expect(suggestions.results.at(-1)).toMatchObject({ keyword: '', data: [{ name: 'sun', count: 7 }] });
+      expect(suggestions.results.at(-1)).toMatchObject({ keyword: '', data: [{ name: 'sun' }] });
 
       typed.next('ca');
       await vi.advanceTimersByTimeAsync(500);

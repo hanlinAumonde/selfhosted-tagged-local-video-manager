@@ -51,6 +51,23 @@ class BaseResourceHandler(ABC):
         ...
 
     @abstractmethod
+    async def list_subdirectories(self, path: str) -> list[str]:
+        """
+        Name the sub-directories of one directory, reading nothing else about them.
+
+        Separate from ``list_directory`` because that one reads the size and mtime of
+        every file, which a caller only after folders would pay for and throw away.
+
+        :param path: FS-format path of the directory to list.
+        :type path: str
+        :return: The name of each sub-directory, in no particular order.
+        :rtype: list[str]
+        :raises FileNotFoundError: If there is no such directory; object storage cannot
+            tell a missing directory from an empty one and returns an empty list.
+        """
+        ...
+
+    @abstractmethod
     async def walk(self, path: str) -> AsyncIterator[list[FileInfo]]:
         """
         Every file and directory below ``path``, in batches.

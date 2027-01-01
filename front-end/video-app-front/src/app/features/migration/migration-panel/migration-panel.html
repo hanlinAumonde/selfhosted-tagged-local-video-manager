@@ -37,11 +37,11 @@
       </div>
 
       <!-- Directory List -->
-      @if (browseContents().loading) {
+      @if (subdirectories().loading) {
         <div class="flex justify-center py-8">
           <mat-icon class="text-2xl text-gray-400 animate-spin" fontIcon="sync"></mat-icon>
         </div>
-      } @else if (browseContents().error) {
+      } @else if (subdirectories().error) {
         <div class="text-center py-8 text-red-500">
           <mat-icon fontIcon="error_outline" class="text-2xl"></mat-icon>
           <p class="text-sm mt-1">Failed to load directories</p>
@@ -75,25 +75,43 @@
             <mat-icon [fontIcon]="sortAscending() ? 'arrow_upward' : 'arrow_downward'" class="text-base!"></mat-icon>
             Name
           </button>
+          <button
+            matButton
+            type="button"
+            [disabled]="!inRealDirectory()"
+            [title]="inRealDirectory() ? 'Create a new folder here' : 'Enter a resource directory first'"
+            (click)="namingNewFolder.set(true)"
+          >
+            <mat-icon fontIcon="create_new_folder"></mat-icon>
+            New folder
+          </button>
         </div>
 
         <div class="max-h-75 overflow-y-auto border border-gray-200 dark:border-neutral-700 rounded-lg">
-          @if (visibleDirItems().length === 0) {
-            <div class="text-center py-6 text-gray-400 text-sm">
-              {{ dirFilter().trim() ? 'No matching folders' : 'No subdirectories' }}
-            </div>
-          } @else {
-            @for (item of visibleDirItems(); track item.node.id) {
-              <button
-                class="w-full flex items-center gap-2 px-3 py-2 hover:bg-gray-100 dark:hover:bg-neutral-700
-                       border-b border-gray-100 dark:border-neutral-700 last:border-b-0 cursor-pointer
-                       bg-transparent text-left"
-                (click)="navigateInto(item.node.name)"
-              >
-                <mat-icon fontIcon="folder" class="text-amber-500"></mat-icon>
-                <span class="truncate">{{ item.node.name }}</span>
-              </button>
+          @for (name of visibleDirs(); track name) {
+            <button
+              #folderRow
+              class="w-full flex items-center gap-2 px-3 py-2 hover:bg-gray-100 dark:hover:bg-neutral-700
+                     border-b border-gray-100 dark:border-neutral-700 last:border-b-0 cursor-pointer
+                     bg-transparent text-left"
+              (click)="navigateInto(name)"
+            >
+              <mat-icon fontIcon="folder" class="text-amber-500"></mat-icon>
+              <span class="truncate">{{ name }}</span>
+            </button>
+          } @empty {
+            @if (!namingNewFolder()) {
+              <div class="text-center py-6 text-gray-400 text-sm">
+                {{ dirFilter().trim() ? 'No matching folders' : 'No subdirectories' }}
+              </div>
             }
+          }
+          @if (namingNewFolder()) {
+            <app-new-folder-row
+              [parentPath]="browsePath().join('/')"
+              (created)="addCreatedFolder($event)"
+              (cancelled)="namingNewFolder.set(false)"
+            />
           }
         </div>
       }
@@ -201,7 +219,7 @@
         matButton="outlined"
         type="button"
         (click)="selectCurrentDirectory()"
-        [disabled]="browsePath().length === 0"
+        [disabled]="!inRealDirectory()"
       >
         Select this directory
       </button>
@@ -238,3 +256,4 @@
     }
   </span>
 </mat-dialog-actions>
+<app-toast-displayer />

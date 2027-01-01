@@ -23,3 +23,26 @@ if (!window.ResizeObserver) {
     disconnect() {}
   };
 }
+
+// jsdom exposes plain arrays for track lists. Video.js subscribes to track changes on attach.
+for (const key of ['audioTracks', 'textTracks']) {
+  const prototype = HTMLMediaElement.prototype;
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+  const getTracks = descriptor?.get;
+  if (!getTracks) continue;
+  Object.defineProperty(prototype, key, {
+    ...descriptor,
+    get() {
+      const tracks = getTracks.call(this);
+      if (Array.isArray(tracks) && !('addEventListener' in tracks)) {
+        const events = new EventTarget();
+        Object.assign(tracks, {
+          addEventListener: events.addEventListener.bind(events),
+          removeEventListener: events.removeEventListener.bind(events),
+          dispatchEvent: events.dispatchEvent.bind(events),
+        });
+      }
+      return tracks;
+    },
+  });
+}

@@ -64,6 +64,23 @@ describe('VideoUpdateEventService', () => {
       await vi.waitFor(() => expect(otherTab.received).toEqual([expected]));
     });
 
+    it('tells every tab which series an update changed', async () => {
+      /*
+        Given this tab listens on onUpdated()
+        And another tab listens on the video update channel
+        When emitUpdated() is called with videos "v1" and "v2" and series "Saga" and "Epic"
+        Then both tabs receive an Updated event for "v1" and "v2" naming series "Saga" and "Epic"
+      */
+      const updated = record(service.onUpdated());
+      const otherTab = openOtherTab();
+
+      service.emitUpdated(['v1', 'v2'], ['Saga', 'Epic']);
+
+      const expected = { type: Updated, videoIds: ['v1', 'v2'], seriesNames: ['Saga', 'Epic'] };
+      expect(updated.events).toEqual([expected]);
+      await vi.waitFor(() => expect(otherTab.received).toEqual([expected]));
+    });
+
     it('delivers deleted videos and a deleted directory as Deleted events', async () => {
       /*
         Given this tab listens on onDeleted() and onUpdated()

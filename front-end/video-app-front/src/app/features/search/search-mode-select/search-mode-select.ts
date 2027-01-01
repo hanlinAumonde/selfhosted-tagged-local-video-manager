@@ -1,21 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
-import { APP_PATHS } from '@core/constants/app-paths';
 import { BarMenu } from '../bar-menu/bar-menu';
+import { MODES, PAGES, SearchMode } from '../search.model';
 
-type SearchMode = 'videos' | 'authors';
 
-const MODES: { value: SearchMode; label: string }[] = [
-  { value: 'videos', label: 'Videos' },
-  { value: 'authors', label: 'Authors' },
-];
-
-const PAGES: Record<SearchMode, string> = {
-  videos: APP_PATHS.videoSearch,
-  authors: APP_PATHS.authorSearch,
-};
-
-/** What the search page searches for. Each mode is a page of its own, opened empty. */
 @Component({
   selector: 'app-search-mode-select',
   imports: [BarMenu],

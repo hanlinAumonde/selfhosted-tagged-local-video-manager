@@ -9,14 +9,9 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { initialResultState } from '@core/graphql/result-state';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
+import { SERIES_NAME_SUGGESTION_LIMIT } from '@core/constants/suggestion-limit';
 
-const SUGGESTION_LIMIT = 10;
 
-/**
- * Series name field with prefix-matched suggestions, shared by the single-video and batch
- * panels. Picking a suggestion is reported separately from typing, because a caller that
- * tracks series membership has to tell "joined an existing series" from "named a new one".
- */
 @Component({
   selector: 'app-series-name-input',
   imports: [
@@ -43,7 +38,7 @@ export class SeriesNameInput implements FormValueControl<string> {
     toObservable(this.value).pipe(
       debounceTime(300),
       distinctUntilChanged(),
-      switchMap(prefix => this.catalogApi.searchSeriesByPrefixQuery(prefix ?? '', SUGGESTION_LIMIT)),
+      switchMap(prefix => this.catalogApi.searchSeriesByPrefixQuery(prefix ?? '', SERIES_NAME_SUGGESTION_LIMIT)),
     ),
     { initialValue: initialResultState<string[]>([]) },
   );

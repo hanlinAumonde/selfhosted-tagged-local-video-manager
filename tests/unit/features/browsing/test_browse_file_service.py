@@ -202,7 +202,11 @@ async def test_zero_duration_is_backfilled_on_browse(
 async def test_directories_lead_the_listing_then_video_files(
     browse_svc, init_db, local_resource_handler_service, local_resource_dir,
 ):
-    """Videos are resolved as one batch, so they trail the sub-directories."""
+    """
+    Given a subdirectory and two videos in either filesystem order
+    When the directory is browsed
+    Then the subdirectory comes first, followed by each video exactly once
+    """
     handler = local_resource_handler_service.get_handler("Test-category")
     root_fs = str(local_resource_dir).replace("\\", "/")
     abs_path = AbsolutePath.from_existing_path(
@@ -212,7 +216,8 @@ async def test_directories_lead_the_listing_then_video_files(
     nodes = await browse_svc.get_node_list_in_directory(abs_path)
     names = [_entry_name(n) for n in nodes]
 
-    assert names == ["subdir", "movie_a", "movie_b"]
+    assert names[0] == "subdir"
+    assert sorted(names[1:]) == ["movie_a", "movie_b"]
 
 
 # -----------------------------------------------------------------------

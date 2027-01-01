@@ -192,6 +192,12 @@ subscription MigrationProgress($input: MigrationActionInput!) {{
 # Browsing: folders and search inside a directory
 # -----------------------------------------------------------------------
 
+LIST_SUBDIRECTORIES = """
+query ListSubdirectories($input: RelativePathInput!) {
+  listSubdirectories(input: $input)
+}
+"""
+
 CREATE_DIRECTORY = """
 mutation CreateDirectory($input: CreateDirectoryInput!) {
   createDirectory(input: $input) { success name path }

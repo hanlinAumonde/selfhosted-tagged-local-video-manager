@@ -1,0 +1,44 @@
+<form [formRoot]="folderForm" class="px-3 py-2">
+  <div class="flex items-center gap-2">
+    <mat-icon fontIcon="folder" class="text-amber-500"></mat-icon>
+    <input
+      #nameInput
+      type="text"
+      class="flex-1 min-w-0 px-2 py-1 text-sm bg-transparent outline-none rounded border
+             border-gray-200 dark:border-neutral-700 focus:border-blue-500"
+      aria-label="Folder name"
+      placeholder="Folder name"
+      autocomplete="off"
+      [formField]="folderForm.name"
+      (input)="reveal('instant')"
+    />
+    <button
+      type="submit"
+      class="flex items-center p-1 rounded bg-transparent text-green-600 cursor-pointer
+             hover:bg-gray-100 dark:hover:bg-neutral-700 disabled:opacity-40 disabled:cursor-default"
+      aria-label="Create folder"
+      title="Create"
+      [disabled]="folderForm().invalid() || folderForm().submitting()"
+    >
+      <mat-icon fontIcon="check"></mat-icon>
+    </button>
+    <button
+      type="button"
+      class="flex items-center p-1 rounded bg-transparent text-gray-500 cursor-pointer
+             hover:bg-gray-100 dark:hover:bg-neutral-700 disabled:opacity-40 disabled:cursor-default"
+      aria-label="Cancel new folder"
+      title="Cancel"
+      [disabled]="folderForm().submitting()"
+      (click)="cancelled.emit()"
+    >
+      <mat-icon fontIcon="close"></mat-icon>
+    </button>
+  </div>
+  <!-- Always takes its line: the row sits at the scrolled-to end of the list, where a line
+       added later would be cut off. -->
+  <div class="ml-8 mt-1 min-h-4 text-xs text-red-500">
+    @if (folderForm.name().invalid() && (folderForm.name().dirty() || folderForm.name().touched())) {
+      <p role="alert">{{ folderForm.name().errors()[0].message }}</p>
+    }
+  </div>
+</form>

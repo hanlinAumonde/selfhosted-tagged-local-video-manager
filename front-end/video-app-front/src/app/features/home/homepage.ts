@@ -16,10 +16,8 @@ import { VideoUpdateType } from '@core/events/video-update-event.model';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, merge, startWith, Subject, switchMap } from 'rxjs';
+import { PICK_TAGS_STORAGE_PREFIX, RANDOM_PICKS_BATCH_SIZE } from '@core/constants/homepage';
 
-const PICK_TAGS_STORAGE_PREFIX = 'homepage-pick-tags:';
-/** Mirrors page_size_default.homepage_videos in the backend's config.yaml. */
-const RANDOM_PICKS_BATCH_SIZE = 10;
 
 @Component({
   selector: 'app-homepage',

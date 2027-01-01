@@ -4,7 +4,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '@core/auth/auth.service';
 
-/** The user's own page: a navigation of its sub-pages beside the one open. */
 @Component({
   selector: 'app-me',
   imports: [RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatIconModule],

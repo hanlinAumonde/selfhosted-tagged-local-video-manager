@@ -22,10 +22,7 @@ import { formatDuration, formatFileSize } from '@shared/ui/format';
 import { FileNodeMenu } from '../file-node-menu/file-node-menu';
 import { FileThumbnail } from '@shared/video/file-thumbnail/file-thumbnail';
 
-/**
- * Thumbnail view of a file browser listing. Shares its inputs, outputs and operations
- * menu with `FileBrowseTable`, so `FileBrowser` can swap one for the other freely.
- */
+
 @Component({
   selector: 'app-file-browse-grid',
   imports: [
@@ -42,13 +39,11 @@ import { FileThumbnail } from '@shared/video/file-thumbnail/file-thumbnail';
   templateUrl: './file-browse-grid.html'
 })
 export class FileBrowseGrid {
-  // --- Inputs ---
   directoryContents = input.required<ResultState<FileBrowseNode[]>>();
   sortCriteria = input.required<SortCriterion>();
   selectedIds = input.required<Set<string>>();
   currentPath = input.required<string[]>();
 
-  // --- Outputs ---
   sort = output<number>();
   refresh = output<void>();
   nodeClick = output<FileBrowseNode>();

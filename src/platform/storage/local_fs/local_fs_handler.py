@@ -67,6 +67,20 @@ class LocalFSResourceHandler(BaseResourceHandler):
     async def list_directory(self, path: str) -> list[FileInfo]:
         return await asyncio.to_thread(self._scan, path)
 
+    async def list_subdirectories(self, path: str) -> list[str]:
+        def _names() -> list[str]:
+            names: list[str] = []
+            with os.scandir(path) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir():
+                            names.append(entry.name)
+                    except OSError as e:
+                        logger.warning(f"Skipping unreadable entry {entry.path}: {e}")
+            return names
+
+        return await asyncio.to_thread(_names)
+
     async def walk(self, path: str) -> AsyncIterator[list[FileInfo]]:
         """One batch per directory. Only the root failing is an error: an unreadable
         sub-directory is logged and skipped, so one bad folder does not hide a tree."""

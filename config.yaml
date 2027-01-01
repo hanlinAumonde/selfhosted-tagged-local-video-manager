@@ -83,6 +83,10 @@ video_extensions:
   - .mpeg
   - .ts
 
+# Folders whose name starts with ".", "$" or "@" are not offered as migration targets, unless
+# their exact name is listed here. System folders (e.g. "@eaDir") stay hidden regardless.
+hidden_directory_exceptions: []
+
 # Validation rules (sync with frontend environment.ts)
 validation:
   name_max_length: 200

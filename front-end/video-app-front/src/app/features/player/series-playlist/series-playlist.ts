@@ -23,12 +23,12 @@ import { VideoUpdateEvent } from '@core/events/video-update-event.model';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
 
 @Component({
-  selector: 'app-series-panel',
+  selector: 'app-series-playlist',
   imports: [RouterLink, MatIconModule, MatProgressSpinnerModule],
   changeDetection: ChangeDetectionStrategy.Eager,
-  templateUrl: './series-panel.html',
+  templateUrl: './series-playlist.html',
 })
-export class SeriesPanel implements AfterViewInit {
+export class SeriesPlaylist implements AfterViewInit {
   private catalogApi = inject(CatalogApiService);
   private thumbnailService = inject(ThumbnailService);
   private videoUpdateEventService = inject(VideoUpdateEventService);
@@ -94,7 +94,7 @@ export class SeriesPanel implements AfterViewInit {
         }
       });
 
-    // Blob URLs pin their image in memory until revoked, long after the panel is gone.
+    // Blob URLs pin their image in memory until revoked, long after the playlist is gone.
     this.destroyRef.onDestroy(() => {
       for (const url of this.thumbnailCache.values()) {
         if (url !== this.defaultThumbnail) URL.revokeObjectURL(url);
@@ -107,6 +107,9 @@ export class SeriesPanel implements AfterViewInit {
   }
 
   private isAffected(event: VideoUpdateEvent): boolean {
+    // A video joining the series is not listed yet, so only the series name can tell.
+    const name = this.seriesName();
+    if (name && event.seriesNames?.includes(name)) return true;
     if (event.videoIds.length === 0) return false;
     const touched = new Set(event.videoIds);
     const currentId = this.currentVideoId();

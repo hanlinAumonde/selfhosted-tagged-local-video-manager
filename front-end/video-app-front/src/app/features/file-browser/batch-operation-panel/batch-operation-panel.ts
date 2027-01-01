@@ -37,13 +37,8 @@ import { SeriesReorderList } from '@shared/series/series-reorder-list/series-reo
 import { TagChipInput } from '@shared/tags/tag-chip-input/tag-chip-input';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
 import { BrowsingApiService } from '@core/api/browsing/browsing-api.service';
+import { BatchPanelData } from '../file-browser.model';
 
-export interface BatchPanelData {
-  mode: 'videos' | 'directory';
-  videos?: Set<string>;
-  videoItems?: ReadonlyArray<BatchPanelVideoItem>;
-  selectedDirectoryPath?: string;
-}
 
 @Component({
   selector: 'app-batch-tags-panel',
@@ -244,6 +239,13 @@ export class BatchOperationPanel {
     return { clear: false, name, orders };
   }
 
+  /** The series the operation writes to: the one joined and every one the selection leaves. */
+  private changedSeriesNames(operation: SeriesOperationInput | undefined): string[] {
+    if (!operation) return [];
+    const left = this.existingSeriesNames();
+    return operation.name ? [...new Set([operation.name, ...left])] : left;
+  }
+
   handleSave() {
     if (this.batchForm().submitting()) return;
     submit(this.batchForm);
@@ -289,7 +291,10 @@ export class BatchOperationPanel {
             switch (resultType) {
               case BatchResultType.Success:
               case BatchResultType.PartialSuccess:
-                this.videoUpdateEventService.emitUpdated(Array.from(this.videoIds));
+                this.videoUpdateEventService.emitUpdated(
+                  Array.from(this.videoIds),
+                  this.changedSeriesNames(seriesOperation)
+                );
                 if (resultType === BatchResultType.PartialSuccess) {
                   this.toastService.emitNewToast(
                     `Batch update completed with partial success, some videos may not have been updated.

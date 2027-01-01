@@ -1,8 +1,6 @@
 import { maxLengthError, requiredError, SchemaPath, validate } from '@angular/forms/signals';
+import { FOLDER_NAME_SEPARATORS, SYSTEM_FOLDER_NAMES } from '@core/constants/folder-name';
 import { VALIDATION_LIMITS } from '@core/constants/validation-limits';
-
-/** Characters that would make a folder name address something other than one child. */
-const FOLDER_NAME_SEPARATORS = ['/', '\\'];
 
 /**
  * Mirrors the rules the backend enforces on a new folder name, so the dialog can say
@@ -20,6 +18,9 @@ export function folderNameRule(path: SchemaPath<string>): void {
     }
     if (trimmed === '.' || trimmed === '..') {
       return { kind: 'folderRelativeReference', message: 'That is not a folder name' };
+    }
+    if (SYSTEM_FOLDER_NAMES.includes(trimmed.toLowerCase())) {
+      return { kind: 'folderReserved', message: 'That name is reserved for the system' };
     }
     const max = VALIDATION_LIMITS.NAME_MAX_LENGTH;
     if (trimmed.length > max) {

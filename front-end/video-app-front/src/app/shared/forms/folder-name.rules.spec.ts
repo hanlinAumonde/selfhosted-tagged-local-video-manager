@@ -97,6 +97,17 @@ describe("folderNameRule", () => {
         expect(errorKinds(errors)).toEqual(["folderSeparator"]);
     });
 
+    it.each(["@eaDir", "SYSTEM VOLUME INFORMATION", " lost+found "])(
+        "rejects %s, which the system reserves",
+        name => {
+            // Given the folder name rule
+            // When the field holds a system folder's name, in any letter case and padding
+            const errors = stringRuleErrors(folderNameRule, name);
+            // Then it reports `folderReserved`
+            expect(errorKinds(errors)).toEqual(["folderReserved"]);
+        },
+    );
+
     it("accepts an ordinary folder name", () => {
         // Given the folder name rule
         // When the field holds "Season 1"

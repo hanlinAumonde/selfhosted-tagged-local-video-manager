@@ -1,10 +1,7 @@
 import { SchemaPath, validate } from '@angular/forms/signals';
 import { VALIDATION_LIMITS } from '@core/constants/validation-limits';
+import { ValidationResult } from './tag.model';
 
-export interface ValidationResult {
-  valid: boolean;
-  error?: string;
-}
 
 /** Caps how many tags a field may hold. This rule used to live outside the form, in a computed. */
 export function tagListRule(path: SchemaPath<string[]>): void {

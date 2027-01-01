@@ -5,7 +5,6 @@ import {
   FileBrowseNode,
 } from '@core/api/browsing/browsing-api.model';
 import { BatchPanelVideoItem } from '@shared/series/series-edit.model';
-import { DirectorySearchCriteria } from './search-panel/search-panel';
 import { PageStateService } from '@core/storage/page-state.service';
 import { initialResultState } from '@core/graphql/result-state';
 import {
@@ -15,6 +14,7 @@ import {
   comparatorBySortOption,
   isNodeLocked,
   selectableVideoIds,
+  DirectorySearchCriteria,
 } from './file-browser.model';
 import { BottomToolbar } from './bottom-toolbar/bottom-toolbar';
 import { FileBrowseTable } from './file-browse-table/file-browse-table';
@@ -28,9 +28,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge, Subscription } from 'rxjs';
 import { ToastType } from '@core/toast/toast.model';
 import { BrowsingApiService } from '@core/api/browsing/browsing-api.service';
+import { REFRESH_STATE_KEY, VIEW_MODE_STORAGE_KEY } from '@core/constants/file-browser';
 
-const VIEW_MODE_STORAGE_KEY = 'file-browser-view-mode';
-const REFRESH_STATE_KEY = '/management_refresh_key_scroll_position';
+
 
 @Component({
   selector: 'app-file-browser',

@@ -9,13 +9,14 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ApolloTestingController, ApolloTestingModule, TestOperation } from 'apollo-angular/testing';
 import { MockInstance } from 'vitest';
 
-import { BatchOperationPanel, BatchPanelData } from './batch-operation-panel';
+import { BatchOperationPanel } from './batch-operation-panel';
 import { BatchPanelVideoItem } from '@shared/series/series-edit.model';
 import { ToastType } from '@core/toast/toast.model';
 import { ToastService } from '@core/toast/toast.service';
 import { VideoUpdateEventService } from '@core/events/video-update-event.service';
 import { BatchResultType, BatchUpdateSubscriptionDocument, GetSuggestionsDocument } from '@core/graphql/generated/graphql';
 import { apolloAsInTheApp } from '@testing/apollo-testing';
+import { BatchPanelData } from '../file-browser.model';
 
 /** Apollo hands results to subscribers asynchronously. */
 const tick = () => new Promise<void>(resolve => setTimeout(resolve));
@@ -399,9 +400,68 @@ describe('BatchOperationPanel', () => {
 
       await reportResult(await save(), BatchResultType.Success);
 
-      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1', 'v2']);
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1', 'v2'], []);
       expect(toast).toHaveBeenCalledExactlyOnceWith('Batch update completed successfully.', ToastType.Success);
       expect(close).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
+    it('announces the series videos joined and the ones they left', async () => {
+      /*
+        Given "a" is 2nd in series "Saga", "b" is 1st in "Epic" and "c" is in none
+        When the user moves them all into series "New" and the backend reports success
+        Then "a", "b" and "c" are announced as updated, along with series "New", "Epic" and "Saga"
+      */
+      await openPanel(forVideos(item('a', 'Saga', 2), item('b', 'Epic', 1), item('c')));
+      await modifySeries();
+      await typeSeriesName('New');
+
+      await reportResult(await save(), BatchResultType.Success);
+
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['a', 'b', 'c'], ['New', 'Epic', 'Saga']);
+    });
+
+    it('announces a reordered series once', async () => {
+      /*
+        Given "a" is 3rd and "b" is 1st in series "Saga"
+        When the user reorders them within "Saga" and the backend reports success
+        Then "a" and "b" are announced as updated, along with series "Saga" only
+      */
+      await openPanel(forVideos(item('a', 'Saga', 3), item('b', 'Saga', 1)));
+      await modifySeries();
+      await moveUp('a');
+
+      await reportResult(await save(), BatchResultType.Success);
+
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['a', 'b'], ['Saga']);
+    });
+
+    it('announces the series that cleared videos left', async () => {
+      /*
+        Given "a" is 2nd in series "Saga", "b" is 1st in "Epic" and "c" is in none
+        When the user clears their series and the backend reports success
+        Then "a", "b" and "c" are announced as updated, along with series "Epic" and "Saga"
+      */
+      await openPanel(forVideos(item('a', 'Saga', 2), item('b', 'Epic', 1), item('c')));
+      await modifySeries();
+      await chooseClear();
+
+      await reportResult(await save(), BatchResultType.Success);
+
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['a', 'b', 'c'], ['Epic', 'Saga']);
+    });
+
+    it('announces no series when the series was not modified', async () => {
+      /*
+        Given "a" is 2nd in series "Saga" and "b" is 1st in "Epic"
+        When the user only changes the author and the backend reports success
+        Then "a" and "b" are announced as updated, along with no series
+      */
+      await openPanel(forVideos(item('a', 'Saga', 2), item('b', 'Epic', 1)));
+      await typeAuthor('bob');
+
+      await reportResult(await save(), BatchResultType.Success);
+
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['a', 'b'], []);
     });
 
     it('closes with a warning carrying the reason when only some videos were updated', async () => {
@@ -415,7 +475,7 @@ describe('BatchOperationPanel', () => {
 
       await reportResult(await save(), BatchResultType.PartialSuccess, '1 of 2 updated');
 
-      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1', 'v2']);
+      expect(announced).toHaveBeenCalledExactlyOnceWith(['v1', 'v2'], []);
       expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('1 of 2 updated'), ToastType.Warning);
       expect(close).toHaveBeenCalledExactlyOnceWith(true);
     });

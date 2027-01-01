@@ -196,6 +196,20 @@ class S3ResourceHandler(BaseResourceHandler):
 
         return await asyncio.to_thread(_list)
 
+    async def list_subdirectories(self, path: str) -> list[str]:
+        client, bucket = self._target(path)
+        prefix = path.rstrip("/") + "/"
+
+        def _names() -> list[str]:
+            paginator = client.get_paginator("list_objects_v2")
+            return [
+                _key_name(cp["Prefix"])
+                for page in paginator.paginate(Bucket=bucket, Prefix=prefix, Delimiter="/")
+                for cp in page.get("CommonPrefixes", [])
+            ]
+
+        return await asyncio.to_thread(_names)
+
     async def walk(self, path: str) -> AsyncIterator[list[FileInfo]]:
         """
         One batch per listing page of the whole prefix, listed flat — no Delimiter, so a

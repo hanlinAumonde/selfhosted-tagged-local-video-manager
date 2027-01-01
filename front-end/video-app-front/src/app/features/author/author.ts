@@ -3,7 +3,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { combineLatest, distinctUntilChanged, map, merge, startWith, switchMap, tap } from 'rxjs';
-import { VideoSortOption } from '@core/graphql/generated/graphql';
 import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
 import { VideoUpdateEventService } from '@core/events/video-update-event.service';
 import { Pagination } from '@shared/ui/pagination/pagination';
@@ -11,22 +10,9 @@ import { VideoCard } from '@shared/video/video-card/video-card';
 import { ResultState, initialResultState } from '@core/graphql/result-state';
 import { SearchVideosDetail } from '@core/api/catalog/catalog-api.model';
 import { leavePagePastEnd, pageIn, sortIn, totalPagesOf } from '@shared/ui/paged-list';
+import { SORT_OPTIONS } from './author.model';
 
-const SORT_OPTIONS = [
-  { value: VideoSortOption.LastUpdate, label: 'Last Updated', icon: 'update' },
-  { value: VideoSortOption.MostLoved, label: 'Most Loved', icon: 'favorite' },
-  { value: VideoSortOption.MostViewed, label: 'Most Viewed', icon: 'visibility' },
-];
 
-function shownBy(route: ActivatedRouteSnapshot) {
-  return {
-    name: route.paramMap.get('name') ?? '',
-    sortBy: sortIn(route.queryParamMap, SORT_OPTIONS),
-    page: pageIn(route.queryParamMap),
-  };
-}
-
-/** Every video of one author. The same for whoever looks at it, unlike the user's own `/me`. */
 @Component({
   selector: 'app-author-page',
   imports: [MatIconModule, Pagination, RouterLink, VideoCard],
@@ -41,13 +27,21 @@ export class AuthorPage {
 
   readonly sortOptions = SORT_OPTIONS;
 
+  private shownBy(route: ActivatedRouteSnapshot) {
+    return {
+      name: route.paramMap.get('name') ?? '',
+      sortBy: sortIn(route.queryParamMap, SORT_OPTIONS),
+      page: pageIn(route.queryParamMap),
+    };
+  }
+
   /*
     Going to another author changes the name and the query one after the other. Reading both
     from the snapshot, already complete by then, keeps one author's page from being asked
     for with the other's name.
   */
   private shown$ = merge(this.route.paramMap, this.route.queryParamMap).pipe(
-    map(() => shownBy(this.route.snapshot)),
+    map(() => this.shownBy(this.route.snapshot)),
     distinctUntilChanged((a, b) => a.name === b.name && a.sortBy === b.sortBy && a.page === b.page),
   );
   shown = toSignal(this.shown$, { requireSync: true });

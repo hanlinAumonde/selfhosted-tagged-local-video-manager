@@ -7,12 +7,13 @@ import { content, openDirectory, row } from '../support/file-browser';
   Uses only the seeded "migration" directories of Local-resource/Resource-1 and -2.
 */
 
-test('a video migrated to another mount leaves the listing on its own and arrives there', async ({ page }) => {
+test('a video migrated into a new folder on another mount leaves the listing on its own and arrives there', async ({ page }) => {
   /*
     Given Local-resource/Resource-1/migration holds "traveller.mp4"
     And Local-resource/Resource-2/migration holds "resident.mp4"
     When the user opens Local-resource / Resource-1 / migration in the file browser
-    And migrates "traveller" to Local-resource / Resource-2 / migration
+    And chooses to migrate "traveller", opening Local-resource / Resource-2 / migration
+    And creates the folder "arrivals" there, which joins the list, and picks it as the target
     Then the preflight check says the one file is ready to migrate
     When the user starts the migration
     Then the migration's completion reaches the page over the WebSocket
@@ -20,7 +21,8 @@ test('a video migrated to another mount leaves the listing on its own and arrive
     When the user opens the management page
     Then the task for "traveller" is shown as completed
     When the user opens Local-resource / Resource-2 / migration in the file browser
-    Then "resident" and "traveller" are listed
+    Then "resident" and the folder "arrivals" are listed
+    And "arrivals" holds "traveller"
   */
   await openDirectory(page, 'Local-resource', 'Resource-1', 'migration');
   const traveller = content(page).getByText('traveller', { exact: true });
@@ -33,6 +35,11 @@ test('a video migrated to another mount leaves the listing on its own and arrive
   for (const directory of ['Local-resource', 'Resource-2', 'migration']) {
     await panel.getByRole('button', { name: directory, exact: true }).click();
   }
+  await panel.getByRole('button', { name: 'New folder' }).click();
+  await expect(panel.getByLabel('Folder name')).toBeFocused();
+  await panel.getByLabel('Folder name').fill('arrivals');
+  await panel.getByRole('button', { name: 'Create folder', exact: true }).click();
+  await panel.getByRole('button', { name: 'arrivals', exact: true }).click();
   await panel.getByRole('button', { name: 'Select this directory' }).click();
   await panel.getByRole('button', { name: 'Preflight Check' }).click();
   await expect(panel.getByText('1 file(s) ready to migrate')).toBeVisible();
@@ -63,5 +70,6 @@ test('a video migrated to another mount leaves the listing on its own and arrive
 
   await openDirectory(page, 'Local-resource', 'Resource-2', 'migration');
   await expect(row(page, 'resident')).toBeVisible();
+  await row(page, 'arrivals').click();
   await expect(row(page, 'traveller')).toBeVisible();
 });

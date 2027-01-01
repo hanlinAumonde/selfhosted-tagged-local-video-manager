@@ -19,40 +19,9 @@ import { CatalogApiService } from '@core/api/catalog/catalog-api.service';
 import { leavePagePastEnd, pageIn, sortIn, totalPagesOf } from '@shared/ui/paged-list';
 import { SearchModeSelect } from '../search-mode-select/search-mode-select';
 import { BarMenu } from '../bar-menu/bar-menu';
+import { VIDEO_SEARCH_SORT_OPTIONS, TextFilters, URL_PARAMS, VideoSearchCriteria } from '../search.model';
 
-type TextFilters = Omit<VideoFilters, 'tags'>;
 
-interface VideoSearchCriteria extends VideoFilters {
-  sortBy: VideoSortOption;
-}
-
-const SORT_OPTIONS = [
-  { value: VideoSortOption.LastUpdate, label: 'Last Updated' },
-  { value: VideoSortOption.MostLoved, label: 'Most Loved' },
-  { value: VideoSortOption.MostViewed, label: 'Most Viewed' },
-  { value: VideoSortOption.Longest, label: 'Longest' },
-];
-
-const URL_PARAMS = ['tag', 'author', 'title', 'sort', 'page'];
-
-/** What the URL searches for. Any parameter counts as a search: without one nobody searched yet. */
-function searchIn(params: ParamMap): VideoSearchCriteria & { page: number; searched: boolean } {
-  return {
-    tags: params.getAll('tag'),
-    author: params.get('author') ?? '',
-    title: params.get('title') ?? '',
-    sortBy: sortIn(params, SORT_OPTIONS),
-    page: pageIn(params),
-    searched: URL_PARAMS.some(param => params.has(param)),
-  };
-}
-
-/**
- * Searches videos by tags first, then author and title.
- *
- * The URL is the only place a search is kept: searching means navigating, and the results
- * follow the URL. A refresh, a link and the back button need nothing more.
- */
 @Component({
   selector: 'app-video-search',
   imports: [
@@ -75,10 +44,22 @@ export class VideoSearch {
   private router = inject(Router);
   private events = inject(VideoUpdateEventService);
 
-  readonly sortOptions = SORT_OPTIONS;
+  readonly sortOptions = VIDEO_SEARCH_SORT_OPTIONS;
   readonly skeletonCards = Array.from({ length: 15 }, (_, i) => i);
 
-  private search$ = this.route.queryParamMap.pipe(map(searchIn));
+  /** What the URL searches for. Any parameter counts as a search: without one nobody searched yet. */
+  private searchIn(params: ParamMap): VideoSearchCriteria & { page: number; searched: boolean } {
+    return {
+      tags: params.getAll('tag'),
+      author: params.get('author') ?? '',
+      title: params.get('title') ?? '',
+      sortBy: sortIn(params, VIDEO_SEARCH_SORT_OPTIONS),
+      page: pageIn(params),
+      searched: URL_PARAMS.some(param => params.has(param)),
+    };
+  }
+
+  private search$ = this.route.queryParamMap.pipe(map(this.searchIn));
   search = toSignal(this.search$, { requireSync: true });
   // Another page or sort does not change what matches, so it must not look like a new value.
   filters = computed<VideoFilters>(
